@@ -1,0 +1,18 @@
+{
+  "format_version": "1.20.0",
+  "minecraft:weighted_random_feature": {
+    "description": {
+      "identifier": "minecraft:roofed_tree_feature"
+    },
+    "features": [
+      [
+        "minecraft:oak_tree_feature",
+        4
+      ],
+      [
+        "minecraft:fancy_oak_tree_feature",
+        1
+      ]
+    ]
+  }
+}

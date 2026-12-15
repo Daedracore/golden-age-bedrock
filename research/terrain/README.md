@@ -24,3 +24,18 @@ Emerald feature stubs failed. A final-pass native fixed grid restricted to extre
 To reproduce, run npm run build then WORLD_SEED=24680 python3 scripts/device.py. Extract the world into a new disposable BDS world directory. Copy [measure.js](measure.js) alongside its behavior pack scripts/main.js and append an import of ./measure.js to that entrypoint. Run with console content logging and inspect MEASURE and LOOTS. Repeat with fresh folders. For controls use a plain 1.17-base world and run only the counting portion as a stable script. Do not ship the probe.
 
 The 35 structure table paths loaded in all five candidate worlds. Each received five sample draws per world through getLootTableManager. The tables use classic item families, with themed approximations for structures that never existed in Beta. In-world chest routing, iOS frame pacing and spawn safety remain device checks. Ravines and post-Beta structures can still appear.
+
+## Tree shapes
+
+[Tree probe](trees.js) runs only in a separate test behavior pack on Bedrock Dedicated Server 1.26.70.3 with beta APIs. Start fresh 1.17 fixture worlds for each seed with the features and feature_rules directories from 4d9eee0, then repeat with the tree overrides. Check server logs for SITE lines and discard incomplete runs. Each site covers 128 × 128 blocks centered at X/Z, Y 48–175. These are mixed biome samples.
+
+| Seed | Center | Metric | Before | After |
+|---|---|---|---:|---:|
+| 1024 | 352, −32 | Acacia trunk bases | 22 | 0 |
+| 1024 | −224, −96 | 2×2 bases | 96 | 12 |
+| 1024 | 0, 0 | Horizontal logs directly on soil | 8 | 0 |
+| 12345 | 672, −2528 | 2×2 bases | 32 | 0 |
+
+A base means a vertical log on dirt, grass block or podzol with two more matching logs above. Wide counts matching 2×2 footprints at that level. H means horizontal log, including branches. GroundH approximates fallen wood. StraightLeaf counts bases with leaves immediately above the continuous matching column. Missing counters mean zero. These proxies cannot identify every tree or prove a silhouette is historically accurate.
+
+Savanna, roofed, jungle and mega jungle features now select native oak and fancy oak at 4:1 attempt weights. Placement can fail. Some dark oak and jungle logs persist. The fallen feature stubs were tested together, so individual effectiveness is unknown. No player scripts are needed to reshape trees.
