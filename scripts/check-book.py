@@ -15,6 +15,13 @@ with zipfile.ZipFile(sys.argv[1]) as world:
     recipes = {p[len(prefix):]: unpack(world.read(p))
                for p in world.namelist() if p.startswith(prefix) and p.endswith(".json")}
 
+    categories = {}
+    for kind in ("block", "item"):
+        for path in world.namelist():
+            if path.startswith(f"behavior_packs/BP/{kind}s/") and path.endswith(".json"):
+                desc = json.loads(world.read(path))["minecraft:" + kind]["description"]
+                categories[desc["identifier"]] = desc.get("menu_category", {}).get("category")
+
 allowed = set()
 counts = [0, 0]
 for path in Path("packs/BP/recipes").glob("*.json"):
@@ -60,4 +67,14 @@ for station in ("crafting_table", "beta_crafting"):
 assert counts == [143, 56], counts
 assert allowed == {key for key, recipe in recipes.items()
                    if {"beta_crafting", "crafting_table"}.intersection(recipe["tags"])}
-print("Verified 143 table recipes, 56 personal recipes and four explicit oak variants")
+
+
+# A registered recipe can still be absent from the client catalogue.
+for key in sorted(allowed):
+    result = recipes[key]["result"]
+    primary = result[0] if isinstance(result, list) else result
+    item = primary["item"]
+    if not item.startswith("minecraft:"):
+        assert categories.get(item) in {"items", "nature", "construction", "equipment"}, (key, item)
+assert categories["bh:crafting_table"] == "items"
+print("Verified 143 table recipes, 56 personal recipes, four oak variants and custom menu categories")
