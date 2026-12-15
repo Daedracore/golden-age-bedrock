@@ -41,3 +41,12 @@ jobs:
           path: ${{ steps.device.outputs.world }}
           if-no-files-found: error
           archive: false
+      - id: template
+        run: python3 scripts/device.py --template
+      - run: python3 scripts/check-book.py "${{ steps.template.outputs.template }}"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          path: ${{ steps.template.outputs.template }}
+          if-no-files-found: error
+          archive: false

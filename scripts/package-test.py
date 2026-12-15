@@ -1,6 +1,7 @@
 """Produce paired retail Bedrock test installers from an upstream TypeScript build."""
 from pathlib import Path
 from book import prepare_book
+from atmosphere import add_atmosphere
 import json, os, posixpath, re, struct, zipfile, uuid
 
 root = Path(__file__).resolve().parents[1]
@@ -43,6 +44,8 @@ def pack(kind, legacy):
         # Use the retail Classic inventory and crafting layouts.
         files.pop("ui/inventory_screen.json", None)
     manifest = json.loads(files["manifest.json"])
+    if kind == "RP":
+        add_atmosphere(files, manifest)
     for entry in [manifest["header"], *manifest["modules"]]:
         entry["version"] = version
         if legacy:

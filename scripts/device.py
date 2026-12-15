@@ -1,9 +1,11 @@
-"""Assemble one standalone iPhone test world from the legacy installer."""
+"""Build a standalone test world or reusable random-seed iPhone template."""
 from pathlib import Path
+from atmosphere import check_atmosphere
 import json
 import os
 import secrets
 import struct
+import sys
 import uuid
 import zipfile
 
@@ -11,12 +13,17 @@ build = Path("build")
 run = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
 attempt = int(os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
 version = f"v5.16.{run}" + (f"-r{attempt}" if attempt > 1 else "")
+template = sys.argv[1:] == ["--template"]
 requested = os.getenv("WORLD_SEED", "").strip()
 seed = secrets.randbelow(2**63 - 1) + 1 if requested.lower() in ("", "random") else int(requested)
 if not -(2**63) <= seed < 2**63:
     raise ValueError("Use a signed 64-bit integer seed")
 name = f"Golden Age {version}"
 destination = build / f"Golden-Age-{version}.mcworld"
+if template:
+    name = f"Golden Age Worlds {version}"
+    destination = build / f"Golden-Age-Worlds-{version}.mctemplate"
+    seed = 0  # Placeholder. The client selects a seed when creating each world.
 fixture = Path("research/device")
 experiments = [
     "gametest", "upcoming_creator_features", "experimental_molang_features",
@@ -52,16 +59,29 @@ def metadata():
         key = b"\x01" + text(flag)
         assert data.count(key + b"\0") == 1, flag
         data = data.replace(key + b"\0", key + b"\1")
+    if template:
+        flag = b"\x01" + text("isRandomSeedAllowed")
+        assert data.count(flag + b"\0") == 1
+        data = data.replace(flag + b"\0", flag + b"\1")
     return raw[:4] + struct.pack("<I", len(data)) + data
 
 
 with zipfile.ZipFile(build / "Golden-Age-Legacy.mctemplate") as z:
     files = {p: z.read(p) for p in z.namelist()
              if p.startswith(("behavior_packs/", "resource_packs/")) or p == "world_icon.jpeg"}
-for item in ("CURRENT", "MANIFEST-000002"):
-    files["db/" + item] = (fixture / "db" / item).read_bytes()
-# Valid empty LevelDB journal. Bedrock creates dimension metadata on first load.
-files["db/000003.log"] = b""
+    if template:
+        root = json.loads(z.read("manifest.json"))
+        for entry in [root["header"], *root["modules"]]:
+            entry["uuid"] = str(uuid.uuid5(uuid.UUID(entry["uuid"]), name))
+        files["manifest.json"] = json.dumps(root, indent=2).encode()
+        files["texts/languages.json"] = z.read("texts/languages.json")
+        files["texts/en_US.lang"] = (
+            f"pack.name={name}\npack.description=Create a fresh Golden Age world with your own seed.\n"
+        ).encode()
+if not template:
+    for item in ("CURRENT", "MANIFEST-000002"):
+        files["db/" + item] = (fixture / "db" / item).read_bytes()
+    files["db/000003.log"] = b""
 files["level.dat"] = metadata()
 files["levelname.txt"] = name.encode()
 # Keep trial terrain out of the normal template and add-on.
@@ -116,7 +136,11 @@ with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as z:
     for path, data in sorted(files.items()):
         z.writestr(path, data)
 with zipfile.ZipFile(destination) as z:
-    assert z.testzip() is None and "manifest.json" not in z.namelist()
+    check_atmosphere(z)
+    assert z.testzip() is None and ("manifest.json" in z.namelist()) == template
+    if template:
+        assert root["header"]["allow_random_seed"] and not root["header"]["lock_template_options"]
+        assert not any(p.startswith("db/") for p in z.namelist())
     for kind, label in (("BP", "behavior"), ("RP", "resource")):
         header = json.loads(z.read(f"{label}_packs/{kind}/manifest.json"))["header"]
         assert json.loads(z.read(f"world_{label}_packs.json")) == [
@@ -124,4 +148,4 @@ with zipfile.ZipFile(destination) as z:
 print(destination, name, "seed", seed, experiments)
 if os.getenv("GITHUB_OUTPUT"):
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-        print(f"world={destination}", file=output)
+        print(f"{'template' if template else 'world'}={destination}", file=output)
