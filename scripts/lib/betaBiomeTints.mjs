@@ -89,8 +89,8 @@ export function buildClientBiome(shortId, profileName) {
 /** b1.7.3 `WorldProvider.getFogColor` at full day, where both of its day scales are exactly 1. */
 const ERA_FOG_PROVIDER = Object.freeze([0.7529412, 0.84705883, 1.0]);
 
-/** b1.7.3 `EntityRenderer.updateFogColor`: the weight the biome sky colour carried at Far. */
-const ERA_SKY_FOG_WEIGHT = 1 - Math.pow(1 / 4, 0.25);
+/** b1.7.3 `EntityRenderer.updateFogColor`: the weight the biome sky colour carried at Short. */
+const ERA_SKY_FOG_WEIGHT = 1 - Math.pow(1 / 2, 0.25);
 
 function parseTint(hex) {
     return [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16) / 255);
@@ -119,27 +119,17 @@ function eraOverworldFogColor() {
 }
 
 /**
- * The era's Overworld air fog, derived from the sky tints above rather than picked.
- *
- * Beta ran one linear air fog per dimension: `GL_FOG_START = farPlaneDistance * 0.25` and
- * `GL_FOG_END = farPlaneDistance`, where `farPlaneDistance` was the terrain cull radius in blocks
- * (b1.7.3 `EntityRenderer.setupFog`). Bedrock's `render` type multiplies by the player's own render
- * distance, so the era's pair survives as ratios: a quarter of the way out, ending at the cull.
- *
- * The colour was recomputed every frame — `WorldProvider.getFogColor`'s `#C0D8FF` at full day, mixed
- * toward the biome's own sky colour by `1 - (1 / (4 - renderDistanceIndex))^0.25` (0.293 at the era's
- * Far setting), then darkened by rain, thunder and the camera's sky light. Bedrock reads `fog_color`
- * as a constant, so this is the clear-noon value that curve starts from, mixed over the profiles'
- * mean sky colour with the same 0.293 weight. A per-biome file each would say the same thing ten
- * times: the era's own biome spread lands inside one 8-bit step, which is why one fog serves all.
+ * Beta Short draws a linear ramp from a quarter of its 64-block far plane.
+ * Fixed distances preserve this horizon when players turn up chunk rendering.
+ * The clear-noon tint uses the Short sky weight (render distance index 2).
  */
 export const OVERWORLD_CLIENT_FOG_ID = "classic_water:default_fog";
 
 export const OVERWORLD_AIR_FOG = Object.freeze({
-    fog_start: 0.25,
-    fog_end: 1.0,
+    fog_start: 16,
+    fog_end: 64,
     fog_color: eraOverworldFogColor(),
-    render_distance_type: "render"
+    render_distance_type: "fixed"
 });
 
 /**

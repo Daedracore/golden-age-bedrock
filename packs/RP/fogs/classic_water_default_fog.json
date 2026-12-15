@@ -6,10 +6,10 @@
         },
         "distance": {
             "air": {
-                "fog_start": 0.25,
-                "fog_end": 1.0,
-                "fog_color": "#ABC9FF",
-                "render_distance_type": "render"
+                "fog_start": 16,
+                "fog_end": 64,
+                "fog_color": "#B5D0FF",
+                "render_distance_type": "fixed"
             },
             "water": {
                 "fog_start": 0,
@@ -30,10 +30,10 @@
                 }
             },
             "weather": {
-                "fog_start": 0.15,
-                "fog_end": 0.5,
-                "fog_color": "#8090B0",
-                "render_distance_type": "render"
+                "fog_start": 6,
+                "fog_end": 40,
+                "fog_color": "#8595AD",
+                "render_distance_type": "fixed"
             },
             "lava": {
                 "fog_start": 0.0,
