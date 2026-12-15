@@ -4,14 +4,15 @@ Experimental iPhone builds derived from [Relica Betafied 5.16](https://github.co
 
 ## Test on iPhone
 
-1. Open [Actions](https://github.com/Daedracore/golden-age-bedrock/actions/workflows/build.yml), select the latest successful run and download the Golden-Age-iPhone artifact while signed in. Extract the outer ZIP in Files.
-2. For older native terrain, share **Golden-Age-Legacy.mctemplate** with Minecraft. Choose Golden Age Legacy from the new world templates. It includes both packs and requests the Beta APIs experiment. Use a fresh world. Try seed 24680, then two random worlds. Look for the seed and Y range in chat after joining. Expected legacy range is 0 to 255.
-3. For a modern control, share **Golden-Age.mcaddon** with Minecraft. In a separate new world, activate the Golden Age behavior and resource packs and enable Beta APIs under Experiments. Expect Y −64 to 319. This add-on alone does not select legacy generation.
-4. Record game version, import messages, seed, height, screenshots and whether builds survive save and reload. Do not mix the two profiles or use existing saves. Experiments can affect achievements and world compatibility.
+1. Sign in to GitHub in Safari. Open [Actions](https://github.com/Daedracore/golden-age-bedrock/actions/workflows/build.yml) and choose the latest successful push or manual run, then tap the Golden-Age versioned .mcworld artifact.
+2. In Files, share the .mcworld with Minecraft. Open the newly imported Golden Age world directly. Both packs are bundled. No manual pack installation or template selection is required by design.
+3. Check the versioned title for Scripts ON, Resources ON and Y 0 to 255. Confirm both packs under Active if the title is missing.
+
+Each build is a separate experimental test world, with distinct pack IDs. Your previous saves are independent. This comparison uses seed 24680 and a blank Bedrock server 1.17-base fixture. Reimporting the identical file is not an update mechanism. Beta APIs, Upcoming Creator Features, experimental MoLang, creator cameras, data-driven biome and item flags, and jigsaw structures are requested. Some older toggles may have no effect. Experiments can affect achievements and future compatibility.
 
 ## Build
 
-Use Node 24 and Python 3.10+. Run `npm ci --ignore-scripts`, `npm run check` and `npm run build`. Both installers land in build/. Actions increments the pack patch version using the workflow run number. For a local update set GITHUB_RUN_NUMBER to a larger integer. The build does not need Regolith or an installed game. Upstream release scripts are for the original project and should not be run here.
+Use Node 24 and Python 3.12. Run `npm ci --ignore-scripts`, `npm run check`, `npm run build`, then `python3 scripts/device.py`. The build retains local add-on and random-seed template intermediates. Only the single direct-import world is uploaded. The Actions run number and retry suffix identify the build. For local comparisons set GITHUB_RUN_NUMBER to a different integer for each new build.
 
 ## Changes and attribution
 

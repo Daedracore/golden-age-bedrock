@@ -1,66 +1,112 @@
+"""Assemble one standalone iPhone test world from the legacy installer."""
 from pathlib import Path
-import json,zipfile,uuid,struct
-w=Path('research/device')
-z=zipfile.ZipFile('build/Golden-Age-Legacy.mctemplate')
-files={f:z.read(f) for f in z.namelist() if f.startswith(('behavior_packs/','resource_packs/','world_'))}
-for f in (w/'db').iterdir(): files['db/'+f.name]=f.read_bytes()
-def put(k,a): files[k]=json.dumps(a).encode()
-def load(k):return json.loads(files[k])
-raw=(w/'level.dat').read_bytes()
-name=b'Golden Age - Device Test'
-old=b'\x08\x09\x00LevelName'
-i=raw.index(old)+len(old)
-size=struct.unpack('<H',raw[i:i+2])[0]
-b=raw[8:i]+struct.pack('<H',len(name))+name+raw[i+2+size:]
-files['level.dat']=raw[:4]+struct.pack('<I',len(b))+b
-files['levelname.txt']=name
-for k,label in [('RP','resource'),('BP','behavior')]:
- p=label+'_packs/'+k+'/manifest.json'
- a=load(p)
- for entry in [a['header']]+a['modules']:entry['uuid']=str(uuid.uuid4())
- a['header']['name']='Golden Age Device Test '+k
- if k=='RP':rp=a['header']['uuid']
- else:
-  for dep in a['dependencies']:
-   if 'uuid' in dep:dep['uuid']=rp
-   else:dep['version']=dep['version'].removesuffix('-beta').replace('2.13.0','2.12.0').replace('2.5.0','2.4.0')
-  a['modules'][1]['entry']='scripts/device.js'
- put(p,a)
- put('world_'+label+'_packs.json',[dict(pack_id=a['header']['uuid'],version=a['header']['version'])])
-put('resource_packs/RP/texts/languages.json',['en_US'])
-files['resource_packs/RP/texts/en_US.lang']+=b'\nga.device.active=Resources ON\n'
-p='behavior_packs/BP/scripts/core/eventBus.js'
-files[p]=files[p].replace(b'world.beforeEvents.playerPlaceBlock.subscribe',b'world.beforeEvents.playerPlaceBlock?.subscribe').replace(b'world.afterEvents.chatSend.subscribe',b'world.afterEvents.chatSend?.subscribe')
-files['behavior_packs/BP/scripts/device.js']=b'''import {world,system} from "@minecraft/server";
-import "./main.js";
-const seen=new Set();
-system.runInterval(()=>{
- for(const player of world.getAllPlayers()){
-  if(seen.has(player.id)) continue;
-  const range=world.getDimension("overworld").heightRange;
-  const msg={rawtext:[{text:"Golden Age | Scripts ON | "},{translate:"ga.device.active"},{text:" | Y "+range.min+" to "+(range.max-1)}]};
-  player.onScreenDisplay.setTitle("Golden Age",{subtitle:msg,fadeInDuration:5,stayDuration:160,fadeOutDuration:20});
-  player.sendMessage(msg);
-  seen.add(player.id);
- }
-},40);
-console.warn("Golden Age device test initialized");
-'''
-with zipfile.ZipFile('build/Golden-Age-Device.mcworld','w',8) as o:
- for k,v in files.items():o.writestr(k,v)
-with zipfile.ZipFile('build/Golden-Age-Device.mcworld') as o:
- assert o.testzip() is None
-# Use distinct identities so manual packs can coexist with the world.
-for k,label in [('RP','resource'),('BP','behavior')]:
- prefix=label+'_packs/'+k+'/'
- a=load(prefix+'manifest.json')
- for entry in [a['header']]+a['modules']:entry['uuid']=str(uuid.uuid4())
- a['header']['name']='Golden Age Manual '+label.title()
- if k=='RP':rp=a['header']['uuid']
- else:next(d for d in a['dependencies'] if 'uuid' in d)['uuid']=rp
- put(prefix+'manifest.json',a)
- path='build/Golden-Age-'+label.title()+'.mcpack'
- with zipfile.ZipFile(path,'w',8) as o:
-  for key,data in files.items():
-   if key.startswith(prefix):o.writestr(key[len(prefix):],data)
- with zipfile.ZipFile(path) as o:assert o.testzip() is None and 'manifest.json' in o.namelist()
+import json
+import os
+import struct
+import uuid
+import zipfile
+
+build = Path("build")
+run = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
+attempt = int(os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
+version = f"v5.16.{run}" + (f"-r{attempt}" if attempt > 1 else "")
+name = f"Golden Age {version}"
+destination = build / f"Golden-Age-{version}.mcworld"
+fixture = Path("research/device")
+experiments = [
+    "gametest", "upcoming_creator_features", "experimental_molang_features",
+    "experimental_creator_cameras", "data_driven_biomes", "data_driven_items",
+    "jigsaw_structures",
+]
+
+
+def text(value):
+    data = value.encode()
+    return struct.pack("<H", len(data)) + data
+
+
+def metadata():
+    # Only patch the known empty server fixture. The DB and seed stay paired.
+    raw = (fixture / "level.dat").read_bytes()
+    data = raw[8:]
+    assert len(data) == struct.unpack("<I", raw[4:8])[0]
+    assert b"\x04" + text("RandomSeed") + struct.pack("<q", 24680) in data
+    assert b"\x08" + text("baseGameVersion") + text("1.17.0") in data
+    key = b"\x08" + text("LevelName")
+    assert data.count(key) == 1
+    start = data.index(key) + len(key)
+    size = struct.unpack_from("<H", data, start)[0]
+    data = data[:start] + text(name) + data[start + 2 + size:]
+    key = b"\x0a" + text("experiments")
+    assert data.count(key) == 1
+    flags = b"".join(b"\x01" + text(flag) + b"\x01" for flag in experiments)
+    data = data.replace(key, key + flags)
+    for flag in ("experiments_ever_used", "saved_with_toggled_experiments", "texturePacksRequired"):
+        key = b"\x01" + text(flag)
+        assert data.count(key + b"\0") == 1, flag
+        data = data.replace(key + b"\0", key + b"\1")
+    return raw[:4] + struct.pack("<I", len(data)) + data
+
+
+with zipfile.ZipFile(build / "Golden-Age-Legacy.mctemplate") as z:
+    files = {p: z.read(p) for p in z.namelist()
+             if p.startswith(("behavior_packs/", "resource_packs/")) or p == "world_icon.jpeg"}
+for item in ("CURRENT", "MANIFEST-000002", "000003.log"):
+    files["db/" + item] = (fixture / "db" / item).read_bytes()
+files["level.dat"] = metadata()
+files["levelname.txt"] = name.encode()
+ids = set()
+for kind, label in (("RP", "resource"), ("BP", "behavior")):
+    path = f"{label}_packs/{kind}/manifest.json"
+    manifest = json.loads(files[path])
+    for entry in [manifest["header"], *manifest["modules"]]:
+        entry["uuid"] = str(uuid.uuid5(uuid.UUID(entry["uuid"]), name))
+        assert entry["uuid"] not in ids
+        ids.add(entry["uuid"])
+    header = manifest["header"]
+    header["name"] = f"{name} {kind}"
+    if kind == "RP":
+        resource = header
+    else:
+        link = next(d for d in manifest["dependencies"] if "uuid" in d)
+        link.update(uuid=resource["uuid"], version=resource["version"])
+        assert "behavior_packs/BP/scripts/main.js" in files
+    files[path] = json.dumps(manifest, indent=2).encode()
+    files[f"world_{label}_packs.json"] = json.dumps([
+        dict(pack_id=header["uuid"], version=header["version"])
+    ]).encode()
+
+files["resource_packs/RP/texts/languages.json"] = b'["en_US"]'
+files["resource_packs/RP/texts/en_US.lang"] += b"\nga.device.active=Resources ON\n"
+entry = "behavior_packs/BP/scripts/main.js"
+files[entry] += f"""
+import {{ world as testWorld, system as testSystem }} from "@minecraft/server";
+console.warn("{name} initialized");
+testWorld.afterEvents.playerSpawn.subscribe((event) => {{
+    if (!event.initialSpawn) return;
+    const player = event.player;
+    testSystem.runTimeout(() => {{
+        if (!player.isValid) return;
+        const range = testWorld.getDimension("overworld").heightRange;
+        player.onScreenDisplay.setTitle("{name}", {{
+            subtitle: {{rawtext: [{{text:"Scripts ON | "}}, {{translate:"ga.device.active"}},
+                {{text:" | Y " + range.min + " to " + (range.max - 1)}}]}},
+            fadeInDuration: 5, stayDuration: 120, fadeOutDuration: 20
+        }});
+    }}, 40);
+}});
+""".encode()
+
+with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as z:
+    for path, data in sorted(files.items()):
+        z.writestr(path, data)
+with zipfile.ZipFile(destination) as z:
+    assert z.testzip() is None and "manifest.json" not in z.namelist()
+    for kind, label in (("BP", "behavior"), ("RP", "resource")):
+        header = json.loads(z.read(f"{label}_packs/{kind}/manifest.json"))["header"]
+        assert json.loads(z.read(f"world_{label}_packs.json")) == [
+            dict(pack_id=header["uuid"], version=header["version"])]
+print(destination, name, experiments)
+if os.getenv("GITHUB_OUTPUT"):
+    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        print(f"world={destination}", file=output)
