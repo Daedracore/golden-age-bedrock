@@ -39,3 +39,9 @@ The 35 structure table paths loaded in all five candidate worlds. Each received 
 A base means a vertical log on dirt, grass block or podzol with two more matching logs above. Wide counts matching 2×2 footprints at that level. H means horizontal log, including branches. GroundH approximates fallen wood. StraightLeaf counts bases with leaves immediately above the continuous matching column. Missing counters mean zero. These proxies cannot identify every tree or prove a silhouette is historically accurate.
 
 Savanna, roofed, jungle and mega jungle features now select native oak and fancy oak at 4:1 attempt weights. Placement can fail. Some dark oak and jungle logs persist. The fallen feature stubs were tested together, so individual effectiveness is unknown. No player scripts are needed to reshape trees.
+
+## Giant mushrooms and canopy
+
+Seed 1024, same tree probe windows. Count each column once if oak, birch, spruce or dark oak leaves occur at Y48–175. Spawn had 7951/16384 covered columns and the mixed roofed forest site had 4589/16384 in both the tree and erosion builds. The regional averages include open ground. Neither estimates Beta parity.
+
+The roofed site had 285 columns with giant mushroom blocks. Stubbing huge_mushroom_feature and its red and brown variants among other candidates left 285. Redirecting select_roofed_tree_feature produced 337 with and without stubs. No tested suppression worked. Removed four black textures and two block mappings to inherit vanilla rendering. Check near −276,68,−102 on iOS.

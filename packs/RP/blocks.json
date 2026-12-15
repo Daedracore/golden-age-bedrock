@@ -720,18 +720,6 @@
         "sound": "grass",
         "textures": "mushroom_brown"
     },
-    "brown_mushroom_block": {
-        "isotropic": false,
-        "sound": "wood",
-        "textures": {
-            "down": "mushroom_brown_bottom",
-            "east": "mushroom_brown_east",
-            "north": "mushroom_brown_north",
-            "south": "mushroom_brown_south",
-            "up": "mushroom_brown_top",
-            "west": "mushroom_brown_west"
-        }
-    },
     "brown_shulker_box": {
         "isotropic": false,
         "sound": "wood",
@@ -4065,18 +4053,6 @@
         "isotropic": false,
         "sound": "grass",
         "textures": "mushroom_red"
-    },
-    "red_mushroom_block": {
-        "isotropic": false,
-        "sound": "wood",
-        "textures": {
-            "down": "mushroom_red_bottom",
-            "east": "mushroom_red_east",
-            "north": "mushroom_red_north",
-            "south": "mushroom_red_south",
-            "up": "mushroom_red_top",
-            "west": "mushroom_red_west"
-        }
     },
     "red_nether_brick": {
         "brightness_gamma": 0.8,
