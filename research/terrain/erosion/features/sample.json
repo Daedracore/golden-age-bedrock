@@ -1,0 +1,13 @@
+{
+  "format_version": "1.13.0",
+  "minecraft:scatter_feature": {
+    "description": {
+      "identifier": "ga:sample"
+    },
+    "places_feature": "ga:erode",
+    "iterations": "q.noise(v.worldx/19 + v.worldy/13, v.worldz/21) + q.noise(v.worldz/23 - v.worldy/11, v.worldx/27) > 0.52 + math.abs(v.worldy - 87 - 12*q.noise(v.worldx/70,v.worldz/70))*0.075 ? 1 : 0",
+    "x": 0,
+    "z": 0,
+    "y": 0
+  }
+}

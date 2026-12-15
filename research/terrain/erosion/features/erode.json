@@ -1,0 +1,14 @@
+{
+  "format_version": "1.20.0",
+  "minecraft:single_block_feature": {
+    "description": {
+      "identifier": "ga:erode"
+    },
+    "places_block": "minecraft:air",
+    "may_replace": [
+      "minecraft:stone"
+    ],
+    "enforce_placement_rules": false,
+    "enforce_survivability_rules": false
+  }
+}

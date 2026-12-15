@@ -64,6 +64,12 @@ for item in ("CURRENT", "MANIFEST-000002"):
 files["db/000003.log"] = b""
 files["level.dat"] = metadata()
 files["levelname.txt"] = name.encode()
+# Keep trial terrain out of the normal template and add-on.
+for source in Path("research/terrain/erosion").glob("*/*.json"):
+    target = f"behavior_packs/BP/{source.parent.name}/{source.name}"
+    assert target not in files, target
+    json.loads(source.read_bytes())
+    files[target] = source.read_bytes()
 ids = set()
 for kind, label in (("RP", "resource"), ("BP", "behavior")):
     path = f"{label}_packs/{kind}/manifest.json"
