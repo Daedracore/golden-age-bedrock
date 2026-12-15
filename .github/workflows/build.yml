@@ -32,7 +32,7 @@ jobs:
       - run: npm run build
       - id: device
         env:
-          WORLD_SEED: ${{ inputs.seed || 'random' }}
+          WORLD_SEED: ${{ inputs.seed || '1024' }}
         run: python3 scripts/device.py
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request'
