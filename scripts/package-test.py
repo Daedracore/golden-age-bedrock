@@ -1,5 +1,6 @@
 """Produce paired retail Bedrock test installers from an upstream TypeScript build."""
 from pathlib import Path
+from book import prepare_book
 import json, os, posixpath, re, struct, zipfile, uuid
 
 root = Path(__file__).resolve().parents[1]
@@ -36,6 +37,11 @@ def pack(kind, legacy):
         if legacy and kind == "BP" and rel.startswith("biomes/"):
             continue
         files[rel] = p.read_bytes()
+    if kind == "BP":
+        prepare_book(files)
+    else:
+        # Use the retail Classic inventory and crafting layouts.
+        files.pop("ui/inventory_screen.json", None)
     manifest = json.loads(files["manifest.json"])
     for entry in [manifest["header"], *manifest["modules"]]:
         entry["version"] = version
