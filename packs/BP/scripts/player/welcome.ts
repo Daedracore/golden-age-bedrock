@@ -1,4 +1,4 @@
-import { system } from "@minecraft/server";
+import { system, world } from "@minecraft/server";
 import { eventBus } from "../core/eventBus.js";
 
 const CONFIG = Object.freeze({
@@ -18,7 +18,8 @@ eventBus.onPlayerSpawn((ev) => {
 
     system.runTimeout(() => {
         if (!player.isValid) return;
-        player.sendMessage(`§e§lWelcome to Betafied! §r§7(v${CONFIG.VERSION})`);
+        const range = world.getDimension("overworld").heightRange;
+        player.sendMessage(`§eGolden Age §r(v${CONFIG.VERSION}) | seed ${world.seed} | Y ${range.min} to ${range.max - 1}`);
     }, CONFIG.DELAY_TICKS);
 });
 

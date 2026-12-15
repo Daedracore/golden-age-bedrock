@@ -170,7 +170,7 @@ const FACE_OFFSETS: Readonly<Record<string, { x: number; y: number; z: number }>
 
 export class MockDimension {
     readonly id: string;
-    readonly heightRange = { min: -64, max: 319 };
+    readonly heightRange = { min: -64, max: 320 };
     public blocks = new Map<string, any>();
 
     constructor(id: string) {
@@ -300,6 +300,7 @@ const dimensions = new Map<string, MockDimension>([
 ]);
 
 export const world = {
+    seed: "24680",
     timeOfDay: 0,
     getTimeOfDay() {
         return this.timeOfDay;

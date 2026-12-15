@@ -6,7 +6,8 @@ import "./core/jobRunner.js";
 import "./core/inventoryManager.js";
 import "./player/achievements.js";
 import "./player/welcome.js";
-import "./world/buildHeightLimit.js";
+import { registerHeightLimit } from "./world/buildHeightLimit.js";
+// Native worlds can extend past Beta limits. Preserve builds across their full height.
 import "./combat/armor.js";
 import "./combat/machineGunBow.js";
 import "./mobs/pigmanEquipment.js";
@@ -36,6 +37,7 @@ import "./mobs/nightmares.js";
 import "./mobs/herobrine.js";
 import "./interactions/chest/doubleChest.js";
 
+registerHeightLimit(false);
 eventBus.init();
 
 tickManager.start();

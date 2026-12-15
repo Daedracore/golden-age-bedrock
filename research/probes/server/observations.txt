@@ -1,0 +1,206 @@
+## authenticated
+[2026-12-15 16:27:52:008 INFO] Version: 1.26.70.3
+[2026-12-15 16:27:54:400 WARN] [Scripting] PROBE 24680 {"max":320,"min":-64} 300
+[2026-12-15 16:27:55:600 WARN] [Scripting] SAMPLE minecraft:plains minecraft:deepslate,minecraft:stone,minecraft:diorite,minecraft:stone,minecraft:air,minecraft:air
+## old17
+[2026-12-15 16:30:11:458 INFO] Version: 1.26.70.3
+[2026-12-15 16:30:12:827 WARN] [Scripting] PROBE 24680 {"max":256,"min":0} 300
+[2026-12-15 16:30:13:582 WARN] [Scripting] SAMPLE minecraft:forest minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:dirt,minecraft:air,minecraft:air
+## old16
+[2026-12-15 16:30:19:814 INFO] Version: 1.26.70.3
+[2026-12-15 16:30:20:999 WARN] [Scripting] PROBE 24680 {"max":256,"min":0} 300
+[2026-12-15 16:30:21:799 WARN] [Scripting] SAMPLE minecraft:forest minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:dirt,minecraft:air,minecraft:air
+## old13
+[2026-12-15 16:30:28:178 INFO] Version: 1.26.70.3
+[2026-12-15 16:30:29:650 WARN] [Scripting] PROBE 24680 {"max":256,"min":0} 300
+[2026-12-15 16:30:30:450 WARN] [Scripting] SAMPLE minecraft:forest minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:dirt,minecraft:air,minecraft:air
+## voidtest
+[2026-12-15 16:29:45:164 INFO] Version: 1.26.70.3
+[2026-12-15 16:29:47:284 WARN] [Scripting] PROBE 24680 {"max":512,"min":-512} 300
+[2026-12-15 16:29:47:434 WARN] [Scripting] SAMPLE minecraft:ocean minecraft:air,minecraft:air,minecraft:air,minecraft:air,minecraft:air,minecraft:air
+## low
+[2026-12-15 16:29:54:591 INFO] Version: 1.26.70.3
+[2026-12-15 16:29:56:471 WARN] [Scripting] PROBE 24680 {"max":320,"min":-64} 300
+[2026-12-15 16:29:57:719 WARN] [Scripting] SAMPLE minecraft:plains minecraft:deepslate,minecraft:stone,minecraft:diorite,minecraft:stone,minecraft:air,minecraft:air
+## lowvoid
+[2026-12-15 16:30:03:071 INFO] Version: 1.26.70.3
+[2026-12-15 16:30:04:588 WARN] [Scripting] PROBE 24680 {"max":128,"min":0} 300
+[2026-12-15 16:30:04:687 WARN] [Scripting] SAMPLE minecraft:ocean minecraft:air,minecraft:air,minecraft:air,minecraft:air,minecraft:air,minecraft:air
+## bounds
+[2026-12-15 16:30:33:447 INFO] Version: 1.26.70.3
+[2026-12-15 16:30:35:345 WARN] [Scripting] PROBE 24680 {"max":320,"min":-64} 300
+[2026-12-15 16:30:36:745 WARN] [Scripting] SAMPLE minecraft:plains minecraft:deepslate,minecraft:stone,minecraft:diorite,minecraft:stone,minecraft:air,minecraft:air
+## marker
+[2026-12-15 16:30:41:878 INFO] Version: 1.26.70.3
+[2026-12-15 16:30:42:867 ERROR] [Molang] marker | test | 100 + math.floor(q.get_level_seed_based_fraction * 10) | Failed to resolve query query.get_level_seed_based_fraction.  Either the query does not exist or it is not supported in this context.
+[2026-12-15 16:30:42:867 ERROR] [Molang] marker | test | 100 + math.floor(q.get_level_seed_based_fraction * 10) | unrecognized token: q.get_level_seed_based_fraction * 10)
+[2026-12-15 16:30:42:867 ERROR] [FeatureRegistry] marker | test | y must be provided, either as a Molang expression string or as a sub-object
+[2026-12-15 16:30:43:189 WARN] [Scripting] PROBE 24680 {"max":320,"min":-64} 300
+[2026-12-15 16:30:44:539 WARN] [Scripting] SAMPLE minecraft:plains minecraft:deepslate,minecraft:stone,minecraft:diorite,minecraft:stone,minecraft:air,minecraft:air
+[2026-12-15 16:30:44:540 WARN] [Scripting] MARK 0,0,0,0,0,0,0,0,0,0,0
+## markerVoid
+[2026-12-15 16:30:50:255 INFO] Version: 1.26.70.3
+[2026-12-15 16:30:51:447 ERROR] [Molang] markerVoid | test | 100 + math.floor(q.get_level_seed_based_fraction * 10) | Failed to resolve query query.get_level_seed_based_fraction.  Either the query does not exist or it is not supported in this context.
+[2026-12-15 16:30:51:447 ERROR] [Molang] markerVoid | test | 100 + math.floor(q.get_level_seed_based_fraction * 10) | unrecognized token: q.get_level_seed_based_fraction * 10)
+[2026-12-15 16:30:51:447 ERROR] [FeatureRegistry] markerVoid | test | y must be provided, either as a Molang expression string or as a sub-object
+[2026-12-15 16:30:51:656 WARN] [Scripting] PROBE 24680 {"max":128,"min":0} 300
+[2026-12-15 16:30:51:755 WARN] [Scripting] SAMPLE minecraft:ocean minecraft:air,minecraft:air,minecraft:air,minecraft:air,minecraft:air,minecraft:air
+[2026-12-15 16:30:51:755 WARN] [Scripting] MARK 0,0,0,0,0,0,0,0,0,0,0
+## voidConst
+[2026-12-15 16:30:59:172 INFO] Version: 1.26.70.3
+[2026-12-15 16:31:00:469 WARN] [Scripting] PROBE 24680 {"max":128,"min":0} 300
+[2026-12-15 16:31:00:569 WARN] [Scripting] SAMPLE minecraft:ocean minecraft:air,minecraft:air,minecraft:air,minecraft:air,minecraft:air,minecraft:air
+[2026-12-15 16:31:00:569 WARN] [Scripting] MARK 0,0,0,0,0,0,0,0,0,0,0
+## base17
+[2026-12-15 16:31:07:623 INFO] Version: 1.26.70.3
+[2026-12-15 16:31:08:895 WARN] [Scripting] PROBE 24680 {"max":256,"min":0} 300
+[2026-12-15 16:31:09:695 WARN] [Scripting] SAMPLE minecraft:forest minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:dirt,minecraft:air,minecraft:air
+[2026-12-15 16:31:09:695 WARN] [Scripting] MARK 0,0,0,0,0,105,0,0,0,0,0
+[2026-12-15 16:31:09:695 WARN] [Scripting] TOP 0/68/minecraft:grass_block/minecraft:forest 2/68/minecraft:grass_block/minecraft:forest 4/68/minecraft:grass_block/minecraft:forest 6/67/minecraft:grass_block/minecraft:forest 8/105/minecraft:gold_block/minecraft:forest 10/67/minecraft:grass_block/minecraft:forest 12/67/minecraft:grass_block/minecraft:forest 14/67/minecraft:grass_block/minecraft:forest
+## shape0
+[2026-12-15 16:31:15:962 INFO] Version: 1.26.70.3
+[2026-12-15 16:31:16:479 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:31:16:980 WARN] [Scripting] PROBE 24680 {"max":256,"min":0} 300
+[2026-12-15 16:31:17:779 WARN] [Scripting] SAMPLE minecraft:forest minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:dirt,minecraft:air,minecraft:air
+[2026-12-15 16:31:17:779 WARN] [Scripting] MARK 0,0,0,0,0,105,0,0,0,0,0
+[2026-12-15 16:31:17:780 WARN] [Scripting] TOP 0/68/minecraft:grass_block/minecraft:forest 2/68/minecraft:grass_block/minecraft:forest 4/68/minecraft:grass_block/minecraft:forest 6/67/minecraft:grass_block/minecraft:forest 8/105/minecraft:gold_block/minecraft:forest 10/67/minecraft:grass_block/minecraft:forest 12/67/minecraft:grass_block/minecraft:forest 14/67/minecraft:grass_block/minecraft:forest
+## shape1
+[2026-12-15 16:31:24:312 INFO] Version: 1.26.70.3
+[2026-12-15 16:31:24:880 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:31:25:852 WARN] [Scripting] PROBE 24680 {"max":256,"min":0} 300
+[2026-12-15 16:31:26:652 WARN] [Scripting] SAMPLE minecraft:forest minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:dirt,minecraft:air,minecraft:air
+[2026-12-15 16:31:26:652 WARN] [Scripting] MARK 0,0,0,0,0,105,0,0,0,0,0
+[2026-12-15 16:31:26:652 WARN] [Scripting] TOP 0/68/minecraft:grass_block/minecraft:forest 2/68/minecraft:grass_block/minecraft:forest 4/68/minecraft:grass_block/minecraft:forest 6/67/minecraft:grass_block/minecraft:forest 8/105/minecraft:gold_block/minecraft:forest 10/67/minecraft:grass_block/minecraft:forest 12/67/minecraft:grass_block/minecraft:forest 14/67/minecraft:grass_block/minecraft:forest
+## shape2
+[2026-12-15 16:31:32:676 INFO] Version: 1.26.70.3
+[2026-12-15 16:31:33:195 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:31:33:700 WARN] [Scripting] PROBE 24680 {"max":256,"min":0} 300
+[2026-12-15 16:31:34:550 WARN] [Scripting] SAMPLE minecraft:forest minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:dirt,minecraft:air,minecraft:air
+[2026-12-15 16:31:34:550 WARN] [Scripting] MARK 0,0,0,0,0,105,0,0,0,0,0
+[2026-12-15 16:31:34:550 WARN] [Scripting] TOP 0/68/minecraft:grass_block/minecraft:forest 2/68/minecraft:grass_block/minecraft:forest 4/68/minecraft:grass_block/minecraft:forest 6/67/minecraft:grass_block/minecraft:forest 8/105/minecraft:gold_block/minecraft:forest 10/67/minecraft:grass_block/minecraft:forest 12/67/minecraft:grass_block/minecraft:forest 14/67/minecraft:grass_block/minecraft:forest
+## earlyBiome
+[2026-12-15 16:31:42:309 INFO] Version: 1.26.70.3
+[2026-12-15 16:31:42:945 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:31:43:572 WARN] [Scripting] PROBE 24680 {"max":256,"min":0} 300
+[2026-12-15 16:31:44:421 WARN] [Scripting] SAMPLE minecraft:forest minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:dirt,minecraft:air,minecraft:air
+[2026-12-15 16:31:44:421 WARN] [Scripting] MARK 0,0,0,0,0,105,0,0,0,0,0
+[2026-12-15 16:31:44:422 WARN] [Scripting] TOP 0/68/minecraft:grass_block/minecraft:forest 2/68/minecraft:grass_block/minecraft:forest 4/68/minecraft:grass_block/minecraft:forest 6/67/minecraft:grass_block/minecraft:forest 8/105/minecraft:gold_block/minecraft:forest 10/67/minecraft:grass_block/minecraft:forest 12/67/minecraft:grass_block/minecraft:forest 14/67/minecraft:grass_block/minecraft:forest
+## modernConst
+[2026-12-15 16:31:50:652 INFO] Version: 1.26.70.3
+[2026-12-15 16:31:52:583 WARN] [Scripting] PROBE 24680 {"max":320,"min":-64} 300
+[2026-12-15 16:31:53:986 WARN] [Scripting] SAMPLE minecraft:plains minecraft:deepslate,minecraft:stone,minecraft:diorite,minecraft:stone,minecraft:air,minecraft:air
+[2026-12-15 16:31:53:986 WARN] [Scripting] MARK 0,0,0,0,0,105,0,0,0,0,0
+[2026-12-15 16:31:53:986 WARN] [Scripting] TOP 0/70/minecraft:grass_block/minecraft:plains 2/70/minecraft:grass_block/minecraft:plains 4/70/minecraft:grass_block/minecraft:plains 6/70/minecraft:grass_block/minecraft:plains 8/105/minecraft:gold_block/minecraft:plains 10/68/minecraft:grass_block/minecraft:plains 12/68/minecraft:grass_block/minecraft:plains 14/66/minecraft:grass_block/minecraft:river
+## noise17
+[2026-12-15 16:31:59:151 INFO] Version: 1.26.70.3
+[2026-12-15 16:32:00:350 WARN] [Scripting] PROBE 24680 {"max":256,"min":0} 300
+[2026-12-15 16:32:01:101 WARN] [Scripting] SAMPLE minecraft:forest minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:dirt,minecraft:air,minecraft:air
+[2026-12-15 16:32:01:101 WARN] [Scripting] MARK 0,0,0,0,0,105,0,0,0,0,0
+[2026-12-15 16:32:01:101 WARN] [Scripting] TOP 0/68/minecraft:grass_block/minecraft:forest 2/68/minecraft:grass_block/minecraft:forest 4/68/minecraft:grass_block/minecraft:forest 6/67/minecraft:grass_block/minecraft:forest 8/105/minecraft:gold_block/minecraft:forest 10/67/minecraft:grass_block/minecraft:forest 12/67/minecraft:grass_block/minecraft:forest 14/67/minecraft:grass_block/minecraft:forest
+## noiseModern
+[2026-12-15 16:32:07:488 INFO] Version: 1.26.70.3
+[2026-12-15 16:32:08:794 WARN] [Scripting] PROBE 24680 {"max":320,"min":-64} 300
+[2026-12-15 16:32:10:194 WARN] [Scripting] SAMPLE minecraft:plains minecraft:deepslate,minecraft:stone,minecraft:diorite,minecraft:stone,minecraft:air,minecraft:air
+[2026-12-15 16:32:10:194 WARN] [Scripting] MARK 0,0,0,0,0,105,0,0,0,0,0
+[2026-12-15 16:32:10:194 WARN] [Scripting] TOP 0/70/minecraft:grass_block/minecraft:plains 2/70/minecraft:grass_block/minecraft:plains 4/70/minecraft:grass_block/minecraft:plains 6/70/minecraft:grass_block/minecraft:plains 8/105/minecraft:gold_block/minecraft:plains 10/68/minecraft:grass_block/minecraft:plains 12/68/minecraft:grass_block/minecraft:plains 14/66/minecraft:grass_block/minecraft:river
+## rel17
+[2026-12-15 16:32:16:097 INFO] Version: 1.26.70.3
+[2026-12-15 16:32:16:476 ERROR] [Scripting] Plugin [Betafied 5.16 - 5.16.0] - requesting dependency on beta APIs [@minecraft/server - 2.12.0-beta], but the Beta APIs experiment is not enabled.
+[2026-12-15 16:32:16:601 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:32:16:601 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:32:16:601 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:32:16:601 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:32:16:601 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:32:16:601 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:32:16:660 ERROR] [Json] rel17 | actor_definitions | behavior_packs/BP | minecraft:slime | minecraft:entity | components | minecraft:mob_effect_immunity | mob_effects | Error: Mob Effect 'oozing' specified in 'mob_effect_immunity' is not valid.
+[2026-12-15 16:32:17:626 WARN] [Scripting] PROBE 24680 {"max":256,"min":0} 300
+[2026-12-15 16:32:18:375 WARN] [Scripting] SAMPLE minecraft:forest minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:dirt,minecraft:air,minecraft:air
+[2026-12-15 16:32:18:375 WARN] [Scripting] MARK 0,0,0,0,0,0,0,0,0,0,0
+[2026-12-15 16:32:18:375 WARN] [Scripting] TOP 0/68/minecraft:grass_block/minecraft:forest 2/68/minecraft:grass_block/minecraft:forest 4/68/minecraft:grass_block/minecraft:forest 6/67/minecraft:grass_block/minecraft:forest 8/67/minecraft:grass_block/minecraft:forest 10/67/minecraft:grass_block/minecraft:forest 12/67/minecraft:grass_block/minecraft:forest 14/67/minecraft:grass_block/minecraft:forest
+## relModern
+[2026-12-15 16:32:28:389 INFO] Version: 1.26.70.3
+[2026-12-15 16:32:28:850 ERROR] [Scripting] Plugin [Betafied 5.16 - 5.16.0] - requesting dependency on beta APIs [@minecraft/server - 2.12.0-beta], but the Beta APIs experiment is not enabled.
+[2026-12-15 16:32:30:288 WARN] [Scripting] PROBE 24680 {"max":320,"min":-64} 300
+[2026-12-15 16:32:31:538 WARN] [Scripting] SAMPLE minecraft:plains minecraft:deepslate,minecraft:stone,minecraft:diorite,minecraft:stone,minecraft:air,minecraft:air
+[2026-12-15 16:32:31:538 WARN] [Scripting] MARK 0,0,0,0,0,0,0,0,0,0,0
+[2026-12-15 16:32:31:538 WARN] [Scripting] TOP 0/70/minecraft:grass_block/minecraft:plains 2/70/minecraft:grass_block/minecraft:plains 4/70/minecraft:grass_block/minecraft:plains 6/70/minecraft:grass_block/minecraft:plains 8/69/minecraft:grass_block/minecraft:plains 10/68/minecraft:grass_block/minecraft:plains 12/68/minecraft:grass_block/minecraft:plains 14/66/minecraft:grass_block/minecraft:river
+## beta17
+[2026-12-15 16:32:45:791 INFO] Version: 1.26.70.3
+[2026-12-15 16:32:46:365 ERROR] [Scripting] Plugin [Betafied 5.16 - 5.16.0] - failed to create context.
+[2026-12-15 16:32:46:365 ERROR] [Scripting] Plugin [Betafied 5.16] - module [Betafied 5.16 - 5.16.0] requested invalid version [2.4.0-beta] of [@minecraft/server-ui].
+Current [beta] version is [2.5.0-beta].
+[2026-12-15 16:32:46:365 ERROR] [Scripting] Plugin [Betafied 5.16] - module [Betafied 5.16 - 5.16.0] requested invalid version [2.12.0-beta] of [@minecraft/server].
+Current [beta] version is [2.13.0-beta].
+[2026-12-15 16:32:46:372 ERROR] [Scripting] Plugin [Betafied 5.16 - 5.16.0] - run failed, no runtime or context available.
+[2026-12-15 16:32:46:542 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:32:46:542 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:32:46:542 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:32:46:542 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:32:46:542 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:32:46:542 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:32:46:598 ERROR] [Json] beta17 | actor_definitions | behavior_packs/BP | minecraft:slime | minecraft:entity | components | minecraft:mob_effect_immunity | mob_effects | Error: Mob Effect 'oozing' specified in 'mob_effect_immunity' is not valid.
+[2026-12-15 16:32:47:367 WARN] [Scripting] PROBE 24680 {"max":256,"min":0} 300
+[2026-12-15 16:32:47:866 WARN] [Scripting] SAMPLE minecraft:forest minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:dirt,minecraft:air,minecraft:air
+[2026-12-15 16:32:47:867 WARN] [Scripting] MARK 0,0,0,0,0,0,0,0,0,0,0
+[2026-12-15 16:32:47:867 WARN] [Scripting] TOP 0/68/minecraft:grass_block/minecraft:forest 2/68/minecraft:grass_block/minecraft:forest 4/68/minecraft:grass_block/minecraft:forest 6/67/minecraft:grass_block/minecraft:forest 8/67/minecraft:grass_block/minecraft:forest 10/67/minecraft:grass_block/minecraft:forest 12/67/minecraft:grass_block/minecraft:forest 14/67/minecraft:grass_block/minecraft:forest
+## betaCurrent
+[2026-12-15 16:32:56:157 INFO] Version: 1.26.70.3
+[2026-12-15 16:32:56:721 ERROR] [Scripting] Plugin [Betafied 5.16 - 5.16.0] - failed to create context.
+[2026-12-15 16:32:56:721 ERROR] [Scripting] Plugin [Betafied 5.16] - module [Betafied 5.16 - 5.16.0] requested invalid version [2.4.0-beta] of [@minecraft/server-ui].
+Current [beta] version is [2.5.0-beta].
+[2026-12-15 16:32:56:721 ERROR] [Scripting] Plugin [Betafied 5.16] - module [Betafied 5.16 - 5.16.0] requested invalid version [2.12.0-beta] of [@minecraft/server].
+Current [beta] version is [2.13.0-beta].
+[2026-12-15 16:32:56:727 ERROR] [Scripting] Plugin [Betafied 5.16 - 5.16.0] - run failed, no runtime or context available.
+[2026-12-15 16:32:57:789 WARN] [Scripting] PROBE 24680 {"max":320,"min":-64} 300
+[2026-12-15 16:32:59:039 WARN] [Scripting] SAMPLE minecraft:plains minecraft:deepslate,minecraft:stone,minecraft:diorite,minecraft:stone,minecraft:air,minecraft:air
+[2026-12-15 16:32:59:039 WARN] [Scripting] MARK 0,0,0,0,0,0,0,0,0,0,0
+[2026-12-15 16:32:59:040 WARN] [Scripting] TOP 0/70/minecraft:grass_block/minecraft:plains 2/70/minecraft:grass_block/minecraft:plains 4/70/minecraft:grass_block/minecraft:plains 6/70/minecraft:grass_block/minecraft:plains 8/69/minecraft:grass_block/minecraft:plains 10/68/minecraft:grass_block/minecraft:plains 12/68/minecraft:grass_block/minecraft:plains 14/66/minecraft:grass_block/minecraft:river
+## stableStock
+[2026-12-15 16:33:13:729 INFO] Version: 1.26.70.3
+[2026-12-15 16:33:14:350 ERROR] [Scripting] [Betafied 5.16] TypeError: cannot read property 'subscribe' of undefined at init (core/eventBus.js:141:44)
+[2026-12-15 16:33:14:350 ERROR] [Scripting] Plugin [Betafied 5.16 - 5.16.0] - [main.js] ran with error: [TypeError: cannot read property 'subscribe' of undefinedat init (core/eventBus.js:141:44)
+[2026-12-15 16:33:14:505 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:33:14:505 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:33:14:505 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:33:14:505 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:33:14:505 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:33:14:505 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:33:14:560 ERROR] [Json] stableStock | actor_definitions | behavior_packs/BP | minecraft:slime | minecraft:entity | components | minecraft:mob_effect_immunity | mob_effects | Error: Mob Effect 'oozing' specified in 'mob_effect_immunity' is not valid.
+[2026-12-15 16:33:15:290 WARN] [Scripting] PROBE 24680 {"max":256,"min":0} 300
+[2026-12-15 16:33:16:090 WARN] [Scripting] SAMPLE minecraft:forest minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:dirt,minecraft:air,minecraft:air
+[2026-12-15 16:33:16:090 WARN] [Scripting] MARK 0,0,0,0,0,0,0,0,0,0,0
+[2026-12-15 16:33:16:090 WARN] [Scripting] TOP 0/68/minecraft:grass_block/minecraft:forest 2/68/minecraft:grass_block/minecraft:forest 4/68/minecraft:grass_block/minecraft:forest 6/67/minecraft:grass_block/minecraft:forest 8/67/minecraft:grass_block/minecraft:forest 10/67/minecraft:grass_block/minecraft:forest 12/67/minecraft:grass_block/minecraft:forest 14/67/minecraft:grass_block/minecraft:forest
+## newBeta
+[2026-12-15 16:33:23:034 INFO] Version: 1.26.70.3
+[2026-12-15 16:33:23:669 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:33:23:669 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:33:23:669 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:33:23:669 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:33:23:669 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:33:23:669 ERROR] [BiomeRegistry] Custom Biomes can only be added for world versions 1.21.110 and up!
+[2026-12-15 16:33:23:723 ERROR] [Json] newBeta | actor_definitions | behavior_packs/BP | minecraft:slime | minecraft:entity | components | minecraft:mob_effect_immunity | mob_effects | Error: Mob Effect 'oozing' specified in 'mob_effect_immunity' is not valid.
+[2026-12-15 16:33:24:386 WARN] [Scripting] PROBE 24680 {"max":256,"min":0} 300
+[2026-12-15 16:33:25:186 WARN] [Scripting] SAMPLE minecraft:forest minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:dirt,minecraft:air,minecraft:air
+[2026-12-15 16:33:25:186 WARN] [Scripting] MARK 0,0,0,0,0,0,0,0,0,0,0
+[2026-12-15 16:33:25:186 WARN] [Scripting] TOP 0/68/minecraft:grass_block/minecraft:forest 2/68/minecraft:grass_block/minecraft:forest 4/68/minecraft:grass_block/minecraft:forest 6/67/minecraft:grass_block/minecraft:forest 8/67/minecraft:grass_block/minecraft:forest 10/67/minecraft:grass_block/minecraft:forest 12/67/minecraft:grass_block/minecraft:forest 14/67/minecraft:grass_block/minecraft:forest
+## seed-91721
+[2026-12-15 16:33:32:344 INFO] Version: 1.26.70.3
+[2026-12-15 16:33:33:579 WARN] [Scripting] PROBE -91721 {"max":256,"min":0} 300
+[2026-12-15 16:33:34:328 WARN] [Scripting] SAMPLE minecraft:plains minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:air,minecraft:air,minecraft:air
+[2026-12-15 16:33:34:328 WARN] [Scripting] MARK 0,0,0,0,0,105,0,0,0,0,0
+[2026-12-15 16:33:34:328 WARN] [Scripting] TOP 0/63/minecraft:grass_block/minecraft:river 2/63/minecraft:grass_block/minecraft:river 4/63/minecraft:grass_block/minecraft:plains 6/63/minecraft:grass_block/minecraft:plains 8/105/minecraft:gold_block/minecraft:plains 10/63/minecraft:grass_block/minecraft:river 12/62/minecraft:grass_block/minecraft:plains 14/61/minecraft:sand/minecraft:swampland
+## seed24680
+[2026-12-15 16:33:40:664 INFO] Version: 1.26.70.3
+[2026-12-15 16:33:42:120 WARN] [Scripting] PROBE 24680 {"max":256,"min":0} 300
+[2026-12-15 16:33:42:920 WARN] [Scripting] SAMPLE minecraft:forest minecraft:bedrock,minecraft:stone,minecraft:stone,minecraft:dirt,minecraft:air,minecraft:air
+[2026-12-15 16:33:42:920 WARN] [Scripting] MARK 0,0,0,0,0,105,0,0,0,0,0
+[2026-12-15 16:33:42:920 WARN] [Scripting] TOP 0/68/minecraft:grass_block/minecraft:forest 2/68/minecraft:grass_block/minecraft:forest 4/68/minecraft:grass_block/minecraft:forest 6/67/minecraft:grass_block/minecraft:forest 8/105/minecraft:gold_block/minecraft:forest 10/67/minecraft:grass_block/minecraft:forest 12/67/minecraft:grass_block/minecraft:forest 14/67/minecraft:grass_block/minecraft:forest
+## grid0
+[2026-12-15 16:34:55:881 INFO] Version: 1.26.70.3
+[2026-12-15 16:34:58:526 WARN] [Scripting] GRID 24680 194,179,180,190,173,165,167,175,170,190,181,180,188,184,175,205 76,68,64,64,71,67,65,73,69,68,67,69,68,68,69,67
+## grid1
+[2026-12-15 16:35:04:274 INFO] Version: 1.26.70.3
+[2026-12-15 16:35:07:224 WARN] [Scripting] GRID -91721 194,179,180,190,173,165,167,175,170,190,181,180,188,184,175,205 63,68,69,69,66,62,62,55,69,60,63,57,63,70,71,71
+## grid2
+[2026-12-15 16:35:12:699 INFO] Version: 1.26.70.3
+[2026-12-15 16:35:15:876 WARN] [Scripting] GRID 24680 194,179,180,190,173,165,167,175,170,190,181,180,188,184,175,205 76,68,64,64,71,67,65,73,69,68,67,69,68,68,69,67
