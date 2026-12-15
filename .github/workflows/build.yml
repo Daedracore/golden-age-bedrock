@@ -33,3 +33,13 @@ jobs:
             build/Golden-Age-Legacy.mctemplate
           if-no-files-found: error
           compression-level: 0
+      - run: python3 scripts/device.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Device-Test-${{ github.run_number }}
+          path: |
+            build/Golden-Age-Device.mcworld
+            build/Golden-Age-Resource.mcpack
+            build/Golden-Age-Behavior.mcpack
+          if-no-files-found: error
+          compression-level: 0
