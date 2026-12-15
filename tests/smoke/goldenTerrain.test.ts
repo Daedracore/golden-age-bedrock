@@ -22,7 +22,7 @@ test("native terrain edits have narrow replacement masks and leave ravines alone
     assert.equal(rule.distribution.iterations,16*16*32);
 });
 test("classic ore attempts replace stone only", () => {
-    for (const [ore,count] of Object.entries({coal:16,iron:8,gold:8,lapis:6,diamond:7,redstone:7})) {
+    for (const [ore,count] of Object.entries({coal:16,iron:8,gold:8,lapis:6,diamond:8,redstone:7})) {
         const id = ore+"_ore";
         const f = read("features/"+id+"_feature")["minecraft:ore_feature"];
         assert.equal(f.count,count);
@@ -41,4 +41,12 @@ test("structure rolls only award era items", () => {
             }
         }
     }
+});
+
+test("upper diamond attempts use the measured Beta distribution settings", () => {
+    const rule = read("feature_rules/upper_diamond")["minecraft:feature_rules"];
+    assert.equal(rule.description.places_feature,"minecraft:diamond_ore_feature");
+    assert.equal(rule.distribution.iterations,1);
+    assert.equal(rule.distribution.scatter_chance,21);
+    assert.deepEqual(rule.distribution.y.extent,[18,20]);
 });
