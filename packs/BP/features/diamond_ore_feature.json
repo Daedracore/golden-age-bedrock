@@ -4,7 +4,7 @@
     "description": {
       "identifier": "minecraft:diamond_ore_feature"
     },
-    "count": 7,
+    "count": 8,
     "replace_rules": [
       {
         "places_block": "minecraft:diamond_ore",
