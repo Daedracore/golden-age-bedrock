@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import secrets
 import struct
 import uuid
 import zipfile
@@ -10,6 +11,10 @@ build = Path("build")
 run = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
 attempt = int(os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
 version = f"v5.16.{run}" + (f"-r{attempt}" if attempt > 1 else "")
+requested = os.getenv("WORLD_SEED", "").strip()
+seed = secrets.randbelow(2**63 - 1) + 1 if requested.lower() in ("", "random") else int(requested)
+if not -(2**63) <= seed < 2**63:
+    raise ValueError("Use a signed 64-bit integer seed")
 name = f"Golden Age {version}"
 destination = build / f"Golden-Age-{version}.mcworld"
 fixture = Path("research/device")
@@ -26,12 +31,14 @@ def text(value):
 
 
 def metadata():
-    # Only patch the known empty server fixture. The DB and seed stay paired.
+    # Fresh metadata only. Never reuse a DB record containing the previous generation seed.
     raw = (fixture / "level.dat").read_bytes()
     data = raw[8:]
     assert len(data) == struct.unpack("<I", raw[4:8])[0]
     assert b"\x04" + text("RandomSeed") + struct.pack("<q", 24680) in data
     assert b"\x08" + text("baseGameVersion") + text("1.17.0") in data
+    old = b"\x04" + text("RandomSeed") + struct.pack("<q", 24680)
+    data = data.replace(old, old[:-8] + struct.pack("<q", seed))
     key = b"\x08" + text("LevelName")
     assert data.count(key) == 1
     start = data.index(key) + len(key)
@@ -51,8 +58,10 @@ def metadata():
 with zipfile.ZipFile(build / "Golden-Age-Legacy.mctemplate") as z:
     files = {p: z.read(p) for p in z.namelist()
              if p.startswith(("behavior_packs/", "resource_packs/")) or p == "world_icon.jpeg"}
-for item in ("CURRENT", "MANIFEST-000002", "000003.log"):
+for item in ("CURRENT", "MANIFEST-000002"):
     files["db/" + item] = (fixture / "db" / item).read_bytes()
+# Valid empty LevelDB journal. Bedrock creates dimension metadata on first load.
+files["db/000003.log"] = b""
 files["level.dat"] = metadata()
 files["levelname.txt"] = name.encode()
 ids = set()
@@ -106,7 +115,7 @@ with zipfile.ZipFile(destination) as z:
         header = json.loads(z.read(f"{label}_packs/{kind}/manifest.json"))["header"]
         assert json.loads(z.read(f"world_{label}_packs.json")) == [
             dict(pack_id=header["uuid"], version=header["version"])]
-print(destination, name, experiments)
+print(destination, name, "seed", seed, experiments)
 if os.getenv("GITHUB_OUTPUT"):
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         print(f"world={destination}", file=output)

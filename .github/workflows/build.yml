@@ -5,6 +5,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      seed:
+        description: "World seed (signed integer or random)"
+        type: string
+        default: random
 permissions:
   contents: read
 jobs:
@@ -26,6 +31,8 @@ jobs:
       - run: npm run check
       - run: npm run build
       - id: device
+        env:
+          WORLD_SEED: ${{ inputs.seed || 'random' }}
         run: python3 scripts/device.py
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request'

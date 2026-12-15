@@ -1,0 +1,17 @@
+{
+  "format_version": "1.20.0",
+  "minecraft:ore_feature": {
+    "description": {
+      "identifier": "minecraft:diamond_ore_feature"
+    },
+    "count": 7,
+    "replace_rules": [
+      {
+        "places_block": "minecraft:diamond_ore",
+        "may_replace": [
+          "minecraft:stone"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "format_version": "1.20.0",
+  "minecraft:single_block_feature": {
+    "description": {
+      "identifier": "ga:restore_stone"
+    },
+    "places_block": "minecraft:stone",
+    "may_replace": [
+      "minecraft:emerald_ore"
+    ],
+    "enforce_placement_rules": false,
+    "enforce_survivability_rules": false
+  }
+}
