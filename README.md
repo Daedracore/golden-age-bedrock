@@ -8,7 +8,7 @@ Experimental iPhone builds derived from [Relica Betafied 5.16](https://github.co
 2. In Files, share the .mcworld with Minecraft. Open the newly imported Golden Age world directly. Both packs are bundled. No manual pack installation or template selection is required by design.
 3. Check the versioned title for Scripts ON, Resources ON and Y 0 to 255. Confirm both packs under Active if the title is missing.
 
-Each build is a separate experimental test world, with distinct pack IDs. Your previous saves are independent. Push builds use seed 1024 for a repeatable forest spawn. The build script accepts WORLD_SEED=random or a signed integer. The manual workflow input becomes available when this workflow reaches the default branch. The seed is fixed in each download. The fixture retains the test spawn X/Z, so first-spawn conditions may vary. Reimporting the identical file is not an update mechanism. Beta APIs, Upcoming Creator Features, experimental MoLang, creator cameras, data-driven biome and item flags, and jigsaw structures are requested. Some older toggles may have no effect. Experiments can affect achievements and future compatibility.
+Each build is a separate experimental test world, with distinct pack IDs. Your previous saves are independent. Push builds choose a random seed once per standalone download. Use seed 1024 for a repeatable forest spawn. The build script accepts WORLD_SEED=random or a signed integer. The manual workflow input becomes available when this workflow reaches the default branch. The seed is fixed in each download. The fixture retains the test spawn X/Z, so first-spawn conditions may vary. Reimporting the identical file is not an update mechanism. Beta APIs, Upcoming Creator Features, experimental MoLang, creator cameras, data-driven biome and item flags, and jigsaw structures are requested. Some older toggles may have no effect. Experiments can affect achievements and future compatibility.
 
 ## Terrain and loot
 
@@ -16,7 +16,7 @@ Each build is a separate experimental test world, with distinct pack IDs. Your p
 
 ## Build
 
-Use Node 24 and Python 3.12. Run `npm ci --ignore-scripts`, `npm run check`, `npm run build`, then `WORLD_SEED=24680 python3 scripts/device.py`. The build retains local add-on and random-seed template intermediates. Only the single direct-import world is uploaded. The Actions run number and retry suffix identify the build. For local comparisons set GITHUB_RUN_NUMBER to a different integer for each new build.
+Use Node 24 and Python 3.12. Run `npm ci --ignore-scripts`, `npm run check`, `npm run build`, then `WORLD_SEED=24680 python3 scripts/device.py`. The build retains local add-on and random-seed template intermediates. Run `python3 scripts/device.py --template` for the reusable template. Both files are uploaded. On iPhone, template pack activation is experimental. Check for the startup title before playing. The Actions run number and retry suffix identify the build. For local comparisons set GITHUB_RUN_NUMBER to a different integer for each new build.
 
 ## Changes and attribution
 

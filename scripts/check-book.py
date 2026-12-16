@@ -11,14 +11,17 @@ def unpack(raw):
 
 
 with zipfile.ZipFile(sys.argv[1]) as world:
-    prefix = "behavior_packs/BP/recipes/"
+    manifest, = [path for path in world.namelist()
+                 if Path(path).match("behavior_packs/*/manifest.json")]
+    base = str(Path(manifest).parent)
+    prefix = f"{base}/recipes/"
     recipes = {p[len(prefix):]: unpack(world.read(p))
                for p in world.namelist() if p.startswith(prefix) and p.endswith(".json")}
 
     categories = {}
     for kind in ("block", "item"):
         for path in world.namelist():
-            if path.startswith(f"behavior_packs/BP/{kind}s/") and path.endswith(".json"):
+            if path.startswith(f"{base}/{kind}s/") and path.endswith(".json"):
                 desc = json.loads(world.read(path))["minecraft:" + kind]["description"]
                 categories[desc["identifier"]] = desc.get("menu_category", {}).get("category")
 

@@ -90,6 +90,8 @@ for source in Path("research/terrain/erosion").glob("*/*.json"):
     assert target not in files, target
     json.loads(source.read_bytes())
     files[target] = source.read_bytes()
+# Only vary the template. Keep the known working standalone layout.
+folders = {"BP": "BP", "RP": "RP"}
 ids = set()
 for kind, label in (("RP", "resource"), ("BP", "behavior")):
     path = f"{label}_packs/{kind}/manifest.json"
@@ -100,6 +102,10 @@ for kind, label in (("RP", "resource"), ("BP", "behavior")):
         ids.add(entry["uuid"])
     header = manifest["header"]
     header["name"] = f"{name} {kind}"
+    if template:
+        token = header["uuid"][:8]
+        folders[kind] = f"{kind}_{token}"
+        header["name"] = f"{kind} {token} Golden Age {version}"
     if kind == "RP":
         resource = header
     else:
@@ -142,9 +148,12 @@ testWorld.afterEvents.playerSpawn.subscribe((event) => {{
 
 with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as z:
     for path, data in sorted(files.items()):
-        z.writestr(path, data)
+        parts = path.split("/", 2)
+        if parts[0] in ("resource_packs", "behavior_packs"):
+            parts[1] = folders[parts[1]]
+        z.writestr("/".join(parts), data)
 with zipfile.ZipFile(destination) as z:
-    check_atmosphere(z)
+    check_atmosphere(z, folders["RP"])
     assert z.testzip() is None and ("manifest.json" in z.namelist()) == template
     if template:
         assert root["header"]["allow_random_seed"] and not root["header"]["lock_template_options"]
@@ -152,7 +161,7 @@ with zipfile.ZipFile(destination) as z:
         required = json.loads(z.read("manifest.json"))["dependencies"]
         assert len(required) == 2
     for kind, label in (("BP", "behavior"), ("RP", "resource")):
-        header = json.loads(z.read(f"{label}_packs/{kind}/manifest.json"))["header"]
+        header = json.loads(z.read(f"{label}_packs/{folders[kind]}/manifest.json"))["header"]
         if template:
             assert dict(uuid=header["uuid"], version=header["version"]) in required
         assert json.loads(z.read(f"world_{label}_packs.json")) == [
