@@ -32,7 +32,7 @@ jobs:
       - run: npm run build
       - id: device
         env:
-          WORLD_SEED: ${{ inputs.seed || '1024' }}
+          WORLD_SEED: ${{ inputs.seed || 'random' }}
         run: python3 scripts/device.py
       - run: python3 scripts/check-book.py "${{ steps.device.outputs.world }}"
       - uses: actions/upload-artifact@v7

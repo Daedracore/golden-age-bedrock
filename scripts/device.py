@@ -73,7 +73,7 @@ with zipfile.ZipFile(build / "Golden-Age-Legacy.mctemplate") as z:
         root = json.loads(z.read("manifest.json"))
         for entry in [root["header"], *root["modules"]]:
             entry["uuid"] = str(uuid.uuid5(uuid.UUID(entry["uuid"]), name))
-        files["manifest.json"] = json.dumps(root, indent=2).encode()
+        root["dependencies"] = []
         files["texts/languages.json"] = z.read("texts/languages.json")
         files["texts/en_US.lang"] = (
             f"pack.name={name}\npack.description=Create a fresh Golden Age world with your own seed.\n"
@@ -106,13 +106,21 @@ for kind, label in (("RP", "resource"), ("BP", "behavior")):
         link = next(d for d in manifest["dependencies"] if "uuid" in d)
         link.update(uuid=resource["uuid"], version=resource["version"])
         assert "behavior_packs/BP/scripts/main.js" in files
+    if template:
+        # Test whether the iOS template importer resolves required packs at
+        # creation time. Keep both world activation lists for the saved world.
+        root["dependencies"].append(dict(uuid=header["uuid"], version=header["version"]))
     files[path] = json.dumps(manifest, indent=2).encode()
     files[f"world_{label}_packs.json"] = json.dumps([
         dict(pack_id=header["uuid"], version=header["version"])
     ]).encode()
 
+if template:
+    files["manifest.json"] = json.dumps(root, indent=2).encode()
+
 files["resource_packs/RP/texts/languages.json"] = b'["en_US"]'
-files["resource_packs/RP/texts/en_US.lang"] += b"\nga.device.active=Resources ON\n"
+resource_key = "ga.resources." + resource["uuid"]
+files["resource_packs/RP/texts/en_US.lang"] += f"\n{resource_key}=Resources ON\n".encode()
 entry = "behavior_packs/BP/scripts/main.js"
 files[entry] += f"""
 import {{ world as testWorld, system as testSystem }} from "@minecraft/server";
@@ -124,7 +132,7 @@ testWorld.afterEvents.playerSpawn.subscribe((event) => {{
         if (!player.isValid) return;
         const range = testWorld.getDimension("overworld").heightRange;
         player.onScreenDisplay.setTitle("{name}", {{
-            subtitle: {{rawtext: [{{text:"Scripts ON | "}}, {{translate:"ga.device.active"}},
+            subtitle: {{rawtext: [{{text:"Scripts ON | "}}, {{translate:"{resource_key}"}},
                 {{text:" | Y " + range.min + " to " + (range.max - 1)}}]}},
             fadeInDuration: 5, stayDuration: 120, fadeOutDuration: 20
         }});
@@ -141,8 +149,12 @@ with zipfile.ZipFile(destination) as z:
     if template:
         assert root["header"]["allow_random_seed"] and not root["header"]["lock_template_options"]
         assert not any(p.startswith("db/") for p in z.namelist())
+        required = json.loads(z.read("manifest.json"))["dependencies"]
+        assert len(required) == 2
     for kind, label in (("BP", "behavior"), ("RP", "resource")):
         header = json.loads(z.read(f"{label}_packs/{kind}/manifest.json"))["header"]
+        if template:
+            assert dict(uuid=header["uuid"], version=header["version"]) in required
         assert json.loads(z.read(f"world_{label}_packs.json")) == [
             dict(pack_id=header["uuid"], version=header["version"])]
 print(destination, name, "seed", seed, experiments)
