@@ -14,7 +14,8 @@ build = Path("build")
 run = int(os.environ.get("GITHUB_RUN_NUMBER", "0"))
 attempt = int(os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
 version = f"v5.16.{run}" + (f"-r{attempt}" if attempt > 1 else "")
-template = sys.argv[1:] == ["--template"]
+required = sys.argv[1:] == ["--required"]
+template = required or sys.argv[1:] == ["--template"]
 requested = os.getenv("WORLD_SEED", "").strip()
 seed = secrets.randbelow(2**63 - 1) + 1 if requested.lower() in ("", "random") else int(requested)
 if not -(2**63) <= seed < 2**63:
@@ -22,8 +23,9 @@ if not -(2**63) <= seed < 2**63:
 name = f"Golden Age {version}"
 destination = build / f"Golden-Age-{version}.mcworld"
 if template:
-    name = f"Golden Age Worlds {version}"
-    destination = build / f"Golden-Age-Worlds-{version}.mctemplate"
+    variant = "Required" if required else "Worlds"
+    name = f"Golden Age {variant} {version}"
+    destination = build / f"Golden-Age-{variant}-{version}.mctemplate"
     seed = 0  # Placeholder. The client selects a seed when creating each world.
 fixture = Path("research/device")
 experiments = [
@@ -64,6 +66,13 @@ def metadata():
         flag = b"\x01" + text("isRandomSeedAllowed")
         assert data.count(flag + b"\0") == 1
         data = data.replace(flag + b"\0", flag + b"\1")
+    # Only in the diagnostic template. Test whether Bedrock retains the pack
+    # lists when the new-world screen cannot edit them.
+    if required:
+        for field in ("hasLockedBehaviorPack", "hasLockedResourcePack", "isWorldTemplateOptionLocked"):
+            flag = b"\x01" + text(field)
+            assert data.count(flag + b"\0") == 1
+            data = data.replace(flag + b"\0", flag + b"\1")
     return raw[:4] + struct.pack("<I", len(data)) + data
 
 
@@ -72,12 +81,14 @@ with zipfile.ZipFile(build / "Golden-Age-Legacy.mctemplate") as z:
              if p.startswith(("behavior_packs/", "resource_packs/")) or p == "world_icon.jpeg"}
     if template:
         root = json.loads(z.read("manifest.json"))
+        root["header"]["lock_template_options"] = required
         for entry in [root["header"], *root["modules"]]:
             entry["uuid"] = str(uuid.uuid5(uuid.UUID(entry["uuid"]), name))
         files["manifest.json"] = json.dumps(root, indent=2).encode()
         files["texts/languages.json"] = z.read("texts/languages.json")
+        description = "Pack activation test with locked options." if required else "Create a fresh Golden Age world with your own seed."
         files["texts/en_US.lang"] = (
-            f"pack.name={name}\npack.description=Create a fresh Golden Age world with your own seed.\n"
+            f"pack.name={name}\npack.description={description}\n"
         ).encode()
 if not template:
     for item in ("CURRENT", "MANIFEST-000002"):
@@ -145,7 +156,7 @@ with zipfile.ZipFile(destination) as z:
             assert hashlib.sha256(z.read(path)).hexdigest() != "0894a75c00952d88e5292fbf0e5ae7fd71d00c5533b5f51f1fe69c20e564c6a2", path
     assert z.testzip() is None and ("manifest.json" in z.namelist()) == template
     if template:
-        assert root["header"]["allow_random_seed"] and not root["header"]["lock_template_options"]
+        assert root["header"]["allow_random_seed"] and root["header"]["lock_template_options"] == required
         assert not any(p.startswith("db/") for p in z.namelist())
     for kind, label in (("BP", "behavior"), ("RP", "resource")):
         header = json.loads(z.read(f"{label}_packs/{kind}/manifest.json"))["header"]
