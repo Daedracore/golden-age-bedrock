@@ -39,14 +39,22 @@ def pack(kind, legacy):
         if legacy and kind == "BP" and rel.startswith("biomes/"):
             continue
         data = p.read_bytes()
+        # Podzol was indistinguishable from dirt. Let the native forest
+        # floor show through only while the two textures are identical.
+        if (kind == "RP" and rel in {"textures/blocks/dirt_podzol_side.png",
+                                     "textures/blocks/dirt_podzol_top.png"}
+                and data == (p.parent / "dirt.png").read_bytes()):
+            continue
         # Upstream uses the same transparent PNG to hide plants and solid
-        # blocks. Opaque village walls render black. Inherit vanilla for solids.
+        # blocks. Opaque village walls render black. Also reveal invisible bamboo stalks.
         if (kind == "RP" and rel.startswith("textures/blocks/")
                 and p.stem.startswith(("hardened_clay", "glazed_terracotta_", "stonebrick",
                                       "red_sand", "suspicious_sand_", "suspicious_gravel_",
                                       "amethyst_block", "budding_amethyst", "prismarine_",
                                       "sea_lantern", "bone_block_", "ice_packed", "blue_ice",
-                                      "packed_mud", "moss_block", "raw_copper_block"))
+                                      "packed_mud", "moss_block", "raw_copper_block",
+                                      "bamboo_stem", "bamboo_leaf", "bamboo_singleleaf",
+                                      "bamboo_small_leaf", "bamboo_sapling"))
                 and hashlib.sha256(data).hexdigest() ==
                 "0894a75c00952d88e5292fbf0e5ae7fd71d00c5533b5f51f1fe69c20e564c6a2"):
             continue

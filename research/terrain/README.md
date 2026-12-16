@@ -45,3 +45,15 @@ Savanna, roofed, jungle and mega jungle features now select native oak and fancy
 Seed 1024, same tree probe windows. Count each column once if oak, birch, spruce or dark oak leaves occur at Y48–175. Spawn had 7951/16384 covered columns and the mixed roofed forest site had 4589/16384 in both the tree and erosion builds. The regional averages include open ground. Neither estimates Beta parity.
 
 The roofed site had 285 columns with giant mushroom blocks. Stubbing huge_mushroom_feature and its red and brown variants among other candidates left 285. Redirecting select_roofed_tree_feature produced 337 with and without stubs. No tested suppression worked. Removed four black textures and two block mappings to inherit vanilla rendering. Check near −276,68,−102 on iOS.
+
+## Forest floor and fern density
+
+Seed 12345 on BDS 1.26.70.3, X/Z centers below, same 128×128 windows at Y48–159. Fresh legacy worlds using the v5.16.33 feature set and the erosion overlay. The new weighted fern rule tries one in six short ferns, retaining placement and survival checks. Large ferns are separate.
+
+| Site | Before | After |
+|---|---:|---:|
+| Bamboo jungle 864, −1696 | 379 | 62 |
+| Mega taiga −288, 928 | 79 | 16 |
+| Jungle 672, −2528 | 142 | 30 |
+
+The first control window had 6844 bamboo blocks and 3269 podzol blocks. A bamboo_feature stub alone left both counts unchanged. The attempted final pass replacement also left both present. The installer falls back to visible client textures instead of deleting blocks. The reported phone location 111, −17 needs its own seed to identify the biome.
