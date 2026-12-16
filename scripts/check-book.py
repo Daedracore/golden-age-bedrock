@@ -68,6 +68,29 @@ for station in ("crafting_table", "beta_crafting"):
         allowed.add(key)
 
 assert counts == [143, 56], counts
+for rock in ("granite", "diorite"):
+    stone = "ga:" + rock
+    cobble = "ga:cobbled_" + rock
+    assert categories[stone] == categories[cobble] == "construction"
+    smelt = recipes[f"smelt_{rock}.json"]
+    assert (smelt["input"], smelt["output"], smelt["tags"]) == (cobble, stone, ["furnace"])
+    for material, names in [
+        (stone, "stone_slab stone_button stone_pressure_plate repeater"),
+        (cobble, "stone_axe stone_hoe stone_pickaxe stone_shovel stone_sword furnace lever dispenser piston cobblestone_stairs cobblestone_slab"),
+    ]:
+        for name in names.split():
+            for prefix in ("", "personal/"):
+                original = f"{prefix}{name}.json"
+                if original not in allowed:
+                    continue
+                key = f"{rock}/{original}"
+                variant = recipes[key]
+                for field in ("pattern", "tags", "result", "unlock"):
+                    assert variant[field] == recipes[original][field], (key, field)
+                assert {"item": material} in variant["key"].values(), key
+                allowed.add(key)
+                counts[int(bool(prefix))] += 1
+assert counts == [173, 62], counts
 assert allowed == {key for key, recipe in recipes.items()
                    if {"beta_crafting", "crafting_table"}.intersection(recipe["tags"])}
 
@@ -80,4 +103,4 @@ for key in sorted(allowed):
     if not item.startswith("minecraft:"):
         assert categories.get(item) in {"items", "nature", "construction", "equipment"}, (key, item)
 assert categories["bh:crafting_table"] == "items"
-print("Verified 143 table recipes, 56 personal recipes, four oak variants and custom menu categories")
+print("Verified 173 table recipes, 62 personal recipes, four oak variants and custom menu categories")

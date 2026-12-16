@@ -7,3 +7,9 @@ The 1.26.70.3 server item registry reported no minecraft:dye, minecraft:planks o
 scripts/vanilla-crafting-ids.txt lists identifiers from the 1.26.70.3 dedicated server vanilla*/__brarchive/recipes.brarchive records tagged crafting_table. The packager shadows other vanilla IDs on an unused tag. Recheck IDs on game updates. The checked-in source pack and the packaged build differ. Use the packaged world for testing.
 
 CI runs scripts/check-book.py against the actual mcworld. Check Pocket and Classic on iPhone with craftable-only both on and off. Craft a table from four planks in inventory, then sticks from two planks at the table. Check torches, wooden and stone tools, chest, bed, dyes and cake including returned buckets. Check manual placement and menu fill separately. Shield and barrel should stay unavailable.
+
+## Granite and Diorite
+
+The build recolors the indexed palettes of the pack's stone and cobblestone tiles. Only the two smooth blocks generate, using the legacy granite and diorite feature slots. The build leaves andesite suppressed. Each family adds 15 table and three personal recipes plus a furnace recipe. Use one material per recipe. Slabs, stairs, tools and other crafted outputs retain the original Beta recipe outputs.
+
+Server check on seed 12345, X/Z 0–63 and Y 0–100, counted 1,897 Granite, 1,671 Diorite and 279,511 regular stone blocks. The server loot API returned the corresponding cobbled block with wooden and iron pickaxes and nothing without a tool. Two burning furnaces produced the smooth variants after 230 ticks. Client recipe grouping and rendering require device testing.
