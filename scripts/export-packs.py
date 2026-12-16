@@ -29,3 +29,21 @@ with ZipFile(source) as world, ZipFile(target, "w") as addon:
                 assert "scripts/main.js" in pack.namelist()
         addon.writestr(f"{source.stem}-{kind}.mcpack", buffer.getvalue())
 print(target)
+
+# Experimental iOS import. Keep both standalone downloads as a fallback.
+# Put the globally installed packs first, then the exact matching template.
+bundle = source.with_name(source.stem.replace("-Worlds-", "-Complete-") + ".mcaddon")
+assert bundle != target
+with ZipFile(target) as packs, ZipFile(bundle, "w") as complete:
+    for entry in packs.namelist():
+        complete.writestr(entry, packs.read(entry))
+    complete.write(source, source.name)
+
+with ZipFile(bundle) as complete, ZipFile(target) as packs:
+    expected = [f"{source.stem}-{kind}.mcpack" for kind in ("RP", "BP")]
+    assert complete.namelist() == expected + [source.name]
+    assert complete.testzip() is None
+    assert complete.read(source.name) == source.read_bytes()
+    for entry in expected:
+        assert complete.read(entry) == packs.read(entry)
+print(bundle)

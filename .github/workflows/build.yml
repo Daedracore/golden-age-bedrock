@@ -50,7 +50,7 @@ jobs:
           path: ${{ steps.template.outputs.template }}
           if-no-files-found: error
           archive: false
-      - name: Export matching packs for manual import
+      - name: Build matching packs and experimental all-in-one installer
         run: python3 scripts/export-packs.py "${{ steps.template.outputs.template }}"
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request'
@@ -58,19 +58,9 @@ jobs:
           path: build/Golden-Age-Worlds-*.mcaddon
           if-no-files-found: error
           archive: false
-      - id: required
-        run: python3 scripts/device.py --required
-      - run: python3 scripts/check-book.py "${{ steps.required.outputs.template }}"
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request'
         with:
-          path: ${{ steps.required.outputs.template }}
-          if-no-files-found: error
-          archive: false
-      - run: python3 scripts/activation-control.py
-      - uses: actions/upload-artifact@v7
-        if: github.event_name != 'pull_request'
-        with:
-          path: build/Pack-Check-*.mctemplate
+          path: build/Golden-Age-Complete-*.mcaddon
           if-no-files-found: error
           archive: false
