@@ -106,6 +106,14 @@ for source in Path("research/terrain/erosion").glob("*/*.json"):
     assert target not in files, target
     json.loads(source.read_bytes())
     files[target] = source.read_bytes()
+# Opt-in legacy biome probe; never included in regular installers.
+if os.getenv("GA_LEGACY_HEIGHT_PROBE") == "1":
+    assert not template, "Probe is a standalone world only"
+    name += " Height Probe"
+    destination = build / f"Golden-Age-Height-Probe-{version}.mcworld"
+    files["level.dat"] = metadata()
+    files["levelname.txt"] = name.encode()
+    files["behavior_packs/BP/biomes/plains.json"] = "{\"format_version\":\"1.13.0\",\"minecraft:biome\":{\"description\":{\"identifier\":\"plains\"},\"components\":{\"minecraft:overworld_height\":{\"noise_type\":\"extreme\"},\"minecraft:overworld_generation_rules\":{\"generate_for_climates\":[[\"medium\",3],[\"warm\",1]]},\"minecraft:surface_parameters\":{\"sea_floor_depth\":7,\"sea_floor_material\":\"minecraft:gravel\",\"foundation_material\":\"minecraft:stone\",\"mid_material\":\"minecraft:dirt\",\"top_material\":\"minecraft:grass\",\"sea_material\":\"minecraft:water\"},\"minecraft:climate\":{\"temperature\":0.8,\"downfall\":0.4},\"minecraft:tags\":{\"tags\":[\"overworld\",\"plains\",\"animal\",\"monster\"]}}}}".encode()
 ids = set()
 for kind, label in (("RP", "resource"), ("BP", "behavior")):
     path = f"{label}_packs/{kind}/manifest.json"
