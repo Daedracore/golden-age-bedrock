@@ -74,23 +74,36 @@ for rock in ("granite", "diorite"):
     assert categories[stone] == categories[cobble] == "construction"
     smelt = recipes[f"smelt_{rock}.json"]
     assert (smelt["input"], smelt["output"], smelt["tags"]) == (cobble, stone, ["furnace"])
-    for material, names in [
-        (stone, "stone_slab stone_button stone_pressure_plate repeater"),
-        (cobble, "stone_axe stone_hoe stone_pickaxe stone_shovel stone_sword furnace lever dispenser piston cobblestone_stairs cobblestone_slab"),
-    ]:
-        for name in names.split():
-            for prefix in ("", "personal/"):
-                original = f"{prefix}{name}.json"
-                if original not in allowed:
-                    continue
-                key = f"{rock}/{original}"
-                variant = recipes[key]
-                for field in ("pattern", "tags", "result", "unlock"):
-                    assert variant[field] == recipes[original][field], (key, field)
-                assert {"item": material} in variant["key"].values(), key
-                allowed.add(key)
-                counts[int(bool(prefix))] += 1
-assert counts == [173, 62], counts
+    with zipfile.ZipFile(sys.argv[1]) as archive:
+        for item, tags in [(stone, ["ga:smooth_rock"]),
+                           (cobble, ["minecraft:stone_tool_materials", "minecraft:stone_crafting_materials"])]:
+            components = json.loads(archive.read(f"{base}/items/{item.replace(':', '_')}.json"))["minecraft:item"]["components"]
+            assert components["minecraft:tags"]["tags"] == tags
+            assert components["minecraft:block_placer"] == {"block": item, "replace_block_item": True}
+
+for name in ("stone_axe stone_hoe stone_pickaxe stone_shovel stone_sword furnace lever dispenser "
+             "piston cobblestone_stairs cobblestone_slab personal/lever").split():
+    assert any(slot.get("tag") in ("minecraft:stone_tool_materials", "minecraft:stone_crafting_materials")
+               for slot in recipes[name + ".json"]["key"].values()), name
+
+for name in ("stone_slab stone_button stone_pressure_plate repeater personal/stone_button "
+             "personal/stone_pressure_plate").split():
+    original = recipes[name + ".json"]
+    symbol, = [k for k,v in original["key"].items() if v.get("item") == "minecraft:stone"]
+    pattern = "".join(original["pattern"])
+    for mask in range(1, 1 << pattern.count(symbol)):
+        key = f"mixed/mixed_{name.replace('/', '_')}_{mask}.json"
+        variant = recipes[key]
+        for field in ("tags", "result", "unlock"):
+            assert variant[field] == original[field], key
+        grid = "".join(variant["pattern"])
+        assert grid.replace("Z", symbol) == pattern
+        assert variant["key"]["Z"] == {"tag": "ga:smooth_rock"}
+        cells = [c for c in grid if c in ("Z", symbol)]
+        assert sum(1 << i for i,c in enumerate(cells) if c == "Z") == mask
+        allowed.add(key)
+        counts[int(name.startswith("personal/"))] += 1
+assert counts == [161, 60], counts
 assert allowed == {key for key, recipe in recipes.items()
                    if {"beta_crafting", "crafting_table"}.intersection(recipe["tags"])}
 
@@ -103,4 +116,4 @@ for key in sorted(allowed):
     if not item.startswith("minecraft:"):
         assert categories.get(item) in {"items", "nature", "construction", "equipment"}, (key, item)
 assert categories["bh:crafting_table"] == "items"
-print("Verified 173 table recipes, 62 personal recipes, four oak variants and custom menu categories")
+print("Verified 161 table recipes, 60 personal recipes, four oak variants and custom menu categories")

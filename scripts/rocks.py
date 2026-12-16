@@ -39,6 +39,16 @@ def add_rocks(files, kind):
     for rock, tone in TONES.items():
         cobble = "cobbled_" + rock
         for name in (rock, cobble):
+            tags = (["ga:smooth_rock"] if name == rock else
+                    ["minecraft:stone_tool_materials", "minecraft:stone_crafting_materials"])
+            put("items/ga_" + name + ".json", {
+                "format_version": "1.26.50", "minecraft:item": {
+                    "description": {"identifier": "ga:" + name, "menu_category": {"category": "construction"}},
+                    "components": {
+                        "minecraft:display_name": {"value": name.replace("_", " ").title()},
+                        "minecraft:block_placer": {"block": "ga:" + name, "replace_block_item": True},
+                        "minecraft:tags": {"tags": tags}
+                    }}})
             loot = f"loot_tables/blocks/ga_{name}.json"
             put("blocks/ga_" + name + ".json", {
                 "format_version": "1.26.50", "minecraft:block": {
@@ -64,27 +74,36 @@ def add_rocks(files, kind):
         put(f"recipes/smelt_{rock}.json", {"format_version": "1.20.10", "minecraft:recipe_furnace": {
             "description": {"identifier": "ga:smelt_" + rock}, "tags": ["furnace"],
             "input": "ga:" + cobble, "output": "ga:" + rock}})
-        # Clone only actual ingredient slots, never unlock hints or outputs.
-        for path, raw in list(files.items()):
-            if not path.startswith("recipes/") or not path.endswith(".json"):
+
+    for path, raw in list(files.items()):
+        if not path.startswith("recipes/") or not path.endswith(".json"):
+            continue
+        data = json.loads(raw)
+        recipe = data.get("minecraft:recipe_shaped", {})
+        if not {"crafting_table", "beta_crafting"}.intersection(recipe.get("tags", [])):
+            continue
+        for key, slot in list(recipe["key"].items()):
+            if slot.get("item") == "minecraft:cobblestone":
+                recipe["key"][key] = {"tag": "minecraft:stone_crafting_materials"}
+                data["format_version"] = "1.20.10"
+                put(path, data)
+            if slot.get("item") != "minecraft:stone":
                 continue
-            data = json.loads(raw)
-            recipe = data.get("minecraft:recipe_shaped", {})
-            if not {"crafting_table", "beta_crafting"}.intersection(recipe.get("tags", [])):
-                continue
-            changed = False
-            for slot in recipe["key"].values():
-                if slot.get("item") == "minecraft:stone":
-                    variant = rock
-                elif slot.get("item") == "minecraft:cobblestone" or slot.get("tag") in (
-                        "minecraft:stone_tool_materials", "minecraft:stone_crafting_materials"):
-                    variant = cobble
-                else:
-                    continue
-                slot.clear()
-                slot["item"] = "ga:" + variant
-                changed = True
-            if changed:
-                suffix = path.removeprefix("recipes/")
-                recipe["description"]["identifier"] = "ga:" + rock + "_" + suffix[:-5].replace("/", "_")
-                put(f"recipes/{rock}/{suffix}", data)
+            # Vanilla stone has no exclusive ingredient tag. Each bit selects
+            # the custom smooth-rock tag for one position in the original grid.
+            suffix = path[8:-5].replace("/", "_")
+            count = "".join(recipe["pattern"]).count(key)
+            assert count <= 3 and "Z" not in recipe["key"]
+            for mask in range(1, 1 << count):
+                mixed = json.loads(raw)
+                mixed["format_version"] = "1.20.10"
+                entry = mixed["minecraft:recipe_shaped"]
+                name = f"mixed_{suffix}_{mask}"
+                entry["description"]["identifier"] = "ga:" + name
+                symbols = iter("Z" if mask & (1 << i) else key for i in range(count))
+                entry["pattern"] = ["".join(next(symbols) if c == key else c for c in row)
+                                    for row in recipe["pattern"]]
+                entry["key"]["Z"] = {"tag": "ga:smooth_rock"}
+                if mask == (1 << count) - 1:
+                    del entry["key"][key]
+                put(f"recipes/mixed/{name}.json", mixed)

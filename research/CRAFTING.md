@@ -10,6 +10,6 @@ CI runs scripts/check-book.py against the actual mcworld. Check Pocket and Class
 
 ## Granite and Diorite
 
-The build recolors the indexed palettes of the pack's stone and cobblestone tiles. Only the two smooth blocks generate, using the legacy granite and diorite feature slots. The build leaves andesite suppressed. Each family adds 15 table and three personal recipes plus a furnace recipe. Use one material per recipe. Slabs, stairs, tools and other crafted outputs retain the original Beta recipe outputs.
+The build recolors the indexed palettes of the pack's stone and cobblestone tiles. Only the two smooth blocks generate, using the legacy granite and diorite feature slots. The build leaves andesite suppressed. Build 49 uses the vanilla tool and crafting tags for both cobbled items. Smooth variants share ga:smooth_rock and positional recipes allow mixing them with vanilla stone. Each family has its own furnace recipe. Slabs, stairs, tools and other crafted outputs retain the original Beta recipe outputs.
 
 Server check on seed 12345, X/Z 0–63 and Y 0–100, counted 1,897 Granite, 1,671 Diorite and 279,511 regular stone blocks. The server loot API returned the corresponding cobbled block with wooden and iron pickaxes and nothing without a tool. Two burning furnaces produced the smooth variants after 230 ticks. Client recipe grouping and rendering require device testing.
