@@ -50,3 +50,25 @@ jobs:
           path: ${{ steps.template.outputs.template }}
           if-no-files-found: error
           archive: false
+      - name: Export matching packs for manual import
+        run: python3 scripts/export-packs.py "${{ steps.template.outputs.template }}"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          path: build/Golden-Age-Worlds-*.mcaddon
+          if-no-files-found: error
+          archive: false
+      # One-time recovery for the previous template, before standalone packs were published.
+      - name: Recover the v5.16.33 template packs
+        if: github.event.before == '6d0210bead23078c89bbb0cd3f3d79df9069deba'
+        run: |
+          export GITHUB_RUN_NUMBER=33 GITHUB_RUN_ATTEMPT=1
+          python3 scripts/package-test.py
+          python3 scripts/device.py --template
+          python3 scripts/export-packs.py build/Golden-Age-Worlds-v5.16.33.mctemplate
+      - uses: actions/upload-artifact@v7
+        if: github.event.before == '6d0210bead23078c89bbb0cd3f3d79df9069deba'
+        with:
+          path: build/Golden-Age-Worlds-v5.16.33.mcaddon
+          if-no-files-found: error
+          archive: false
