@@ -66,15 +66,21 @@ system.runInterval(() => {
 }, 10);
 
 async function enter(player: Player) {
-    if (busy || player.dimension.id === ID) return;
+    if (player.dimension.id === ID) return;
+    if (busy) {
+        player.sendMessage("The Archive is loading. Try again in a moment.");
+        return;
+    }
+    const origin = player.dimension.id;
     busy = true;
     try {
         const dim = world.getDimension(ID);
         await prepare(dim, 0, 0);
+        if (!player.isValid || player.dimension.id !== origin) return;
         player.setDynamicProperty(RETURN, JSON.stringify({ dimension: player.dimension.id, ...player.location }));
         player.teleport({ x: 8.5, y: 65, z: 8.5 }, { dimension: dim });
     } catch (error) {
-        player.sendMessage("Archive test failed: " + String(error));
+        if (player.isValid) player.sendMessage("Archive test failed: " + String(error));
     } finally {
         busy = false;
     }

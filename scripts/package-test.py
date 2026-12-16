@@ -1,7 +1,7 @@
 """Produce paired retail Bedrock test installers from an upstream TypeScript build."""
 from pathlib import Path
 from book import prepare_book
-from world_version import BASE_GAME_VERSION as base, BASE_GAME_TEXT
+from world_version import BASE_GAME_VERSION as base, BASE_GAME_TEXT, enable_test_settings
 from rocks import add_rocks
 from archive_assets import add_archive
 from atmosphere import add_atmosphere
@@ -110,16 +110,7 @@ def metadata():
         b = b.replace(flag + b"\0", flag + b"\1")
     value = BASE_GAME_TEXT.encode()
     b = b[:-1] + b"\x08\x0f\x00baseGameVersion" + struct.pack("<H", len(value)) + value + b"\0"
-    # Enable cheats and coordinates in fresh world metadata.
-    for setting in ("commandsEnabled", "showcoordinates"):
-        tag = b"\x01" + struct.pack("<H", len(setting)) + setting.encode()
-        if tag in b:
-            assert b.count(tag) == 1
-            offset = b.index(tag) + len(tag)
-            b = b[:offset] + b"\x01" + b[offset+1:]
-        else:
-            assert b.endswith(b"\0")
-            b = b[:-1] + tag + b"\x01\0"
+    b = enable_test_settings(b)
     return raw[:4] + struct.pack("<I", len(b)) + b
 
 

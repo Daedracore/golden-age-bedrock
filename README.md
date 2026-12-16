@@ -4,11 +4,13 @@ Experimental iPhone builds derived from [Relica Betafied 5.16](https://github.co
 
 ## Test on iPhone
 
-1. Sign in to GitHub in Safari. Open [Actions](https://github.com/Daedracore/golden-age-bedrock/actions/workflows/build.yml) and choose a successful iphone-build run. Download **Golden-Age-Complete-v….mcaddon**.
-2. Share the file with Minecraft. Under Create New, choose the matching Golden Age Worlds template. Leave pack selection alone even if the creation screen shows no active packs.
+1. Sign in to GitHub in Safari. Open [Actions](https://github.com/Daedracore/golden-age-bedrock/actions/workflows/build.yml) and choose a successful **main** push or manual run. Download **Golden-Age-Installers-…** under Artifacts.
+2. In Files, tap the ZIP to extract it. Share **Golden-Age-Complete-….mcaddon** with Minecraft. Under Create New, choose the matching Golden Age Worlds template. Leave pack selection alone even if the creation screen shows no active packs.
 3. Enter the world and check for Scripts ON, Resources ON and Y 0 to 255. Keep the globally installed packs for future worlds. Single-file import worked on retail iPhone with v5.16.41.
 
-Use a fresh test world. Each build has distinct pack IDs. The template supports random seeds. The optional standalone .mcworld uses seed 1024 on push. Manual builds accept a signed integer or random for that file.
+Use a fresh test world. Each build has distinct pack IDs. The template supports random seeds. For a single preconfigured save, open the **.mcworld** from the ZIP instead. It uses seed 1024 on push. Manual builds accept a signed integer or random for that file.
+
+Cheats and coordinates are enabled by default. Use `/ga:archive` to test the experimental Archive dimension and `/ga:return` to travel back.
 
 ### World purity trial
 
@@ -22,7 +24,7 @@ The device build enables cleanup at first load if world time is below 600 ticks.
 
 ## Build
 
-Use Node 24 and Python 3.12. Run `npm ci --ignore-scripts`, `npm run check`, `npm run build`, then `WORLD_SEED=24680 python3 scripts/device.py`. The build retains local add-on and random-seed template intermediates. Run `python3 scripts/device.py --template` for the reusable template. Both files are uploaded. The iPhone template may require manually enabling both matching packs. Check for the startup title before playing. To adjust fog, open the active Golden Age resource pack settings. The Actions run number and retry suffix identify the build. For local comparisons set GITHUB_RUN_NUMBER to a different integer for each new build.
+Use Node 24 and Python 3.12. Run `npm ci --ignore-scripts`, `npm run check`, `npm run build`, then `WORLD_SEED=24680 python3 scripts/device.py`. The build retains local add-on and random-seed template intermediates. Run `python3 scripts/device.py --template` for the reusable template. Run `python3 scripts/export-packs.py build/Golden-Age-Worlds-v5.16.0.mctemplate` (adjust the filename for your build) to make Complete. Actions publishes only Complete and the standalone world together in one ZIP. The iPhone template may require manually enabling both matching packs. Check for the startup title before playing. To adjust fog, open the active Golden Age resource pack settings. The Actions run number and retry suffix identify the build. For local comparisons set GITHUB_RUN_NUMBER to a different integer for each new build.
 
 ## Changes and attribution
 

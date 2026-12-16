@@ -1,5 +1,6 @@
 """Export both linked packs directly from a world template for manual reimport."""
 import io
+import os
 import json
 import sys
 from pathlib import Path
@@ -30,7 +31,6 @@ with ZipFile(source) as world, ZipFile(target, "w") as addon:
         addon.writestr(f"{source.stem}-{kind}.mcpack", buffer.getvalue())
 print(target)
 
-# Experimental iOS import. Keep both standalone downloads as a fallback.
 # Put the globally installed packs first, then the exact matching template.
 bundle = source.with_name(source.stem.replace("-Worlds-", "-Complete-") + ".mcaddon")
 assert bundle != target
@@ -47,3 +47,7 @@ with ZipFile(bundle) as complete, ZipFile(target) as packs:
     for entry in expected:
         assert complete.read(entry) == packs.read(entry)
 print(bundle)
+
+if os.getenv("GITHUB_OUTPUT"):
+    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        print(f"installer={bundle}", file=output)

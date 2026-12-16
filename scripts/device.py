@@ -1,6 +1,6 @@
 """Build a standalone test world or reusable random-seed iPhone template."""
 from pathlib import Path
-from world_version import BASE_GAME_VERSION, BASE_GAME_TEXT
+from world_version import BASE_GAME_VERSION, BASE_GAME_TEXT, enable_test_settings
 from atmosphere import check_atmosphere
 import hashlib
 import json
@@ -77,16 +77,7 @@ def metadata():
             flag = b"\x01" + text(field)
             assert data.count(flag + b"\0") == 1
             data = data.replace(flag + b"\0", flag + b"\1")
-    # Enable cheats and coordinates in fresh world metadata.
-    for setting in ("commandsEnabled", "showcoordinates"):
-        tag = b"\x01" + struct.pack("<H", len(setting)) + setting.encode()
-        if tag in data:
-            assert data.count(tag) == 1
-            offset = data.index(tag) + len(tag)
-            data = data[:offset] + b"\x01" + data[offset+1:]
-        else:
-            assert data.endswith(b"\0")
-            data = data[:-1] + tag + b"\x01\0"
+    data = enable_test_settings(data)
     return raw[:4] + struct.pack("<I", len(data)) + data
 
 
@@ -163,6 +154,22 @@ with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(path, data)
 with zipfile.ZipFile(destination) as z:
     check_atmosphere(z)
+    level = z.read("level.dat")
+    assert struct.unpack_from("<I", level, 4)[0] == len(level) - 8
+    for setting in ("commandsEnabled", "cheatsEnabled", "showcoordinates"):
+        assert level.count(b"\x01" + text(setting) + b"\x01") == 1, setting
+    bp, rp = "behavior_packs/BP/", "resource_packs/RP/"
+    assert b"./world/archive.js" in z.read(bp + "scripts/main.js")
+    dimension = json.loads(z.read(bp + "dimensions/archive.json"))["minecraft:dimension"]
+    assert dimension["description"]["identifier"].encode() in z.read(bp + "scripts/world/archive.js")
+    book = json.loads(z.read(bp + "blocks/ga_ancient_book.json"))["minecraft:block"]["components"]
+    texture = book["minecraft:material_instances"]["*"]["texture"]
+    atlas = json.loads(z.read(rp + "textures/terrain_texture.json"))
+    assert z.read(rp + atlas["texture_data"][texture]["textures"] + ".png").startswith(b"\x89PNG")
+    assert z.read(bp + book["minecraft:loot"])
+    model = json.loads(z.read(rp + "models/blocks/ga_ancient_book.geo.json"))
+    assert model["minecraft:geometry"][0]["description"]["identifier"] == book["minecraft:geometry"]["identifier"]
+
     assert b"\x08" + text("baseGameVersion") + text(BASE_GAME_TEXT) in z.read("level.dat")
     if template:
         assert json.loads(z.read("manifest.json"))["header"]["base_game_version"] == BASE_GAME_VERSION
