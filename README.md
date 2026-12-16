@@ -12,7 +12,7 @@ Use a fresh test world. Each build has distinct pack IDs. The template supports 
 
 ### Forest cleanup trial
 
-The device build enables cleanup at first load if world time is below 600 ticks. This is a heuristic. Avoid applying the global packs to existing saves. Once per nearby Overworld chunk, a filtered fill removes bamboo, bamboo saplings, vines, cocoa and sweet berry bushes at Y48–159. Players can see plants disappear. Placing a target plant protects its chunk. Imported structures and command edits made before a first visit lack this protection. The script leaves village structures and ground materials alone.
+The device build enables cleanup at first load if world time is below 600 ticks. This is a heuristic. Avoid applying the global packs to existing saves. Once per nearby Overworld chunk, a filtered fill removes bamboo, bamboo saplings, vines, cocoa and sweet berry bushes at Y48–159. Players can see plants disappear. Placing a target plant protects its chunk. Imported structures and command edits made before a first visit lack this protection. The pass also removes modern flowers, melons and giant mushrooms, replaces kelp and seagrass with water and converts podzol, coarse dirt, rooted dirt and mycelium to grass or dirt according to the block above. It does not remove villages.
 
 ## Terrain and loot
 

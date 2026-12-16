@@ -65,3 +65,9 @@ On Bedrock Dedicated Server, count 128×128 areas centered at X/Z (864, −1696)
 For the fallback, call Dimension.fillBlocks once per 16×16 chunk with the filter in forestFloor.ts. In those areas it replaced 8,466, 174 and 4,878 blocks respectively. Seed 1024 returned 0, 0 and 1,535. Bamboo, bamboo saplings, vines and sweet berry bushes counted zero after the operation. Cocoa was included in the fill but not counted independently. No immediate item entities were observed. Desktop timing for each 64-chunk batch ranged from 1 to 8 ms, excluding loading and persistence. This does not predict iPhone frame times.
 
 In a packed test world on seed 12345, call visitForest twice for chunk (54, −106), then protect (55, −106) and visit it. Results were true, false, true, false. After stopping and restarting the server all four calls returned false. The automatic player loop, rapid traversal and delayed drops still require device testing.
+
+## Topsoil trial, build 45
+
+Seed 12345, 64 chunks each at the three forest test centers above and (0, 0), Y48–159. Compare fresh worlds before and after calling visitForest for each chunk. The bamboo jungle and mega taiga samples contained 3,393 and 6,257 podzol respectively, plus 1,828 coarse dirt in the latter. All counted zero afterwards. The four samples also lost 399 seagrass, 12 melons and nine red mushroom blocks. The desktop server spent 62, 98, 13 and 10 ms respectively in the 64 calls per area. The player loop schedules one chunk per tick.
+
+A separate six-column test placed podzol over coarse dirt over stone. Air, snow layer and fern yielded grass over dirt. Log, water and stone yielded dirt over dirt. Stone bases stayed intact. This is an immediate cover check, not a skylight simulation.

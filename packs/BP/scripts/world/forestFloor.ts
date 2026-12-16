@@ -2,7 +2,28 @@ import { BlockVolume, system, world } from "@minecraft/server";
 import type { Dimension } from "@minecraft/server";
 import { runCatching } from "../core/errorReporter.js";
 
-const plants = ["bamboo", "bamboo_sapling", "vine", "cocoa", "sweet_berry_bush"].map(id => "minecraft:" + id);
+const ids = (names: string[]) => names.map(id => "minecraft:" + id);
+const plants = ids([
+    "bamboo", "bamboo_sapling", "vine", "cocoa", "sweet_berry_bush", "large_fern",
+    "lilac", "peony", "rose_bush", "sunflower", "cornflower", "lily_of_the_valley",
+    "azure_bluet", "allium", "oxeye_daisy", "red_tulip", "pink_tulip", "orange_tulip",
+    "white_tulip", "melon_block", "brown_mushroom_block", "red_mushroom_block", "mushroom_stem"
+]);
+const aquatic = ids(["seagrass", "kelp"]);
+const soils = ids(["podzol", "coarse_dirt", "dirt_with_roots", "mycelium"]);
+const protectedTypes = new Set([...plants, ...aquatic, ...soils]);
+const cover = new Set(ids(["air", "short_grass", "fern", "snow_layer", "poppy", "dandelion",
+    "brown_mushroom", "red_mushroom", "sapling", "deadbush"]));
+
+function restoreSoil(dim: Dimension, box: BlockVolume): void {
+    const matches = dim.getBlocks(box, { includeTypes: soils });
+    for (const pos of matches.getBlockLocationIterator()) {
+        const above = dim.getBlock({ x: pos.x, y: pos.y + 1, z: pos.z });
+        if (!above) throw new Error("Unloaded soil column");
+        dim.setBlockType(pos, cover.has(above.typeId) ? "minecraft:grass_block" : "minecraft:dirt");
+    }
+}
+
 const nearby = Array.from({ length: 25 }, (_, i) => ({ x: i % 5 - 2, z: Math.floor(i / 5) - 2 }))
     .sort((a, b) => a.x ** 2 + a.z ** 2 - b.x ** 2 - b.z ** 2);
 
@@ -20,13 +41,15 @@ export function visitForest(dim: Dimension, x: number, z: number, protect = fals
         if (!dim.isChunkLoaded(start)) return false;
         const box = new BlockVolume(start, { x: start.x + 15, y: 159, z: start.z + 15 });
         dim.fillBlocks(box, "minecraft:air", { blockFilter: { includeTypes: plants } });
+        dim.fillBlocks(box, "minecraft:water", { blockFilter: { includeTypes: aquatic } });
+        restoreSoil(dim, box);
     }
     world.setDynamicProperty(key, bits.slice(0, index) + (value | mask).toString(16) + bits.slice(index + 1));
     return true;
 }
 
 world.afterEvents.playerPlaceBlock.subscribe(({ block, dimension }) => {
-    if (dimension.id === "minecraft:overworld" && plants.includes(block.typeId)) {
+    if (dimension.id === "minecraft:overworld" && protectedTypes.has(block.typeId)) {
         visitForest(dimension, Math.floor(block.x / 16), Math.floor(block.z / 16), true);
     }
 });
