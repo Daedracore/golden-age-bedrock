@@ -4,11 +4,15 @@ Experimental iPhone builds derived from [Relica Betafied 5.16](https://github.co
 
 ## Test on iPhone
 
-1. Sign in to GitHub in Safari. Open [Actions](https://github.com/Daedracore/golden-age-bedrock/actions/workflows/build.yml) and choose the latest successful push or manual run, then tap the Golden-Age versioned .mcworld artifact.
-2. In Files, share the .mcworld with Minecraft. Open the newly imported Golden Age world directly. Both packs are bundled. No manual pack installation or template selection is required by design.
-3. Check the versioned title for Scripts ON, Resources ON and Y 0 to 255. Confirm both packs under Active if the title is missing.
+1. Sign in to GitHub in Safari. Open [Actions](https://github.com/Daedracore/golden-age-bedrock/actions/workflows/build.yml) and choose a successful iphone-build run. Download **Golden-Age-Complete-v….mcaddon**.
+2. Share the file with Minecraft. Under Create New, choose the matching Golden Age Worlds template. Leave pack selection alone even if the creation screen shows no active packs.
+3. Enter the world and check for Scripts ON, Resources ON and Y 0 to 255. Keep the globally installed packs for future worlds. Single-file import worked on retail iPhone with v5.16.41.
 
-Each build is a separate experimental test world, with distinct pack IDs. Your previous saves are independent. Standalone push builds use the forest test seed 1024. The template retains random seed support. The build script accepts WORLD_SEED=random or a signed integer. The manual workflow input becomes available when this workflow reaches the default branch. The seed is fixed in each download. The fixture retains the test spawn X/Z, so first-spawn conditions may vary. Reimporting the identical file is not an update mechanism. Beta APIs, Upcoming Creator Features, experimental MoLang, creator cameras, data-driven biome and item flags, and jigsaw structures are requested. Some older toggles may have no effect. Experiments can affect achievements and future compatibility.
+Use a fresh test world. Each build has distinct pack IDs. The template supports random seeds. The optional standalone .mcworld uses seed 1024 on push. Manual builds accept a signed integer or random for that file.
+
+### Forest cleanup trial
+
+The device build enables cleanup at first load if world time is below 600 ticks. This is a heuristic. Avoid applying the global packs to existing saves. Once per nearby Overworld chunk, a filtered fill removes bamboo, bamboo saplings, vines, cocoa and sweet berry bushes at Y48–159. Players can see plants disappear. Placing a target plant protects its chunk. Imported structures and command edits made before a first visit lack this protection. The script leaves village structures and ground materials alone.
 
 ## Terrain and loot
 

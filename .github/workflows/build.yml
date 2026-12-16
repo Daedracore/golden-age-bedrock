@@ -36,7 +36,7 @@ jobs:
         run: python3 scripts/device.py
       - run: python3 scripts/check-book.py "${{ steps.device.outputs.world }}"
       - uses: actions/upload-artifact@v7
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         with:
           path: ${{ steps.device.outputs.world }}
           if-no-files-found: error
@@ -45,15 +45,15 @@ jobs:
         run: python3 scripts/device.py --template
       - run: python3 scripts/check-book.py "${{ steps.template.outputs.template }}"
       - uses: actions/upload-artifact@v7
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         with:
           path: ${{ steps.template.outputs.template }}
           if-no-files-found: error
           archive: false
-      - name: Build matching packs and experimental all-in-one installer
+      - name: Build matching packs and Complete installer
         run: python3 scripts/export-packs.py "${{ steps.template.outputs.template }}"
       - uses: actions/upload-artifact@v7
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         with:
           path: build/Golden-Age-Worlds-*.mcaddon
           if-no-files-found: error

@@ -57,3 +57,11 @@ Seed 12345 on BDS 1.26.70.3, X/Z centers below, same 128×128 windows at Y48–1
 | Jungle 672, −2528 | 142 | 30 |
 
 The first control window had 6844 bamboo blocks and 3269 podzol blocks. A bamboo_feature stub alone left both counts unchanged. The attempted final pass replacement also left both present. The installer falls back to visible client textures instead of deleting blocks. The reported phone location 111, −17 needs its own seed to identify the biome.
+
+## Forest cleanup trial after build 41
+
+On Bedrock Dedicated Server, count 128×128 areas centered at X/Z (864, −1696), (−288, 928) and (672, −2528), Y48–159. On seed 12345 a final-pass fixed grid targeting bamboo, vines, cocoa and berry bushes at Y56–103 left 6,822 bamboo in the first sample and 4,761 vines in the third. Feature name overrides also failed. This does not rule out other placement orders.
+
+For the fallback, call Dimension.fillBlocks once per 16×16 chunk with the filter in forestFloor.ts. In those areas it replaced 8,466, 174 and 4,878 blocks respectively. Seed 1024 returned 0, 0 and 1,535. Bamboo, bamboo saplings, vines and sweet berry bushes counted zero after the operation. Cocoa was included in the fill but not counted independently. No immediate item entities were observed. Desktop timing for each 64-chunk batch ranged from 1 to 8 ms, excluding loading and persistence. This does not predict iPhone frame times.
+
+In a packed test world on seed 12345, call visitForest twice for chunk (54, −106), then protect (55, −106) and visit it. Results were true, false, true, false. After stopping and restarting the server all four calls returned false. The automatic player loop, rapid traversal and delayed drops still require device testing.

@@ -376,6 +376,7 @@ export const world = {
         entityHurt: createEventSignal(registeredAfterEvents, "entityHurt"),
         entityHitEntity: createEventSignal(registeredAfterEvents, "entityHitEntity"),
         entityHitBlock: createEventSignal(registeredAfterEvents, "entityHitBlock"),
+        worldLoad: createEventSignal(registeredAfterEvents, "worldLoad"),
         playerSpawn: createEventSignal(registeredAfterEvents, "playerSpawn"),
         playerLeave: createEventSignal(registeredAfterEvents, "playerLeave"),
         playerPlaceBlock: createEventSignal(registeredAfterEvents, "playerPlaceBlock"),
