@@ -3,6 +3,7 @@ from pathlib import Path
 from book import prepare_book
 from world_version import BASE_GAME_VERSION as base, BASE_GAME_TEXT
 from rocks import add_rocks
+from archive_assets import add_archive
 from atmosphere import add_atmosphere
 import hashlib
 import json, os, posixpath, re, struct, zipfile, uuid
@@ -67,6 +68,7 @@ def pack(kind, legacy):
         # Use the retail Classic inventory and crafting layouts.
         files.pop("ui/inventory_screen.json", None)
     add_rocks(files, kind)
+    add_archive(files, kind)
     manifest = json.loads(files["manifest.json"])
     if kind == "RP":
         add_atmosphere(files, manifest)
