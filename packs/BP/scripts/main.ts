@@ -26,6 +26,7 @@ import "./world/netherIce.js";
 import "./world/classicFog.js";
 import "./world/underwaterOverlay.js";
 import "./world/dimensionBoundary.js";
+import "./world/archive.js";
 import "./interactions/fenceConnectivity.js";
 import "./interactions/slabStacking.js";
 import "./interactions/doorPlacement.js";
