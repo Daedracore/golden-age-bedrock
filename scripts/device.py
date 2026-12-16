@@ -77,6 +77,16 @@ def metadata():
             flag = b"\x01" + text(field)
             assert data.count(flag + b"\0") == 1
             data = data.replace(flag + b"\0", flag + b"\1")
+    # Enable cheats and coordinates in fresh world metadata.
+    for setting in ("commandsEnabled", "showcoordinates"):
+        tag = b"\x01" + struct.pack("<H", len(setting)) + setting.encode()
+        if tag in data:
+            assert data.count(tag) == 1
+            offset = data.index(tag) + len(tag)
+            data = data[:offset] + b"\x01" + data[offset+1:]
+        else:
+            assert data.endswith(b"\0")
+            data = data[:-1] + tag + b"\x01\0"
     return raw[:4] + struct.pack("<I", len(data)) + data
 
 
