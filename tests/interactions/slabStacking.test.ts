@@ -24,6 +24,17 @@ describe("Slab Stacking - Beta 1.7.3 Pre-Placement Stacking", () => {
         eventBus.init();
     });
 
+    it("merges only matching material and finish for the new stone slabs", () => {
+        const slabs = ["ga:granite_slab", "ga:diorite_slab", "ga:cobbled_granite_slab",
+            "ga:cobbled_diorite_slab", "bh:stone_slab", "bh:cobblestone_slab"];
+        for (const lower of slabs) {
+            for (const upper of slabs) {
+                assert.equal(canStackSlab(lower, Direction.Up, upper), lower === upper);
+                assert.equal(canMergePlacedSlab(upper, lower), lower === upper);
+            }
+        }
+    });
+
     describe("canStackSlab - interaction qualification", () => {
         it("qualifies only a matching slab clicked on the top face of a single slab", () => {
             assert.equal(canStackSlab("bh:wooden_slab", Direction.Up, "bh:wooden_slab"), true);

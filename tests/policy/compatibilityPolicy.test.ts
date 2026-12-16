@@ -130,6 +130,7 @@ describe("Inventory normalization agrees with the world tables where it should",
 function stubEntity(typeId: string): { typeId: string; isValid: boolean; hasTag: () => boolean; remove: () => void } {
     const entity = {
         typeId,
+        getComponent: () => undefined,
         isValid: true,
         hasTag: (): boolean => false,
         remove: (): void => {
@@ -144,6 +145,12 @@ describe("World entity admission", () => {
         const admission: ReadonlyArray<readonly [string, boolean]> = [
             ["minecraft:villager", false],
             ["minecraft:warden", false],
+            ["minecraft:bee", false],
+            ["minecraft:fox", false],
+            ["minecraft:glow_squid", false],
+            ["minecraft:drowned", false],
+            ["minecraft:rabbit", false],
+            ["minecraft:wolf", true],
             ["minecraft:breeze", false],
             ["minecraft:pig", true],
             ["minecraft:zombie_pigman", true],
@@ -154,6 +161,14 @@ describe("World entity admission", () => {
             const entity = stubEntity(typeId);
             sanitizeWorldEntity(entity as never);
             assert.equal(entity.isValid, keeps, `${typeId} must be ${keeps ? "left alone" : "removed from the world"}`);
+        }
+    });
+
+    it("preserves named and tamed animals", () => {
+        for (const extra of [{ nameTag: "Pip" }, { getComponent: () => ({ isTamed: true }) }]) {
+            const animal = Object.assign(stubEntity("minecraft:parrot"), extra);
+            sanitizeWorldEntity(animal as never);
+            assert.equal(animal.isValid, true);
         }
     });
 

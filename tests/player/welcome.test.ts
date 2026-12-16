@@ -34,7 +34,7 @@ describe("Welcome - the first join's greeting", () => {
         settle();
 
         assert.equal(player.messagesSent.length, 1);
-        assert.match(player.messagesSent[0], /^§e§lWelcome to Betafied!/);
+        assert.match(player.messagesSent[0], /^§eGolden Age .*seed 24680 .*Y -64 to 319/);
         // The banner carries the release tag, which drops a zero patch: 5.9.2 and 5.10 are both
         // shapes a release ships. That the tag is the checkout's own is pinned by the carrier test.
         assert.match(player.messagesSent[0], /\(v\d+(?:\.\d+)+\)/, "and says which build it runs");

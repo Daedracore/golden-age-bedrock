@@ -7,38 +7,38 @@
         ]
     },
     "header": {
-        "name": "Betafied 5.13",
+        "name": "Golden Age Test 5.16 BP",
         "description": "Betafied recreates Minecraft Beta 1.7.3 in Bedrock Edition.",
         "min_engine_version": [
             1,
             26,
-            51
+            70
         ],
-        "uuid": "9a9048e6-9214-3d27-d6e7-063c1df4b480",
+        "uuid": "14aefa1b-64d3-4b68-9806-639ceb8633bc",
         "version": [
             5,
-            13,
+            16,
             0
         ]
     },
     "modules": [
         {
             "type": "data",
-            "uuid": "b93641bd-9008-113a-b5ad-245bdb67eaec",
+            "uuid": "5f9be2e3-3cff-40c6-8dd8-a30bac6df5f8",
             "version": [
                 5,
-                13,
+                16,
                 0
             ]
         },
         {
             "type": "script",
             "language": "javascript",
-            "uuid": "871745cf-815e-a830-c396-c36823c17849",
+            "uuid": "c0382979-4817-4968-8210-941dc2699987",
             "entry": "scripts/main.js",
             "version": [
                 5,
-                13,
+                16,
                 0
             ]
         }
@@ -46,17 +46,17 @@
     "dependencies": [
         {
             "module_name": "@minecraft/server",
-            "version": "2.11.0-beta"
+            "version": "2.13.0-beta"
         },
         {
             "module_name": "@minecraft/server-ui",
-            "version": "2.3.0-beta"
+            "version": "2.5.0-beta"
         },
         {
-            "uuid": "e24e7a57-2a36-4e95-a3b6-2e445125b4ab",
+            "uuid": "cf3b3c42-a87f-4f5f-bf13-a09ae2a8b9e1",
             "version": [
                 5,
-                13,
+                16,
                 0
             ]
         }

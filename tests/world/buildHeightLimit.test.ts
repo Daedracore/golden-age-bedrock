@@ -2,10 +2,12 @@ import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { BlockPermutation, Direction, ItemStack, Player, resetMocks } from "@minecraft/server";
 import { eventBus } from "../../packs/BP/scripts/core/eventBus.js";
-import "../../packs/BP/scripts/world/buildHeightLimit.js";
+import { registerHeightLimit } from "../../packs/BP/scripts/world/buildHeightLimit.js";
 import "../../packs/BP/scripts/interactions/placement.js";
 import "../../packs/BP/scripts/interactions/cakeEating.js";
 import { dimension } from "../support/world.js";
+
+registerHeightLimit(true);
 
 function click(block: any, blockFace: string, player: Player, itemStack?: any) {
     return { cancel: false, block, blockFace, itemStack, player };

@@ -1,0 +1,53 @@
+name: Bedrock iPhone builds
+on:
+  push:
+    branches: [main, iphone-build]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "World seed (signed integer or random)"
+        type: string
+        default: random
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm run build
+      - id: device
+        env:
+          WORLD_SEED: ${{ inputs.seed || '1024' }}
+        run: python3 scripts/device.py
+      - run: python3 scripts/check-book.py "${{ steps.device.outputs.world }}"
+      - id: template
+        run: python3 scripts/device.py --template
+      - run: python3 scripts/check-book.py "${{ steps.template.outputs.template }}"
+      - id: complete
+        name: Build matching packs and Complete installer
+        run: python3 scripts/export-packs.py "${{ steps.template.outputs.template }}"
+      - name: Upload one ZIP for iPhone
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Golden-Age-Installers-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            ${{ steps.complete.outputs.installer }}
+            ${{ steps.device.outputs.world }}
+          if-no-files-found: error
+          compression-level: 0

@@ -2,6 +2,84 @@
 
 Notable changes in each Betafied release. Version numbers match the behavior and resource pack manifests.
 
+## 5.16 — 2026-10-28
+
+5.16 adds support for Bedrock 1.26.60 and removes the pack's custom mob shadows and invisibility.
+
+### Compatibility
+
+- Changed the packs to require Bedrock 1.26.60 and Script API 2.12.0-beta.
+
+### HUD
+
+- Fixed the hotbar disappearing on Bedrock 1.26.60.
+
+### Screens
+
+- Fixed the retired debug screen notice surviving an in-place update.
+
+### Mobs
+
+- Removed the pack's custom shadow decals and the material that hid Bedrock's shadows.
+- Removed the permanent invisibility that stopped mobs targeting each other and the player.
+- Changed chickens, cows, pigs and wolves to keep vanilla's sound variants.
+
+## 5.15.1 — 2026-10-21
+
+5.15.1 removes the in-development notice 5.15 left on the debug screen.
+
+### Screens
+
+- Removed the in-development notice from the debug screen.
+
+## 5.15 — 2026-10-21
+
+5.15 adds the era's chest and container screens and puts the classic chat prompt back.
+
+### Screens
+
+- Added the era's chest layout, with a touch close button on both chest sizes.
+- Added a close button and the era's label and grid to container screens.
+- Added the furnace's close button.
+- Added the selected item details and gamepad helpers to the furnace screen.
+- Changed the classic chat box to show its > prompt again.
+- Changed the chat send button to appear only on touch.
+- Changed the debug screen to show the in-development notice.
+
+### Tooling
+
+- Added a release inventory that compares packaged builds before notes are written.
+
+## 5.14 — 2026-10-21
+
+5.14 adds pocket chat and pause layouts, redraws the furnace and inventory screens, and shifts the HUD chat panel.
+
+### Screens
+
+- Added a pocket chat layout with its own keyboard and send buttons.
+- Changed the chat box's send control to the era's Send label and removed its > prompt.
+- Changed the chat and inventory close buttons to the pack's shared touch Close button.
+- Added a pocket pause menu with a button column and a player list.
+- Changed the classic pause menu's buttons to sit a quarter of the way down the screen.
+- Changed the pocket-UI warning to read as in development and sit in the bottom left.
+- Added the era's label, arrow and flame to the furnace's top half.
+- Removed the furnace's recipe book and toolbar.
+- Added the era's crafting label to the inventory's 2x2 crafting panel.
+- Changed the inventory's slot highlight to the era's white overlay and removed the slot borders.
+- Changed the selected item icon and durability bar to the era's sizes.
+- Changed the inventory and crafting screens to draw over the world on the pack's own background.
+- Changed the loading screens to the era's backdrops and removed the modern gradient.
+
+### HUD
+
+- Changed the chat panel from a fixed 312 pixels to half the screen's width.
+
+### Tooling
+
+- Changed the comment lint's ceiling from twelve lines to one.
+- Removed the multi-line comments from the scripts and the UI sources.
+- Moved the UI sources into .bfui/screens beside shared anim, button and common definitions.
+
 ## 5.13 — 2026-10-21
 
 5.13 adds the era's sword break times and bone meal that grows only Beta's two flowers. Capped stacks no longer spill at a player's feet.

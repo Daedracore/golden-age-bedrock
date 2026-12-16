@@ -174,6 +174,8 @@ export function sanitizeWorldEntity(
     }
 
     if (isVanillaId(entity.typeId) && !isBetaEntity(entity.typeId)) {
+        if (entity.nameTag || entity.getComponent("minecraft:tameable")?.isTamed ||
+            entity.getComponent("minecraft:tamemount")?.isTamed) return;
         entity.remove();
     }
 }

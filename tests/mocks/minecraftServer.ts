@@ -170,7 +170,7 @@ const FACE_OFFSETS: Readonly<Record<string, { x: number; y: number; z: number }>
 
 export class MockDimension {
     readonly id: string;
-    readonly heightRange = { min: -64, max: 319 };
+    readonly heightRange = { min: -64, max: 320 };
     public blocks = new Map<string, any>();
 
     constructor(id: string) {
@@ -300,6 +300,7 @@ const dimensions = new Map<string, MockDimension>([
 ]);
 
 export const world = {
+    seed: "24680",
     timeOfDay: 0,
     getTimeOfDay() {
         return this.timeOfDay;
@@ -375,6 +376,7 @@ export const world = {
         entityHurt: createEventSignal(registeredAfterEvents, "entityHurt"),
         entityHitEntity: createEventSignal(registeredAfterEvents, "entityHitEntity"),
         entityHitBlock: createEventSignal(registeredAfterEvents, "entityHitBlock"),
+        worldLoad: createEventSignal(registeredAfterEvents, "worldLoad"),
         playerSpawn: createEventSignal(registeredAfterEvents, "playerSpawn"),
         playerLeave: createEventSignal(registeredAfterEvents, "playerLeave"),
         playerPlaceBlock: createEventSignal(registeredAfterEvents, "playerPlaceBlock"),
@@ -572,8 +574,7 @@ export const EntityComponentTypes = Object.freeze({
     Variant: "minecraft:variant",
     Movement: "minecraft:movement",
     Color: "minecraft:color",
-    Riding: "minecraft:riding",
-    IsHiddenWhenInvisible: "minecraft:is_hidden_when_invisible"
+    Riding: "minecraft:riding"
 });
 
 export const ItemComponentTypes = Object.freeze({
@@ -582,10 +583,7 @@ export const ItemComponentTypes = Object.freeze({
     Cooldown: "minecraft:cooldown"
 });
 
-export const declaredEntityProperties: Map<string, number> = new Map([
-    ["betarock:shadow_span", 1],
-    ["betarock:shadow_alpha", 0.5]
-]);
+export const declaredEntityProperties: Map<string, number> = new Map();
 
 export class Entity {
     id: string = "mock_entity";

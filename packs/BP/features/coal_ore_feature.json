@@ -1,0 +1,17 @@
+{
+  "format_version": "1.20.0",
+  "minecraft:ore_feature": {
+    "description": {
+      "identifier": "minecraft:coal_ore_feature"
+    },
+    "count": 16,
+    "replace_rules": [
+      {
+        "places_block": "minecraft:coal_ore",
+        "may_replace": [
+          "minecraft:stone"
+        ]
+      }
+    ]
+  }
+}

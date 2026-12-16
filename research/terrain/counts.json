@@ -1,0 +1,726 @@
+{
+  "control": {
+    "-91721": {
+      "tall_grass": 300,
+      "short_grass": 342,
+      "fern": 0,
+      "large_fern": 0,
+      "copper_ore": [
+        3804,
+        2,
+        62,
+        0
+      ],
+      "emerald_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "coal_ore": [
+        9744,
+        2,
+        71,
+        0
+      ],
+      "iron_ore": [
+        6527,
+        2,
+        63,
+        0
+      ],
+      "gold_ore": [
+        596,
+        2,
+        31,
+        0
+      ],
+      "lapis_ore": [
+        240,
+        2,
+        28,
+        0
+      ],
+      "diamond_ore": [
+        170,
+        2,
+        15,
+        0
+      ],
+      "redstone_ore": [
+        1494,
+        2,
+        15,
+        0
+      ],
+      "granite": 49230,
+      "andesite": 41259,
+      "diorite": 44964,
+      "tuff": 6564,
+      "deepslate": 39890,
+      "grass_block": 12542,
+      "dandelion": 9,
+      "poppy": 21,
+      "glow_lichen": 91
+    },
+    "1024": {
+      "tall_grass": 8,
+      "short_grass": 1897,
+      "fern": 0,
+      "large_fern": 0,
+      "copper_ore": [
+        3786,
+        2,
+        63,
+        0
+      ],
+      "emerald_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "coal_ore": [
+        10805,
+        2,
+        77,
+        0
+      ],
+      "iron_ore": [
+        6584,
+        2,
+        63,
+        0
+      ],
+      "gold_ore": [
+        522,
+        2,
+        31,
+        0
+      ],
+      "lapis_ore": [
+        208,
+        2,
+        25,
+        0
+      ],
+      "diamond_ore": [
+        158,
+        2,
+        15,
+        0
+      ],
+      "redstone_ore": [
+        1400,
+        2,
+        15,
+        0
+      ],
+      "granite": 49534,
+      "andesite": 41265,
+      "diorite": 48536,
+      "tuff": 6311,
+      "deepslate": 35575,
+      "grass_block": 14395,
+      "dandelion": 24,
+      "poppy": 2,
+      "glow_lichen": 194
+    },
+    "12345": {
+      "tall_grass": 0,
+      "short_grass": 972,
+      "fern": 14,
+      "large_fern": 526,
+      "copper_ore": [
+        3955,
+        2,
+        63,
+        0
+      ],
+      "emerald_ore": [
+        91,
+        4,
+        31,
+        0
+      ],
+      "coal_ore": [
+        13534,
+        2,
+        108,
+        0
+      ],
+      "iron_ore": [
+        6728,
+        2,
+        63,
+        0
+      ],
+      "gold_ore": [
+        468,
+        2,
+        31,
+        0
+      ],
+      "lapis_ore": [
+        209,
+        3,
+        27,
+        0
+      ],
+      "diamond_ore": [
+        157,
+        2,
+        15,
+        0
+      ],
+      "redstone_ore": [
+        1382,
+        2,
+        15,
+        0
+      ],
+      "granite": 54137,
+      "andesite": 45974,
+      "diorite": 49849,
+      "tuff": 6839,
+      "deepslate": 38544,
+      "grass_block": 10165,
+      "dandelion": 17,
+      "poppy": 14,
+      "glow_lichen": 145
+    },
+    "24680": {
+      "tall_grass": 0,
+      "short_grass": 2095,
+      "fern": 0,
+      "large_fern": 0,
+      "copper_ore": [
+        4139,
+        2,
+        63,
+        0
+      ],
+      "emerald_ore": [
+        19,
+        4,
+        31,
+        0
+      ],
+      "coal_ore": [
+        10602,
+        2,
+        77,
+        0
+      ],
+      "iron_ore": [
+        6784,
+        2,
+        63,
+        0
+      ],
+      "gold_ore": [
+        533,
+        2,
+        31,
+        0
+      ],
+      "lapis_ore": [
+        227,
+        6,
+        28,
+        0
+      ],
+      "diamond_ore": [
+        129,
+        2,
+        15,
+        0
+      ],
+      "redstone_ore": [
+        1522,
+        2,
+        15,
+        0
+      ],
+      "granite": 49439,
+      "andesite": 44609,
+      "diorite": 46435,
+      "tuff": 6565,
+      "deepslate": 39911,
+      "grass_block": 15719,
+      "dandelion": 13,
+      "poppy": 0,
+      "glow_lichen": 97
+    },
+    "8675309": {
+      "tall_grass": 0,
+      "short_grass": 2248,
+      "fern": 0,
+      "large_fern": 0,
+      "copper_ore": [
+        3934,
+        2,
+        63,
+        0
+      ],
+      "emerald_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "coal_ore": [
+        10386,
+        2,
+        73,
+        0
+      ],
+      "iron_ore": [
+        6803,
+        2,
+        63,
+        0
+      ],
+      "gold_ore": [
+        573,
+        2,
+        30,
+        0
+      ],
+      "lapis_ore": [
+        198,
+        2,
+        26,
+        0
+      ],
+      "diamond_ore": [
+        142,
+        2,
+        15,
+        0
+      ],
+      "redstone_ore": [
+        1400,
+        2,
+        15,
+        0
+      ],
+      "granite": 49613,
+      "andesite": 43436,
+      "diorite": 48407,
+      "tuff": 5716,
+      "deepslate": 36462,
+      "grass_block": 15417,
+      "dandelion": 9,
+      "poppy": 0,
+      "glow_lichen": 192
+    }
+  },
+  "candidate": {
+    "-91721": {
+      "deepslate_diamond_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "deepslate_gold_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "deepslate_iron_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "tall_grass": 0,
+      "short_grass": 51,
+      "fern": 0,
+      "large_fern": 0,
+      "copper_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "emerald_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "coal_ore": [
+        10245,
+        2,
+        71,
+        0
+      ],
+      "iron_ore": [
+        6159,
+        2,
+        63,
+        0
+      ],
+      "gold_ore": [
+        576,
+        2,
+        30,
+        0
+      ],
+      "lapis_ore": [
+        232,
+        2,
+        29,
+        0
+      ],
+      "diamond_ore": [
+        176,
+        2,
+        15,
+        0
+      ],
+      "redstone_ore": [
+        1693,
+        2,
+        15,
+        0
+      ],
+      "granite": 0,
+      "andesite": 0,
+      "diorite": 0,
+      "tuff": 0,
+      "deepslate": 0,
+      "grass_block": 12543,
+      "dandelion": 9,
+      "poppy": 21,
+      "glow_lichen": 0
+    },
+    "1024": {
+      "deepslate_diamond_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "deepslate_gold_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "deepslate_iron_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "tall_grass": 0,
+      "short_grass": 361,
+      "fern": 0,
+      "large_fern": 0,
+      "copper_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "emerald_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "coal_ore": [
+        11112,
+        2,
+        77,
+        0
+      ],
+      "iron_ore": [
+        6026,
+        2,
+        63,
+        0
+      ],
+      "gold_ore": [
+        562,
+        2,
+        30,
+        0
+      ],
+      "lapis_ore": [
+        208,
+        2,
+        25,
+        0
+      ],
+      "diamond_ore": [
+        176,
+        2,
+        15,
+        0
+      ],
+      "redstone_ore": [
+        1548,
+        2,
+        15,
+        0
+      ],
+      "granite": 0,
+      "andesite": 0,
+      "diorite": 0,
+      "tuff": 0,
+      "deepslate": 0,
+      "grass_block": 14413,
+      "dandelion": 24,
+      "poppy": 2,
+      "glow_lichen": 0
+    },
+    "12345": {
+      "deepslate_diamond_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "deepslate_gold_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "deepslate_iron_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "tall_grass": 0,
+      "short_grass": 198,
+      "fern": 22,
+      "large_fern": 0,
+      "copper_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "emerald_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "coal_ore": [
+        13386,
+        2,
+        109,
+        0
+      ],
+      "iron_ore": [
+        6363,
+        2,
+        63,
+        0
+      ],
+      "gold_ore": [
+        499,
+        2,
+        31,
+        0
+      ],
+      "lapis_ore": [
+        236,
+        3,
+        27,
+        0
+      ],
+      "diamond_ore": [
+        218,
+        2,
+        15,
+        0
+      ],
+      "redstone_ore": [
+        1592,
+        2,
+        15,
+        0
+      ],
+      "granite": 0,
+      "andesite": 0,
+      "diorite": 0,
+      "tuff": 0,
+      "deepslate": 0,
+      "grass_block": 10151,
+      "dandelion": 6,
+      "poppy": 15,
+      "glow_lichen": 0
+    },
+    "24680": {
+      "deepslate_diamond_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "deepslate_gold_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "deepslate_iron_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "tall_grass": 0,
+      "short_grass": 436,
+      "fern": 0,
+      "large_fern": 0,
+      "copper_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "emerald_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "coal_ore": [
+        10963,
+        2,
+        77,
+        0
+      ],
+      "iron_ore": [
+        6325,
+        2,
+        63,
+        0
+      ],
+      "gold_ore": [
+        582,
+        2,
+        31,
+        0
+      ],
+      "lapis_ore": [
+        226,
+        2,
+        28,
+        0
+      ],
+      "diamond_ore": [
+        162,
+        2,
+        15,
+        0
+      ],
+      "redstone_ore": [
+        1831,
+        2,
+        15,
+        0
+      ],
+      "granite": 0,
+      "andesite": 0,
+      "diorite": 0,
+      "tuff": 0,
+      "deepslate": 0,
+      "grass_block": 15598,
+      "dandelion": 13,
+      "poppy": 0,
+      "glow_lichen": 0
+    },
+    "8675309": {
+      "deepslate_diamond_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "deepslate_gold_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "deepslate_iron_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "tall_grass": 0,
+      "short_grass": 434,
+      "fern": 0,
+      "large_fern": 0,
+      "copper_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "emerald_ore": [
+        0,
+        256,
+        -1,
+        0
+      ],
+      "coal_ore": [
+        10850,
+        2,
+        74,
+        0
+      ],
+      "iron_ore": [
+        6301,
+        2,
+        63,
+        0
+      ],
+      "gold_ore": [
+        567,
+        2,
+        30,
+        0
+      ],
+      "lapis_ore": [
+        201,
+        2,
+        25,
+        0
+      ],
+      "diamond_ore": [
+        185,
+        2,
+        15,
+        0
+      ],
+      "redstone_ore": [
+        1608,
+        2,
+        15,
+        0
+      ],
+      "granite": 0,
+      "andesite": 0,
+      "diorite": 0,
+      "tuff": 0,
+      "deepslate": 0,
+      "grass_block": 15373,
+      "dandelion": 10,
+      "poppy": 0,
+      "glow_lichen": 0
+    }
+  }
+}

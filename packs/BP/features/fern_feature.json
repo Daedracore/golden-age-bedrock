@@ -1,0 +1,18 @@
+{
+  "format_version": "1.20.0",
+  "minecraft:weighted_random_feature": {
+    "description": {
+      "identifier": "minecraft:fern_feature"
+    },
+    "features": [
+      [
+        "ga:small_fern",
+        1
+      ],
+      [
+        "ga:empty",
+        5
+      ]
+    ]
+  }
+}

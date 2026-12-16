@@ -222,8 +222,13 @@ describe("Beta 1.7.3 Biome Tints - Resource Pack Client Biomes", () => {
         assert.deepEqual(
             fog.distance.air,
             OVERWORLD_AIR_FOG,
-            "Beta's air fog is linear from a quarter of the render distance to the cull radius, not a 0.6/0.95 haze"
+            "Keep Beta Short fog independent of the device render distance"
         );
+        assert.equal(fog.distance.air.fog_end, 64);
+        assert.equal(fog.distance.air.fog_start, fog.distance.air.fog_end / 4);
+        assert.deepEqual(fog.distance.weather, {
+            fog_start: 6, fog_end: 40, fog_color: "#8595AD", render_distance_type: "fixed"
+        });
     });
 
     it("has a derived tint for every profile the biome table defines, and no others", () => {

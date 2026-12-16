@@ -6,7 +6,8 @@ import "./core/jobRunner.js";
 import "./core/inventoryManager.js";
 import "./player/achievements.js";
 import "./player/welcome.js";
-import "./world/buildHeightLimit.js";
+import { registerHeightLimit } from "./world/buildHeightLimit.js";
+// Native worlds can extend past Beta limits. Preserve builds across their full height.
 import "./combat/armor.js";
 import "./combat/machineGunBow.js";
 import "./mobs/pigmanEquipment.js";
@@ -20,10 +21,12 @@ import "./player/foodAndHealth.js";
 import "./player/playerState.js";
 import "./player/death.js";
 import "./world/chunkScrubber.js";
+import "./world/forestFloor.js";
 import "./world/netherIce.js";
 import "./world/classicFog.js";
 import "./world/underwaterOverlay.js";
 import "./world/dimensionBoundary.js";
+import "./world/archive.js";
 import "./interactions/fenceConnectivity.js";
 import "./interactions/slabStacking.js";
 import "./interactions/doorPlacement.js";
@@ -31,12 +34,12 @@ import "./interactions/doorPunch.js";
 import "./interactions/cakeEating.js";
 import "./mobs/entitySpawnHandler.js";
 import "./mobs/entityCleaner.js";
-import "./mobs/entityShadow.js";
 import "./mobs/betaAnimalAI.js";
 import "./mobs/nightmares.js";
 import "./mobs/herobrine.js";
 import "./interactions/chest/doubleChest.js";
 
+registerHeightLimit(false);
 eventBus.init();
 
 tickManager.start();
