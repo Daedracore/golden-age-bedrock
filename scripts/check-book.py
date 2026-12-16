@@ -82,11 +82,29 @@ for rock in ("granite", "diorite"):
             assert components["minecraft:block_placer"] == {"block": item, "replace_block_item": True}
 
 for name in ("stone_axe stone_hoe stone_pickaxe stone_shovel stone_sword furnace lever dispenser "
-             "piston cobblestone_stairs cobblestone_slab personal/lever").split():
+             "piston personal/lever").split():
     assert any(slot.get("tag") in ("minecraft:stone_tool_materials", "minecraft:stone_crafting_materials")
                for slot in recipes[name + ".json"]["key"].values()), name
 
-for name in ("stone_slab stone_button stone_pressure_plate repeater personal/stone_button "
+# Each structural recipe has exactly one permitted ingredient across all cells.
+for source, base, shape in [("stone_slab", "stone", "slab"),
+                            ("cobblestone_slab", "cobblestone", "slab"),
+                            ("cobblestone_stairs", "cobblestone", "stairs")]:
+    original = recipes[source + ".json"]
+    assert original["key"] == {"#": {"item": "minecraft:" + base}}
+    for rock in ("granite", "diorite"):
+        material = rock if base == "stone" else "cobbled_" + rock
+        piece = material + "_" + shape
+        key = "rock_shapes/" + piece + ".json"
+        variant = recipes[key]
+        assert variant["key"] == {"#": {"item": "ga:" + material}}
+        assert variant["result"] == {"item": "ga:" + piece, "count": original["result"]["count"]}
+        for field in ("tags", "pattern", "unlock"):
+            assert variant[field] == original[field], key
+        allowed.add(key)
+        counts[0] += 1
+
+for name in ("stone_button stone_pressure_plate repeater personal/stone_button "
              "personal/stone_pressure_plate").split():
     original = recipes[name + ".json"]
     symbol, = [k for k,v in original["key"].items() if v.get("item") == "minecraft:stone"]
@@ -103,7 +121,7 @@ for name in ("stone_slab stone_button stone_pressure_plate repeater personal/sto
         assert sum(1 << i for i,c in enumerate(cells) if c == "Z") == mask
         allowed.add(key)
         counts[int(name.startswith("personal/"))] += 1
-assert counts == [161, 60], counts
+assert counts == [160, 60], counts
 assert allowed == {key for key, recipe in recipes.items()
                    if {"beta_crafting", "crafting_table"}.intersection(recipe["tags"])}
 
@@ -116,4 +134,4 @@ for key in sorted(allowed):
     if not item.startswith("minecraft:"):
         assert categories.get(item) in {"items", "nature", "construction", "equipment"}, (key, item)
 assert categories["bh:crafting_table"] == "items"
-print("Verified 161 table recipes, 60 personal recipes, four oak variants and custom menu categories")
+print("Verified 160 table recipes, 60 personal recipes, four oak variants and custom menu categories")

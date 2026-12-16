@@ -29,7 +29,9 @@ def add_rocks(files, kind):
         path = "textures/terrain_texture.json"
         atlas = json.loads(files[path])
         for rock, tone in TONES.items():
-            for name, base in [(rock, "stone"), ("cobbled_" + rock, "cobblestone")]:
+            for name, base in [(rock, "stone"), ("cobbled_" + rock, "cobblestone"),
+                               (rock + "_slab_side", "stone_slab_side"),
+                               (rock + "_slab_top", "stone_slab_top")]:
                 dest = "textures/blocks/ga_" + name
                 atlas["texture_data"]["ga_" + name] = {"textures": dest}
                 files[dest + ".png"] = palette(files["textures/blocks/" + base + ".png"], tone)
@@ -75,7 +77,39 @@ def add_rocks(files, kind):
             "description": {"identifier": "ga:smelt_" + rock}, "tags": ["furnace"],
             "input": "ga:" + cobble, "output": "ga:" + rock}})
 
+        # Preserve the existing shapes, rotation, collision and yields.
+        for base, material, shape in [("stone_slab", rock, "slab"),
+                                     ("cobblestone_slab", cobble, "slab"),
+                                     ("cobblestone_stairs", cobble, "stairs")]:
+            piece = material + "_" + shape
+            recipe_data = json.loads(files[f"recipes/{base}.json"])
+            recipe = recipe_data["minecraft:recipe_shaped"]
+            recipe["description"]["identifier"] = "ga:" + piece
+            recipe["key"] = {"#": {"item": "ga:" + material}}
+            recipe["result"]["item"] = "ga:" + piece
+            put(f"recipes/rock_shapes/{piece}.json", recipe_data)
+            for prefix in (("", "double_") if shape == "slab" else ("",)):
+                name = prefix + piece
+                block_data = json.loads(files[f"blocks/{prefix}{base}.json"])
+                block = block_data["minecraft:block"]
+                block["description"]["identifier"] = "ga:" + name
+                parts = block["components"]
+                for face, instance in parts["minecraft:material_instances"].items():
+                    suffix = ("_slab_side" if face == "*" else "_slab_top") if material == rock else ""
+                    instance["texture"] = "ga_" + material + suffix
+                parts["minecraft:display_name"] = piece.replace("_", " ").title()
+                parts["minecraft:map_color"] = "#%02x%02x%02x" % tone
+                loot = f"loot_tables/blocks/ga_{name}.json"
+                parts["minecraft:loot"] = loot
+                put(f"blocks/ga_{name}.json", block_data)
+                drop = material if shape == "stairs" else piece
+                put(loot, {"pools": [{"rolls": 2 if prefix else 1, "entries": [
+                    {"type": "item", "name": "ga:" + drop, "weight": 1}]}]})
+
     for path, raw in list(files.items()):
+        if path in ("recipes/stone_slab.json", "recipes/cobblestone_slab.json",
+                    "recipes/cobblestone_stairs.json"):
+            continue
         if not path.startswith("recipes/") or not path.endswith(".json"):
             continue
         data = json.loads(raw)
