@@ -1,6 +1,7 @@
 """Build a standalone test world or reusable random-seed iPhone template."""
 from pathlib import Path
 from atmosphere import check_atmosphere
+import hashlib
 import json
 import os
 import secrets
@@ -73,7 +74,7 @@ with zipfile.ZipFile(build / "Golden-Age-Legacy.mctemplate") as z:
         root = json.loads(z.read("manifest.json"))
         for entry in [root["header"], *root["modules"]]:
             entry["uuid"] = str(uuid.uuid5(uuid.UUID(entry["uuid"]), name))
-        root["dependencies"] = []
+        files["manifest.json"] = json.dumps(root, indent=2).encode()
         files["texts/languages.json"] = z.read("texts/languages.json")
         files["texts/en_US.lang"] = (
             f"pack.name={name}\npack.description=Create a fresh Golden Age world with your own seed.\n"
@@ -90,8 +91,6 @@ for source in Path("research/terrain/erosion").glob("*/*.json"):
     assert target not in files, target
     json.loads(source.read_bytes())
     files[target] = source.read_bytes()
-# Only vary the template. Keep the known working standalone layout.
-folders = {"BP": "BP", "RP": "RP"}
 ids = set()
 for kind, label in (("RP", "resource"), ("BP", "behavior")):
     path = f"{label}_packs/{kind}/manifest.json"
@@ -102,31 +101,19 @@ for kind, label in (("RP", "resource"), ("BP", "behavior")):
         ids.add(entry["uuid"])
     header = manifest["header"]
     header["name"] = f"{name} {kind}"
-    if template:
-        token = header["uuid"][:8]
-        folders[kind] = f"{kind}_{token}"
-        header["name"] = f"{kind} {token} Golden Age {version}"
     if kind == "RP":
         resource = header
     else:
         link = next(d for d in manifest["dependencies"] if "uuid" in d)
         link.update(uuid=resource["uuid"], version=resource["version"])
         assert "behavior_packs/BP/scripts/main.js" in files
-    if template:
-        # Test whether the iOS template importer resolves required packs at
-        # creation time. Keep both world activation lists for the saved world.
-        root["dependencies"].append(dict(uuid=header["uuid"], version=header["version"]))
     files[path] = json.dumps(manifest, indent=2).encode()
     files[f"world_{label}_packs.json"] = json.dumps([
         dict(pack_id=header["uuid"], version=header["version"])
     ]).encode()
 
-if template:
-    files["manifest.json"] = json.dumps(root, indent=2).encode()
-
 files["resource_packs/RP/texts/languages.json"] = b'["en_US"]'
-resource_key = "ga.resources." + resource["uuid"]
-files["resource_packs/RP/texts/en_US.lang"] += f"\n{resource_key}=Resources ON\n".encode()
+files["resource_packs/RP/texts/en_US.lang"] += b"\nga.device.active=Resources ON\n"
 entry = "behavior_packs/BP/scripts/main.js"
 files[entry] += f"""
 import {{ world as testWorld, system as testSystem }} from "@minecraft/server";
@@ -138,7 +125,7 @@ testWorld.afterEvents.playerSpawn.subscribe((event) => {{
         if (!player.isValid) return;
         const range = testWorld.getDimension("overworld").heightRange;
         player.onScreenDisplay.setTitle("{name}", {{
-            subtitle: {{rawtext: [{{text:"Scripts ON | "}}, {{translate:"{resource_key}"}},
+            subtitle: {{rawtext: [{{text:"Scripts ON | "}}, {{translate:"ga.device.active"}},
                 {{text:" | Y " + range.min + " to " + (range.max - 1)}}]}},
             fadeInDuration: 5, stayDuration: 120, fadeOutDuration: 20
         }});
@@ -148,22 +135,20 @@ testWorld.afterEvents.playerSpawn.subscribe((event) => {{
 
 with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as z:
     for path, data in sorted(files.items()):
-        parts = path.split("/", 2)
-        if parts[0] in ("resource_packs", "behavior_packs"):
-            parts[1] = folders[parts[1]]
-        z.writestr("/".join(parts), data)
+        z.writestr(path, data)
 with zipfile.ZipFile(destination) as z:
-    check_atmosphere(z, folders["RP"])
+    check_atmosphere(z)
+    # Desert village materials must not ship the upstream empty texture.
+    for path in z.namelist():
+        if path.startswith(("resource_packs/RP/textures/blocks/hardened_clay",
+                            "resource_packs/RP/textures/blocks/glazed_terracotta_")):
+            assert hashlib.sha256(z.read(path)).hexdigest() != "0894a75c00952d88e5292fbf0e5ae7fd71d00c5533b5f51f1fe69c20e564c6a2", path
     assert z.testzip() is None and ("manifest.json" in z.namelist()) == template
     if template:
         assert root["header"]["allow_random_seed"] and not root["header"]["lock_template_options"]
         assert not any(p.startswith("db/") for p in z.namelist())
-        required = json.loads(z.read("manifest.json"))["dependencies"]
-        assert len(required) == 2
     for kind, label in (("BP", "behavior"), ("RP", "resource")):
-        header = json.loads(z.read(f"{label}_packs/{folders[kind]}/manifest.json"))["header"]
-        if template:
-            assert dict(uuid=header["uuid"], version=header["version"]) in required
+        header = json.loads(z.read(f"{label}_packs/{kind}/manifest.json"))["header"]
         assert json.loads(z.read(f"world_{label}_packs.json")) == [
             dict(pack_id=header["uuid"], version=header["version"])]
 print(destination, name, "seed", seed, experiments)

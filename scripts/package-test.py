@@ -2,6 +2,7 @@
 from pathlib import Path
 from book import prepare_book
 from atmosphere import add_atmosphere
+import hashlib
 import json, os, posixpath, re, struct, zipfile, uuid
 
 root = Path(__file__).resolve().parents[1]
@@ -37,7 +38,19 @@ def pack(kind, legacy):
             continue
         if legacy and kind == "BP" and rel.startswith("biomes/"):
             continue
-        files[rel] = p.read_bytes()
+        data = p.read_bytes()
+        # Upstream uses the same transparent PNG to hide plants and solid
+        # blocks. Opaque village walls render black. Inherit vanilla for solids.
+        if (kind == "RP" and rel.startswith("textures/blocks/")
+                and p.stem.startswith(("hardened_clay", "glazed_terracotta_", "stonebrick",
+                                      "red_sand", "suspicious_sand_", "suspicious_gravel_",
+                                      "amethyst_block", "budding_amethyst", "prismarine_",
+                                      "sea_lantern", "bone_block_", "ice_packed", "blue_ice",
+                                      "packed_mud", "moss_block", "raw_copper_block"))
+                and hashlib.sha256(data).hexdigest() ==
+                "0894a75c00952d88e5292fbf0e5ae7fd71d00c5533b5f51f1fe69c20e564c6a2"):
+            continue
+        files[rel] = data
     if kind == "BP":
         prepare_book(files)
     else:

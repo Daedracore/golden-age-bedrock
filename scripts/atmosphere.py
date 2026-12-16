@@ -24,8 +24,8 @@ def add_atmosphere(files, manifest):
         files[f"subpacks/{folder}/{FOG}"] = json.dumps(data, indent=2).encode()
 
 
-def check_atmosphere(archive, folder_name):
-    prefix = f"resource_packs/{folder_name}/"
+def check_atmosphere(archive):
+    prefix = "resource_packs/RP/"
     manifest = json.loads(archive.read(prefix + "manifest.json"))
     folders = [p["folder_name"] for p in manifest["subpacks"]]
     assert folders == list(PRESETS) and folders[-1] == "classic"
