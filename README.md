@@ -10,9 +10,11 @@ Experimental iPhone builds derived from [Relica Betafied 5.16](https://github.co
 
 Use a fresh test world. Each build has distinct pack IDs. The template supports random seeds. The optional standalone .mcworld uses seed 1024 on push. Manual builds accept a signed integer or random for that file.
 
-### Forest cleanup trial
+### World purity trial
 
-The device build enables cleanup at first load if world time is below 600 ticks. This is a heuristic. Avoid applying the global packs to existing saves. Once per nearby Overworld chunk, a filtered fill removes bamboo, bamboo saplings, vines, cocoa and sweet berry bushes at Y48–159. Players can see plants disappear. Placing a target plant protects its chunk. Imported structures and command edits made before a first visit lack this protection. The pass also removes modern flowers, melons and giant mushrooms, replaces kelp and seagrass with water and converts podzol, coarse dirt, rooted dirt and mycelium to grass or dirt according to the block above. It does not remove villages.
+[The build 53 audit](research/terrain/purity/README.md) lists residual blocks and coordinates. The template and standalone world now request base game 1.13.0 while the packs retain the modern script API. This targets legacy terrain only.
+
+The device build enables cleanup at first load if world time is below 600 ticks. This is a heuristic. Avoid applying the global packs to existing saves. Once per nearby Overworld chunk, a filtered fill removes bamboo, bamboo saplings, vines, cocoa and sweet berry bushes across Y0–255. Players can see plants disappear. Placing a target plant protects its chunk. Imported structures and command edits made before a first visit lack this protection. The pass also removes modern flowers, melons and giant mushrooms, clears submerged kelp, seagrass and coral back to water through Y127 and converts podzol, coarse dirt, rooted dirt and mycelium to grass or dirt according to the block above at Y32–159. It does not remove villages.
 
 ## Terrain and loot
 

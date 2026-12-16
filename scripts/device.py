@@ -1,5 +1,6 @@
 """Build a standalone test world or reusable random-seed iPhone template."""
 from pathlib import Path
+from world_version import BASE_GAME_VERSION, BASE_GAME_TEXT
 from atmosphere import check_atmosphere
 import hashlib
 import json
@@ -46,7 +47,10 @@ def metadata():
     data = raw[8:]
     assert len(data) == struct.unpack("<I", raw[4:8])[0]
     assert b"\x04" + text("RandomSeed") + struct.pack("<q", 24680) in data
-    assert b"\x08" + text("baseGameVersion") + text("1.17.0") in data
+    version_key = b"\x08" + text("baseGameVersion")
+    fixture_version = version_key + text("1.17.0")
+    assert data.count(fixture_version) == 1
+    data = data.replace(fixture_version, version_key + text(BASE_GAME_TEXT))
     old = b"\x04" + text("RandomSeed") + struct.pack("<q", 24680)
     data = data.replace(old, old[:-8] + struct.pack("<q", seed))
     key = b"\x08" + text("LevelName")
@@ -149,6 +153,9 @@ with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(path, data)
 with zipfile.ZipFile(destination) as z:
     check_atmosphere(z)
+    assert b"\x08" + text("baseGameVersion") + text(BASE_GAME_TEXT) in z.read("level.dat")
+    if template:
+        assert json.loads(z.read("manifest.json"))["header"]["base_game_version"] == BASE_GAME_VERSION
     # Desert village materials must not ship the upstream empty texture.
     for path in z.namelist():
         if path.startswith(("resource_packs/RP/textures/blocks/hardened_clay",

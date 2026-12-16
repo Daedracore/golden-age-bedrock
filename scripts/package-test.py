@@ -1,6 +1,7 @@
 """Produce paired retail Bedrock test installers from an upstream TypeScript build."""
 from pathlib import Path
 from book import prepare_book
+from world_version import BASE_GAME_VERSION as base, BASE_GAME_TEXT
 from rocks import add_rocks
 from atmosphere import add_atmosphere
 import hashlib
@@ -11,7 +12,7 @@ out = root / "build"
 revision = int(os.getenv("GITHUB_RUN_NUMBER", "0"))
 version = [5, 16, revision]
 assert 0 <= revision < 65536
-base = [1, 17, 0]
+
 namespace = uuid.UUID("1d34b687-dbb1-4273-8e75-28217bf7c7e4")
 
 
@@ -105,7 +106,7 @@ def metadata():
     for flag in (b"experiments_ever_used", b"saved_with_toggled_experiments"):
         assert b.count(flag + b"\0") == 1
         b = b.replace(flag + b"\0", flag + b"\1")
-    value = ".".join(map(str, base)).encode()
+    value = BASE_GAME_TEXT.encode()
     b = b[:-1] + b"\x08\x0f\x00baseGameVersion" + struct.pack("<H", len(value)) + value + b"\0"
     return raw[:4] + struct.pack("<I", len(b)) + b
 
@@ -125,7 +126,7 @@ for legacy in [False, True]:
                    "level.dat": metadata(), "levelname.txt": b"Golden Age Legacy",
                    "world_icon.jpeg": (root / "assets/world_icon.jpeg").read_bytes(),
                    "texts/languages.json": encode(["en_US"]),
-                   "texts/en_US.lang": b"pack.name=Golden Age Legacy\npack.description=1.17 terrain test with Beta APIs\n"}
+                   "texts/en_US.lang": b"pack.name=Golden Age Legacy\npack.description=Classic terrain test with Beta APIs\n"}
     for kind, label, manifest, files in [("BP","behavior",bp,behavior), ("RP","resource",rp,resources)]:
         files["manifest.json"] = encode(manifest)
         prefix = kind

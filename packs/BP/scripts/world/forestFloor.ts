@@ -4,12 +4,15 @@ import { runCatching } from "../core/errorReporter.js";
 
 const ids = (names: string[]) => names.map(id => "minecraft:" + id);
 const plants = ids([
-    "bamboo", "bamboo_sapling", "vine", "cocoa", "sweet_berry_bush", "large_fern",
+    "waterlily", "blue_orchid", "bamboo", "bamboo_sapling", "vine", "cocoa", "sweet_berry_bush", "large_fern",
     "lilac", "peony", "rose_bush", "sunflower", "cornflower", "lily_of_the_valley",
     "azure_bluet", "allium", "oxeye_daisy", "red_tulip", "pink_tulip", "orange_tulip",
     "white_tulip", "melon_block", "brown_mushroom_block", "red_mushroom_block", "mushroom_stem"
 ]);
-const aquatic = ids(["seagrass", "kelp"]);
+// Restore the surrounding water when removing submerged reef growth.
+const aquatic = ids(["seagrass", "kelp", ...["tube", "brain", "bubble", "fire", "horn"].flatMap(color =>
+    ["coral", "coral_fan", "coral_wall_fan", "coral_block"].map(part => color + "_" + part)
+)]);
 const soils = ids(["podzol", "coarse_dirt", "dirt_with_roots", "mycelium"]);
 const protectedTypes = new Set([...plants, ...aquatic, ...soils]);
 const cover = new Set(ids(["air", "short_grass", "fern", "snow_layer", "poppy", "dandelion",
@@ -37,11 +40,17 @@ export function visitForest(dim: Dimension, x: number, z: number, protect = fals
     const value = parseInt(bits[index], 16);
     if (value & mask) return false;
     if (!protect) {
-        const start = { x: x * 16, y: 48, z: z * 16 };
+        const start = { x: x * 16, y: 32, z: z * 16 };
         if (!dim.isChunkLoaded(start)) return false;
         const box = new BlockVolume(start, { x: start.x + 15, y: 159, z: start.z + 15 });
-        dim.fillBlocks(box, "minecraft:air", { blockFilter: { includeTypes: plants } });
-        dim.fillBlocks(box, "minecraft:water", { blockFilter: { includeTypes: aquatic } });
+        // Flowers reach Y13. Keep each native fill within 32,768 cells.
+        for (const y of [0, 128]) {
+            const band = new BlockVolume({ ...start, y }, { x: start.x + 15, y: y + 127, z: start.z + 15 });
+            dim.fillBlocks(band, "minecraft:air", { blockFilter: { includeTypes: plants } });
+        }
+        // Seagrass also generates in hillside ponds above sea level.
+        const ocean = new BlockVolume({ ...start, y: 0 }, { x: start.x + 15, y: 127, z: start.z + 15 });
+        dim.fillBlocks(ocean, "minecraft:water", { blockFilter: { includeTypes: aquatic } });
         restoreSoil(dim, box);
     }
     world.setDynamicProperty(key, bits.slice(0, index) + (value | mask).toString(16) + bits.slice(index + 1));

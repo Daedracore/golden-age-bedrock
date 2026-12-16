@@ -7,7 +7,7 @@ const read = (path:string) => JSON.parse(readFileSync("packs/BP/"+path+".json","
 test("native terrain edits have narrow replacement masks and leave ravines alone", () => {
     const files = readdirSync("packs/BP/features");
     assert.ok(!files.includes("canyon_feature.json"));
-    for (const name of ["deepslate","granite","andesite","diorite","tuff","copper_ore","glow_lichen","grass_double_plant_patch","fern_double_plant_patch"]) {
+    for (const name of ["beehive","roofed_tree_with_vines","undecorated_jungle_tree","jungle_bush","fossil","silverfish","deepslate","granite","andesite","diorite","tuff","copper_ore","glow_lichen","grass_double_plant_patch","fern_double_plant_patch"]) {
         const id = name + "_feature";
         const f = read("features/"+id)["minecraft:ore_feature"];
         assert.equal(f.description.identifier,"minecraft:"+id);
