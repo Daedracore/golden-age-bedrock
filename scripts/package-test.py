@@ -1,6 +1,7 @@
 """Produce paired retail Bedrock test installers from an upstream TypeScript build."""
 from pathlib import Path
 from book import prepare_book
+from sites import add_sites
 from purity_assets import prepare_assets
 from world_version import BASE_GAME_VERSION as base, BASE_GAME_TEXT, enable_test_settings
 from rocks import add_rocks
@@ -65,6 +66,7 @@ def pack(kind, legacy):
         files[rel] = data
     if kind == "BP":
         prepare_book(files)
+        add_sites(files)
     else:
         # Use the retail Classic inventory and crafting layouts.
         files.pop("ui/inventory_screen.json", None)

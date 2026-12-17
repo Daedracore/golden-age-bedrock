@@ -2,6 +2,7 @@
 from pathlib import Path
 from world_version import BASE_GAME_VERSION, BASE_GAME_TEXT, enable_test_settings
 from atmosphere import check_atmosphere
+from sites import add_sites
 from purity_assets import check_assets
 import hashlib
 import json
@@ -161,6 +162,10 @@ with zipfile.ZipFile(destination) as z:
     for setting in ("commandsEnabled", "cheatsEnabled", "showcoordinates"):
         assert level.count(b"\x01" + text(setting) + b"\x01") == 1, setting
     bp, rp = "behavior_packs/BP/", "resource_packs/RP/"
+    landmarks = {}
+    add_sites(landmarks)
+    for path, content in landmarks.items():
+        assert z.read(bp + path) == content, path
     assert b"./world/archive.js" in z.read(bp + "scripts/main.js")
     dimension = json.loads(z.read(bp + "dimensions/archive.json"))["minecraft:dimension"]
     assert dimension["description"]["identifier"].encode() in z.read(bp + "scripts/world/archive.js")

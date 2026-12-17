@@ -16,11 +16,17 @@ Cheats and coordinates are enabled by default. Use `/ga:archive` to test the exp
 
 [The build 53 audit](research/terrain/purity/README.md) lists residual blocks and coordinates. The template and standalone world now request base game 1.13.0 while the packs retain the modern script API. This targets legacy terrain only.
 
-The device build enables cleanup at first load if world time is below 600 ticks. This is a heuristic. Avoid applying the global packs to existing saves. Once per nearby Overworld chunk, a filtered fill removes bamboo, bamboo saplings, vines, cocoa and sweet berry bushes across Y0–255. Players can see plants disappear. Placing a target plant protects its chunk. Imported structures and command edits made before a first visit lack this protection. The pass also removes modern flowers, melons and giant mushrooms, clears submerged kelp, seagrass and coral back to water through Y127 and converts podzol, coarse dirt, rooted dirt and mycelium to grass or dirt according to the block above at Y32–159. It does not remove villages.
+The device build enables cleanup at first load if world time is below 600 ticks. This is a heuristic. Avoid applying the global packs to existing saves. Once per nearby Overworld chunk, a filtered fill removes bamboo, bamboo saplings, vines, cocoa and sweet berry bushes across Y0–255. Players can see plants disappear. Placing a target plant protects its chunk. Imported structures and command edits made before a first visit lack this protection. The pass also removes modern flowers, melons and giant mushrooms, clears submerged kelp, seagrass and coral back to water through Y127 and converts podzol, coarse dirt, rooted dirt and mycelium to grass or dirt according to the block above at Y32–159. This cleanup pass never demolishes buildings.
 
 ### Recipe and texture checks
 
 Try ink sacs, lapis and cocoa beans with wool in both grids. Check the spruce leaf inventory preview and the bow and food icons. The installer checks local atlas paths and custom block materials before publication.
+
+### Empty hills
+
+Fresh worlds use empty village starting pieces. A village locator may still return coordinates. Check the former village on seed 1024 at (568, -328). Outposts, monuments and wrecks can still appear.
+
+Occasionally a closed oak door leads into a tiny unlit hillside room, or a pair of broken stone jambs stands in open country. Both generate with terrain. No inhabitants, lighting or loot are added. [Three-seed server tests](research/terrain/empty-hills.md) cover placement and limits.
 
 ### Mixed stone crafting
 
