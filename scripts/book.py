@@ -9,7 +9,13 @@ DYES = {
     4: "lapis_lazuli", 5: "purple_dye", 6: "cyan_dye", 7: "light_gray_dye",
     8: "gray_dye", 9: "pink_dye", 10: "lime_dye", 11: "yellow_dye",
     12: "light_blue_dye", 13: "magenta_dye", 14: "orange_dye",
-    15: "bone_meal", 18: "blue_dye",
+    15: "bone_meal", 18: "lapis_lazuli",
+}
+CLASSIC_DYES = {
+    "minecraft:black_dye": "minecraft:ink_sac",
+    "minecraft:blue_dye": "minecraft:lapis_lazuli",
+    "minecraft:brown_dye": "minecraft:cocoa_beans",
+    "minecraft:white_dye": "minecraft:bone_meal",
 }
 PERSONAL = "crafting_table"
 TABLE = "beta_crafting"
@@ -59,8 +65,10 @@ def prepare_book(files):
         for slot in [*recipe.get("key", {}).values(), *recipe.get("ingredients", []),
                      *(result if isinstance(result, list) else [result])]:
             normalize(slot)
-        # Keep modern woods and eggs out of cycling ingredient previews.
+        # Keep modern dyes, woods and eggs out of cycling ingredient previews.
         for slot in [*recipe.get("key", {}).values(), *recipe.get("ingredients", [])]:
+            if slot.get("item") in CLASSIC_DYES:
+                slot["item"] = CLASSIC_DYES[slot["item"]]
             tag = slot.get("tag")
             if tag == "minecraft:logs":
                 slot["tag"] = "ga:classic_logs"

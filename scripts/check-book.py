@@ -146,7 +146,17 @@ assert allowed == {key for key, recipe in recipes.items()
 
 # A registered recipe can still be absent from the client catalogue.
 for key in sorted(allowed):
-    result = recipes[key]["result"]
+    recipe = recipes[key]
+    for slot in [*recipe.get("key", {}).values(), *recipe.get("ingredients", [])]:
+        assert slot.get("item") not in {
+            "minecraft:black_dye", "minecraft:blue_dye", "minecraft:brown_dye",
+            "minecraft:white_dye", "minecraft:dye"
+        }, (key, slot)
+        assert slot.get("tag") in {
+            None, "minecraft:wool", "minecraft:coals", "ga:classic_logs",
+            "ga:smooth_rock", "minecraft:stone_tool_materials", "minecraft:stone_crafting_materials"
+        }, (key, slot)
+    result = recipe["result"]
     primary = result[0] if isinstance(result, list) else result
     item = primary["item"]
     assert item != "minecraft:barrier", key

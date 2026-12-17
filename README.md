@@ -18,6 +18,12 @@ Cheats and coordinates are enabled by default. Use `/ga:archive` to test the exp
 
 The device build enables cleanup at first load if world time is below 600 ticks. This is a heuristic. Avoid applying the global packs to existing saves. Once per nearby Overworld chunk, a filtered fill removes bamboo, bamboo saplings, vines, cocoa and sweet berry bushes across Y0–255. Players can see plants disappear. Placing a target plant protects its chunk. Imported structures and command edits made before a first visit lack this protection. The pass also removes modern flowers, melons and giant mushrooms, clears submerged kelp, seagrass and coral back to water through Y127 and converts podzol, coarse dirt, rooted dirt and mycelium to grass or dirt according to the block above at Y32–159. It does not remove villages.
 
+### Recipe and settlement checks
+
+Try ink sacs, lapis and cocoa beans with wool in both grids. Check the spruce leaf inventory preview and the bow and food icons. The installer checks local atlas paths and custom block materials before publication.
+
+On seed 1024, try the village at (568, -328) and outpost at (-1752, 3144). The legacy generator still places these buildings. The pack gives village, outpost and woodland mansion chests one roll with a 60% chance of nothing and otherwise a single item suited to the location. No script scans or dismantles structures. Dungeon loot is unchanged.
+
 ### Mixed stone crafting
 
 Try a furnace with three cobblestone, three cobbled granite and two cobbled diorite around an empty centre. For a stone pickaxe, use one of each across the top. Both recipes should work in the Beta table. For stairs and slabs, use one material throughout. A mixed row should give no slab preview. Check each matching row for the correct output texture.

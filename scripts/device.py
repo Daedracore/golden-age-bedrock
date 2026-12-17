@@ -2,6 +2,7 @@
 from pathlib import Path
 from world_version import BASE_GAME_VERSION, BASE_GAME_TEXT, enable_test_settings
 from atmosphere import check_atmosphere
+from purity_assets import check_assets
 import hashlib
 import json
 import os
@@ -154,6 +155,7 @@ with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(path, data)
 with zipfile.ZipFile(destination) as z:
     check_atmosphere(z)
+    check_assets(z)
     level = z.read("level.dat")
     assert struct.unpack_from("<I", level, 4)[0] == len(level) - 8
     for setting in ("commandsEnabled", "cheatsEnabled", "showcoordinates"):
