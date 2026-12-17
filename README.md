@@ -4,11 +4,11 @@ Experimental iPhone builds derived from [Relica Betafied 5.16](https://github.co
 
 ## Test on iPhone
 
-1. Sign in to GitHub in Safari. Open [Actions](https://github.com/Daedracore/golden-age-bedrock/actions/workflows/build.yml) and choose a successful **main** push or manual run. Download **Golden-Age-Installers-…** under Artifacts.
-2. In Files, tap the ZIP to extract it. Share **Golden-Age-Complete-….mcaddon** with Minecraft. Under Create New, choose the matching Golden Age Worlds template. Leave pack selection alone even if the creation screen shows no active packs.
-3. Enter the world and check for Scripts ON, Resources ON and Y 0 to 255. Keep the globally installed packs for future worlds. Single-file import worked on retail iPhone with v5.16.41.
-
-Use a fresh test world. Each build has distinct pack IDs. The template supports random seeds. For a single preconfigured save, open the **.mcworld** from the ZIP instead. It uses seed 1024 on push. Manual builds accept a signed integer or random for that file.
+1. Open [Releases](https://github.com/Daedracore/golden-age-bedrock/releases) in Safari and choose the newest iPhone build. Download **one** Minecraft file under Assets. Skip the source archives.
+2. In Files, open Downloads and share the file with Minecraft. No extraction is needed.
+   - **Template (.mcaddon)** installs the reusable Golden Age Worlds template and both matching packs. Under Create New, select the matching template. Keep the installed packs and leave pack selection alone even if the creation screen looks empty.
+   - **World (.mcworld)** imports a ready-made save with both packs. Open it directly. Push builds use seed 1024. Manual builds accept a signed integer or random.
+3. Check for Scripts ON, Resources ON and Y 0 to 255. Use a fresh world for each build because pack IDs change.
 
 Cheats and coordinates are enabled by default. Use `/ga:archive` to test the experimental Archive dimension and `/ga:return` to travel back.
 
@@ -17,6 +17,10 @@ Cheats and coordinates are enabled by default. Use `/ga:archive` to test the exp
 [The build 53 audit](research/terrain/purity/README.md) lists residual blocks and coordinates. The template and standalone world now request base game 1.13.0 while the packs retain the modern script API. This targets legacy terrain only.
 
 The device build enables cleanup at first load if world time is below 600 ticks. This is a heuristic. Avoid applying the global packs to existing saves. Once per nearby Overworld chunk, a filtered fill removes bamboo, bamboo saplings, vines, cocoa and sweet berry bushes across Y0–255. Players can see plants disappear. Placing a target plant protects its chunk. Imported structures and command edits made before a first visit lack this protection. The pass also removes modern flowers, melons and giant mushrooms, clears submerged kelp, seagrass and coral back to water through Y127 and converts podzol, coarse dirt, rooted dirt and mycelium to grass or dirt according to the block above at Y32–159. It does not remove villages.
+
+### Mixed stone crafting
+
+Try a furnace with three cobblestone, three cobbled granite and two cobbled diorite around an empty centre. For a stone pickaxe, use one of each across the top. Both recipes should work in the Beta table. For stairs and slabs, use one material throughout. A mixed row should give no slab preview. Check each matching row for the correct output texture.
 
 ## Terrain and loot
 

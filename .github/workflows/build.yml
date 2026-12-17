@@ -41,13 +41,42 @@ jobs:
       - id: complete
         name: Build matching packs and Complete installer
         run: python3 scripts/export-packs.py "${{ steps.template.outputs.template }}"
-      - name: Upload one ZIP for iPhone
+      - name: Stage verified installers and retain ZIP fallback
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
-          name: Golden-Age-Installers-${{ github.run_number }}-${{ github.run_attempt }}
+          name: Golden-Age-Installers-${{ github.run_id }}
           path: |
             ${{ steps.complete.outputs.installer }}
             ${{ steps.device.outputs.world }}
           if-no-files-found: error
           compression-level: 0
+          overwrite: true
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/iphone-build' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: Golden-Age-Installers-${{ github.run_id }}
+      - name: Publish direct Minecraft downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="iphone-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+          mv Golden-Age-Complete-*.mcaddon Golden-Age-Template-$tag.mcaddon
+          mv Golden-Age-*.mcworld Golden-Age-World-$tag.mcworld
+          files=(Golden-Age-Template-$tag.mcaddon Golden-Age-World-$tag.mcworld)
+          for file in "${files[@]}"; do unzip -tq "$file"; done
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Golden Age - iPhone build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+            --notes "Choose Template for new worlds or World for a ready-made save. In Files, share the downloaded file with Minecraft. No extraction needed." "${files[@]}"
+          for file in "${files[@]}"; do
+            echo "- [$file]($GITHUB_SERVER_URL/$GH_REPO/releases/download/$tag/$file)" >> "$GITHUB_STEP_SUMMARY"
+          done

@@ -82,16 +82,25 @@ for rock in ("granite", "diorite"):
             assert components["minecraft:tags"]["tags"] == tags
             assert components["minecraft:block_placer"] == {"block": item, "replace_block_item": True}
 
-for name in ("stone_axe stone_hoe stone_pickaxe stone_shovel stone_sword furnace lever dispenser "
-             "piston personal/lever").split():
-    assert any(slot.get("tag") in ("minecraft:stone_tool_materials", "minecraft:stone_crafting_materials")
-               for slot in recipes[name + ".json"]["key"].values()), name
+# Every stone cell must accept the shared tag independently, including
+# all eight furnace slots. A single tagged slot cannot prove mix-and-match.
+for name, cells in {
+    "stone_axe": 3, "stone_hoe": 2, "stone_pickaxe": 3, "stone_shovel": 1,
+    "stone_sword": 2, "furnace": 8, "lever": 1, "personal/lever": 1,
+    "dispenser": 7, "piston": 4,
+}.items():
+    recipe = recipes[name + ".json"]
+    group = "stone_tool_materials" if name.startswith("stone_") else "stone_crafting_materials"
+    slots = [recipe["key"][c] for row in recipe["pattern"] for c in row if c != " "]
+    assert slots.count({"tag": "minecraft:" + group}) == cells, (name, slots)
 
 # Each structural recipe has exactly one permitted ingredient across all cells.
 for source, base, shape in [("stone_slab", "stone", "slab"),
                             ("cobblestone_slab", "cobblestone", "slab"),
                             ("cobblestone_stairs", "cobblestone", "stairs")]:
     original = recipes[source + ".json"]
+    expected_pattern = ["###"] if shape == "slab" else ["#  ", "## ", "###"]
+    assert original["pattern"] == expected_pattern, source
     assert original["key"] == {"#": {"item": "minecraft:" + base}}
     for rock in ("granite", "diorite"):
         material = rock if base == "stone" else "cobbled_" + rock
