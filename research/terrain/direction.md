@@ -1,0 +1,59 @@
+# Terrain direction after Build 78
+
+17 December 2026 · iphone-build · reference commit 5c00dda · retail iPhone and Windows
+
+## Design decision
+
+Make the land itself feel strange. Prioritize abrupt changes in relief, deep shaded shelves, natural bridges, occasional isolated spires and very rare suspended land. Leave stretches of quiet ground between them. Reduce the visual dominance of long winding rivers while preserving irregular lakes, inlets and coastlines. Treat screenshots and walk-throughs as design evidence. Block purity alone cannot tell us whether a landscape feels right.
+
+Keep base 1.13.0 for the next experiment. Work in native generation on fresh worlds. Keep existing saves, dungeon spawners, loot, mixed stone recipes, the village suppression and rare landmarks intact. The existing vegetation sweep is not a model for building terrain around players. Do not put the diagnostic marker into an installer.
+
+## What is settled for now
+
+- Version numbers select compatibility behavior in retail Bedrock. They do not load an old executable. The [Build 53 audit](purity/README.md) compared counts on 1.0, 1.2, 1.10, 1.13 and 1.17. The new paired test below directly compares heights. Reopen this question if the engine changes or there is a specific counterexample.
+- [Legacy biome trials](legacy-biome-probe.md) found no visible effect from extreme plains height or a granite surface marker on iPhone. The server also reported a custom-biome version gate in [E3](../EXPERIMENTS.md). A new biome test needs a positive control and content logs.
+- [E4 and E7](../EXPERIMENTS.md) found matching noise markers across seeds and an empty void control without working marker placement. Do not assume q.noise supplies the world seed. A scripted replacement Overworld has unresolved loading, persistence and phone performance costs.
+- The [Build 73 comparison](README.md#build-73-terrain-comparison) reproduced low columns and detached coal without the erosion pass. Keep that pass as the control. It removes stone in a narrow band and cannot by itself add land.
+- [Build 78](empty-hills.md) suppressed sampled village starts. Shipwrecks and outposts survived. Leave the surviving structures alone during this terrain trial. The distant bamboo pop is consistent with the 5 by 5 chunk cleanup in forestFloor.ts. Verify with a sweep-disabled control before attributing it to terrain.
+- Dedicated rivers arrived in [Java Beta 1.8](https://minecraft.wiki/w/Rivers#History). River-like water can still look appropriate. No working river suppression mechanism has been demonstrated here.
+
+## Measurements on Windows BDS 1.26.70.3
+
+All probes used fresh copies of the Build 78 standalone world, with no players. Replace only the disposable behavior pack script entry with the measurement script. This isolates generation from runtime cleanup. Do not run on a save with existing terrain.
+
+### Ground heights
+
+Seed 1024. Change the length-prefixed baseGameVersion in level.dat from 1.13.0 to 1.0.0 for one copy and update the payload length. Use [height.js](shelf-probe/height.js) in both. Compare SHAPE arrays by window and offset. Each 64 by 64 window records the highest sampled ground block per column at Y 0 to 159, excluding foliage and water.
+
+| Centre X Z | Ground Y range in both | Different heights out of 4096 |
+| --- | --- | --- |
+| 0 0 | 55–81 | 0 |
+| -608 -224 | 44–94 | 0 |
+| 288 -992 | 64–85 | 0 |
+| -224 -96 | 54–69 | 0 |
+| -672 -1760 | 61–72 | 0 |
+
+All 20,480 heights matched. Counts and rolling position hashes of the selected blocks also matched per window. This does not establish identical caves, river networks, decoration or behavior across all seeds. No 1.0 phone release was needed for this comparison.
+
+### Can generation add a shelf?
+
+Use fresh 1.13.0 copies. Set the signed 64-bit RandomSeed before first launch. From [shelf-probe](shelf-probe), call probe.install(Path("path/to/disposable/behavior_packs/BP")) in Python and use [measure.js](shelf-probe/measure.js) as scripts/main.js. Start BDS and read SHELF in the log. Stop after FINISH53. The four diagnostic JSON files are generated outside the build inputs.
+
+A fixed ellipsoid near (-602,74,-224) with a noise perturbation runs in final_pass across chunk boundaries. Only air can become a gold marker. Count markers, markers touching at least one face of stone, dirt, grass block or gravel, and markers with air directly below.
+
+| Seed | Markers | Ground contact | Air below |
+| --- | --- | --- | --- |
+| 1024 | 719 | 124 | 128 |
+| 12345 | 54 | 54 | 0 |
+| 24680 | 2013 | 0 | 408 |
+
+Native additive placement works. The same field can protrude, disappear into terrain or miss the sampled ground entirely. Contact is a proxy. It does not prove that every component is attached, or exclude contact with other materials. Fixed coordinates and gold are diagnostic only. This was not an iPhone performance test.
+
+## Next experiments in order
+
+1. **Cliff shelves first.** Keep Build 78 as control. Test a sparse region mask with one shared elevation band per formation. Probe whether neighboring heightmap reads are stable across chunk edges and independent of generation order. Select a high shoulder next to a drop. Extend a tapered, irregular stone lip outward through air. Avoid following each column vertically, which would copy the surface instead of forming an overhang. Reject detached components in offline evaluation. Keep deliberate floating islands for a separate low-frequency rule.
+2. **Judge shape and cost.** Generate the same windows in forward and reverse order on 1024, 12345 and 24680, then on unseen seeds. Compare connected components, open air under shelves, abrupt cuts at chunk edges, unsupported trees, exposed ore, blocked doors, water leaks and generation time. Compare matched views from below and above. Check grass caps and tree placement order before adding either. Only promote a candidate after an iPhone travel test for stutter, seams and visible edits.
+3. **Rivers are a separate experiment.** Start at seed 12345 near origin where the previous audit sampled river biome. Trace connected water, width, banks and exits to sea over a larger area. Compare a native river-filter marker with a positive land control. Test sparse land bridges or interrupted sightlines across narrow channels before attempting to alter water. A biome filter may only identify a channel after carving. Do not fill entire river biomes, lakes or oceans.
+4. **Escalate only with evidence.** If native placement cannot make broad coherent landforms, use a small offline-generated region as a visual reference. Document its finite boundary and random-seed limitations. Keep the reusable template working. Do not silently switch to a finite map or a scripted void generator.
+
+Append results here with the build, engine, seeds, coordinates, method, failure cases and decision. Distinguish forced placement from normal rates and server results from phone observations.

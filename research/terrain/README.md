@@ -1,3 +1,5 @@
+[Current terrain direction and measured limits](direction.md)
+
 # 1.17 terrain comparison, 15 December 2026
 
 Bedrock Dedicated Server 1.26.70.3. Five fresh worlds per arm using identical seeds (24680, -91721, 12345, 1024, 8675309), X/Z −64 to 63, Y 0 to 127. Each area is 64 chunks. The control was native legacy generation with a counting script. The candidate included the new world pack, experiments and counting script. Neither arm included a player. These samples are not a survey of every biome.

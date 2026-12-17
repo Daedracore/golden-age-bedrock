@@ -2,6 +2,8 @@
 
 Experimental iPhone builds derived from [Relica Betafied 5.16](https://github.com/relica-studios/betafied/tree/c201ed027847c00c84b380cad5e401a388b9db3e). Target Minecraft Bedrock 26.70 with **Beta APIs**. Later Bedrock updates may change the required beta versions.
 
+**Terrain work starts with the [generation decisions and next experiment](research/terrain/direction.md).** Review the measured limits before changing world versions or erosion.
+
 ## Test on iPhone
 
 1. Open [Releases](https://github.com/Daedracore/golden-age-bedrock/releases) in Safari and choose the newest iPhone build. Download **one** Minecraft file under Assets. Skip the source archives.
