@@ -1,4 +1,4 @@
-"""Resolve local artwork and give surviving settlements sparse, era-safe loot."""
+"""Resolve and verify local artwork."""
 import hashlib
 import json
 
@@ -9,27 +9,6 @@ TERRAIN = "textures/terrain_texture.json"
 ITEMS = "textures/item_texture.json"
 
 
-def abandoned(path):
-    return path.startswith(("loot_tables/chests/village/", "loot_tables/chests/village_")) or path in {
-        "loot_tables/chests/pillager_outpost.json", "loot_tables/chests/woodland_mansion.json"
-    }
-
-
-def remnants(path):
-    # One roll. Three fifths of chests are empty, the rest hold one trace.
-    if "mansion" in path or "temple" in path or "cartographer" in path:
-        traces = ("paper", "book", "feather", "ink_sac")
-    elif "outpost" in path or "fletcher" in path:
-        traces = ("arrow", "flint", "string", "feather")
-    elif "smith" in path or "armorer" in path or "mason" in path:
-        traces = ("coal", "stick", "flint", "iron_ingot")
-    else:
-        traces = ("wheat", "string", "bowl", "bread")
-    entries = [{"type": "empty", "weight": 6}]
-    entries.extend({"type": "item", "name": "minecraft:" + name, "weight": 1} for name in traces)
-    return {"pools": [{"rolls": 1, "entries": entries}]}
-
-
 def paths(entry):
     values = entry["textures"]
     for value in values if isinstance(values, list) else [values]:
@@ -38,9 +17,6 @@ def paths(entry):
 
 def prepare_assets(files, kind):
     if kind == "BP":
-        for path in files:
-            if abandoned(path) and path.endswith(".json"):
-                files[path] = json.dumps(remnants(path)).encode()
         return
 
     for path in list(files):
@@ -86,7 +62,3 @@ def check_assets(world):
                     if "texture" in face:
                         path = terrain[face["texture"]]["textures"]
                         assert hashlib.sha256(world.read(rp + path + ".png")).hexdigest() != BLANK, name
-    sites = [name[len(bp):] for name in names if name.startswith(bp) and abandoned(name[len(bp):]) and name.endswith(".json")]
-    assert len(sites) >= 19
-    for path in sites:
-        assert json.loads(world.read(bp + path)) == remnants(path), path
