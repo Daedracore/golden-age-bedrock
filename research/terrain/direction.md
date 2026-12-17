@@ -74,3 +74,16 @@ Append results here with the build, engine, seeds, coordinates, method, failure 
 The BP sets minecraft:overworld to void with requested bounds -512 to 512, then handles spawn, custom seed selection, scripted chunk generation, block fills and generation state. There is a Beta 1.7.3 dungeon module. Its presence does not establish working spawners or loot. The pack requests server 1.18.0 and server-ui 1.3.0. Those are API versions. The listing targets Bedrock 26.10 and warns about slow generation and incomplete trees. This differs from our pre-1.18 native compatibility profile, which already requests 1.13.0. Neither profile is proof of a native Java Beta generator.
 
 **Next compatibility test before developing our own scripted generator.** Use an independently installed copy on a fresh disposable world. Establish standalone seed selection, travel and save/reload on 26.70. Then layer a Golden Age gameplay-only variant with native terrain rules, biome changes, structure overrides, plant cleanup and competing spawn logic isolated. Check both resource packs' ui/server_form.json, ocean biome, fog, sounds and materials. Compare spawn, edits after reload, death, dungeon loot and iPhone frame stalls. Leave the ordinary template intact. The project lists All Rights Reserved. Keep downloads separate unless the author grants redistribution rights.
+
+### Void Overworld regression test, 17 December 2026
+
+Windows BDS 1.26.70.3, two fresh standalone Build 78 copies, seed 1024. Replace the main script in each disposable copy with an identical no-player ticking-area counter. Only the candidate adds the Terrain Beta 8060496 Overworld dimension definition. No Terrain Beta JS or RP loaded. Scan X/Z 0 through 31 and Y 0 through 127 with Dimension.getBlocks. Sample biome at (5,64,5).
+
+| World | Nether netherrack | Nether bedrock | Nether lava | Nether biome | Overworld biome |
+| --- | --- | --- | --- | --- | --- |
+| Control | 114697 | 6550 | 85 | hell | forest |
+| Void override | 0 | 0 | 0 | hell | ocean |
+
+The void setting alone reproduced missing Nether terrain in this window. It did not change the sampled Nether biome. The counter selected specific materials, so it cannot establish every block was air. The terrain script targets the Overworld. Treat this as a release blocker. Preserve native dimensions for now and test an isolated custom dimension or offline terrain import.
+
+No rendering or natural spawning was measured. Alpha fog anchors track players in all three dimensions and use a skybox. Compare the fog-disabled subpack on a client. Ocean biome at one point does not establish failed spawning. Compare matched lit grass and dark stone platforms with a player, native spawn rules and then Golden Age rules. Check mob caps and difficulty before considering scripted populations.
