@@ -11,6 +11,7 @@ def unpack(raw):
 
 
 with zipfile.ZipFile(sys.argv[1]) as world:
+    assert b"recipesunlock\x00" in world.read("level.dat")
     manifest, = [path for path in world.namelist()
                  if Path(path).match("behavior_packs/*/manifest.json")]
     base = str(Path(manifest).parent)
@@ -122,6 +123,14 @@ for name in ("stone_button stone_pressure_plate repeater personal/stone_button "
         allowed.add(key)
         counts[int(name.startswith("personal/"))] += 1
 assert counts == [160, 60], counts
+for station in ("crafting_table", "beta_crafting"):
+    for wood in ("oak", "birch", "spruce"):
+        key = f"classic/{station}_{wood}.json"
+        assert recipes[key]["tags"] == [station]
+        assert recipes[key]["ingredients"] == [{"item": f"minecraft:{wood}_log"}]
+        assert recipes[key]["result"] == recipes["logs_to_oak.json"]["result"]
+        allowed.add(key)
+
 assert allowed == {key for key, recipe in recipes.items()
                    if {"beta_crafting", "crafting_table"}.intersection(recipe["tags"])}
 
@@ -131,6 +140,9 @@ for key in sorted(allowed):
     result = recipes[key]["result"]
     primary = result[0] if isinstance(result, list) else result
     item = primary["item"]
+    assert item != "minecraft:barrier", key
+    if item == "minecraft:bed":
+        assert primary.get("data") == 14, key
     if not item.startswith("minecraft:"):
         assert categories.get(item) in {"items", "nature", "construction", "equipment"}, (key, item)
 assert categories["bh:crafting_table"] == "items"

@@ -37,6 +37,11 @@ def fits_grid(recipe):
 
 
 def prepare_book(files):
+    for species in ("oak", "birch", "spruce"):
+        path = f"items/{species}_log.json"
+        item = json.loads(files[path])
+        item["minecraft:item"]["components"]["minecraft:tags"]["tags"].append("ga:classic_logs")
+        files[path] = json.dumps(item).encode()
     active = set()
     expected = {}
     for path, raw in list(files.items()):
@@ -54,6 +59,19 @@ def prepare_book(files):
         for slot in [*recipe.get("key", {}).values(), *recipe.get("ingredients", []),
                      *(result if isinstance(result, list) else [result])]:
             normalize(slot)
+        # Keep modern woods and eggs out of cycling ingredient previews.
+        for slot in [*recipe.get("key", {}).values(), *recipe.get("ingredients", [])]:
+            tag = slot.get("tag")
+            if tag == "minecraft:logs":
+                slot["tag"] = "ga:classic_logs"
+            if tag in ("minecraft:planks", "minecraft:egg"):
+                slot.clear()
+                slot["item"] = "minecraft:oak_planks" if tag == "minecraft:planks" else "minecraft:egg"
+        # Old block orientation metadata is not a distinct inventory variant.
+        for output in result if isinstance(result, list) else [result]:
+            if output["item"] in {"minecraft:lit_pumpkin", "minecraft:dispenser",
+                                  "minecraft:piston", "minecraft:sticky_piston"}:
+                output.pop("data", None)
         recipe["unlock"] = {"context": "AlwaysUnlocked"}
         recipe["tags"] = [TABLE]
         files[path] = json.dumps(data).encode()
@@ -74,8 +92,20 @@ def prepare_book(files):
         active.add(entry_id)
         expected[entry_id] = PERSONAL
 
-        # Explicit oak paths for the first crafts. Preserve the tag recipes
-        # above for other plank types and mixed stacks.
+        if name == "logs_to_oak":
+            for station in (PERSONAL, TABLE):
+                for wood in ("oak", "birch", "spruce"):
+                    alias = deepcopy(data)
+                    variant = alias[kind]
+                    alias_id = f"ga:{station}_{wood}_log"
+                    variant["description"]["identifier"] = alias_id
+                    variant["tags"] = [station]
+                    variant["ingredients"] = [{"item": f"minecraft:{wood}_log"}]
+                    files[f"recipes/classic/{station}_{wood}.json"] = json.dumps(alias).encode()
+                    expected[alias_id] = station
+                    active.add(alias_id)
+
+        # Keep the starter IDs recognized by the mobile recipe book.
         if name in ("stick", "crafting_table_bh"):
             for station in (PERSONAL, TABLE):
                 oak = deepcopy(data)

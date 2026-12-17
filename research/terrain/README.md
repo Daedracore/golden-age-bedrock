@@ -71,3 +71,25 @@ In a packed test world on seed 12345, call visitForest twice for chunk (54, −1
 Seed 12345, 64 chunks each at the three forest test centers above and (0, 0), Y48–159. Compare fresh worlds before and after calling visitForest for each chunk. The bamboo jungle and mega taiga samples contained 3,393 and 6,257 podzol respectively, plus 1,828 coarse dirt in the latter. All counted zero afterwards. The four samples also lost 399 seagrass, 12 melons and nine red mushroom blocks. The desktop server spent 62, 98, 13 and 10 ms respectively in the 64 calls per area. The player loop schedules one chunk per tick.
 
 A separate six-column test placed podzol over coarse dirt over stone. Air, snow layer and fern yielded grass over dirt. Log, water and stone yielded dirt over dirt. Stone bases stayed intact. This is an immediate cover check, not a skylight simulation.
+
+### Build 73 terrain comparison
+
+Sampled 96×96 areas centred at X/Z (-608,-224), (-672,-1760), (0,0),
+(288,-992), (-224,-96) on seeds 1024 and 12345, Y32–143 on Bedrock
+Dedicated Server. Each arm covered 360 chunks. The control retained
+base_game_version 1.13 and the measurement script.
+
+| Condition | Low columns | Detached coal blocks |
+| --- | ---: | ---: |
+| Build 73 | 52 | 1 |
+| Without erode_hills | 52 | 1 |
+| Native control | 53 | 1 |
+
+A low column falls at least ten blocks below all four cardinal samples
+three blocks away after ignoring common vegetation. Adjacent columns can
+belong to one opening. The area near (288,-992) on seed 12345 accounted
+for 49 of 52 in both pack runs and 50 of 53 in the control. The isolated
+coal at (-32,44,-34) on that seed had no solid face neighbours in all
+three runs. We excluded coal groups crossing the sample boundary.
+These observations do not establish the cause of every reported vein
+or crater. Keep erosion unchanged pending a reproducer unique to the pack.

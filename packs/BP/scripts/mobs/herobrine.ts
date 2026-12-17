@@ -306,7 +306,7 @@ function maintainSighting(): void {
 system.beforeEvents.startup.subscribe(({ customCommandRegistry }) => {
     customCommandRegistry.registerCommand(
         {
-            name: "betafied:appear",
+            name: "ga:appear",
             description: "Force a Herobrine sighting.",
             permissionLevel: CommandPermissionLevel.Admin,
             cheatsRequired: false
