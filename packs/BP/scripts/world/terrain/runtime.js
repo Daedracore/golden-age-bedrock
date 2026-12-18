@@ -33,7 +33,7 @@ const regionCache=new Map(), unloadedUntil=new Map(), queuedData=new Set();
 let future, futureBuilt=0, futureUsed=0, allowFuture=false, useCameraCone=false, leadKey, leadPending=false, nextLeadTick=0, lastTickAt, smoothTick=50, leadLoads=0;
 const LEAD_ID='grlive:lead';
 // Non-default reach is enabled only in the disposable benchmark pack.
-let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, uniformDensityCells=true;
+let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, uniformDensityCells=true, cameraStripEnabled=false;
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 
 
@@ -388,18 +388,21 @@ function planStreamWindows(d,focus,safety){
       key:a.cx+','+a.cz,options:box(a.cx-1,a.cz-1,a.cx+1,a.cz+1),cooldown:12,
       needed:()=>near(a.cx,a.cz,0,0,1).some(q=>!done(q.x,q.z)&&!loaded(d,q.x,q.z))
     });
-    if(Math.abs(focus.hx)+Math.abs(focus.hz)<.2){releaseWindow(manager,horizonWindow);return;}
-    const alongX=Math.abs(focus.hx)>=Math.abs(focus.hz);
-    const sign=(alongX?focus.hx:focus.hz)>0?1:-1;
-    // Change the distant strip every other player chunk, keeping it at about rings 5–8.
+    const camera=cameraStripEnabled&&Math.abs(focus.lookX??0)+Math.abs(focus.lookZ??0)>.2;
+    const hx=camera?focus.lookX:focus.hx, hz=camera?focus.lookZ:focus.hz;
+    if(Math.abs(hx)+Math.abs(hz)<.2){releaseWindow(manager,horizonWindow);return;}
+    const alongX=Math.abs(hx)>=Math.abs(hz), principal=alongX?hx:hz, transverse=alongX?hz:hx;
+    const sign=principal>0?1:-1;
+    const side=camera?2*Math.round(3.5*transverse/Math.abs(principal)):0;
+    // Keep one small strip and shift it sideways for oblique views.
     const x=2*Math.round(cx/2),z=2*Math.round(cz/2);
     const f=Math.min(sign*6,sign*8), g=Math.max(sign*6,sign*8);
-    const x0=x+(alongX?f:-2),z0=z+(alongX?-2:f),x1=x+(alongX?g:2),z1=z+(alongX?2:g);
+    const x0=x+(alongX?f:side-2),z0=z+(alongX?side-2:f),x1=x+(alongX?g:side+2),z1=z+(alongX?side+2:g);
     streamWindow(d,manager,horizonWindow,{
-      key:[x0,z0,x1,z1].join(','),rect:{x0,z0,x1,z1},options:box(x0,z0,x1,z1),cooldown:32,
+      key:[x0,z0,x1,z1].join(','),rect:{x0,z0,x1,z1},options:box(x0,z0,x1,z1),cooldown:camera?12:32,
       needed:()=>{
         for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)
-          if(!isVisible(x,z)&&!loaded(d,x,z))return true;
+          if((camera||!isVisible(x,z))&&!loaded(d,x,z))return true;
         return false;
       }
     });
@@ -475,7 +478,7 @@ function view(d) {
       anchor.farLook=p.getViewDirection();anchor.farLookTick=system.currentTick;
     }
     const heading=anchor?.farLook??{x:0,z:0};
-    if(shouldAim)focus??={cx,cz,hx:vx||vz?vx:heading.x,hz:vx||vz?vz:heading.z};
+    if(shouldAim)focus??={cx,cz,hx:vx||vz?vx:heading.x,hz:vx||vz?vz:heading.z,lookX:heading.x,lookZ:heading.z};
     const rect=streamWindowsEnabled?horizonWindow.held?.rect:undefined;
     if(rect)for(let x=rect.x0;x<=rect.x1;x++)for(let z=rect.z0;z<=rect.z1;z++){
       const r=Math.max(Math.abs(x-cx),Math.abs(z-cz));
