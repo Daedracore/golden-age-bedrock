@@ -188,6 +188,7 @@ def main():
         (run/"server.properties").write_text(config)
         for site, command, expected in (
             ("GoldenrockMountain", "scriptevent grlive:mountainprobe", "MOUNTAIN PASS"),
+            ("GoldenrockMountainFaces", "scriptevent grlive:mountainprobe faces", "MOUNTAIN PASS"),
             ("GoldenrockWarmGargamel", "scriptevent grlive:warmprobe gargamel", "WARM PASS"),
             ("GoldenrockWarmRandom", "scriptevent grlive:warmprobe 918247736932172523", "WARM PASS"),
             ("GoldenrockWriterVolumes", "scriptevent grlive:writerbench volumes", "WRITER BENCH"),
@@ -204,7 +205,7 @@ def main():
             (run/"server.properties").write_text(config.replace("GoldenrockBake",site))
             bds(run,[(command,expected)],match=True)
         if os.getenv("WORLD_RADIUS") == "3":
-            for mode in ("reused","phased"):
+            for mode in ("phased","faces"):
                 walk_world=run/"worlds"/("GoldenrockWalking-"+mode)
                 walk_world.mkdir(parents=True)
                 raw=metadata(918247736932172523,"Goldenrock Walking")

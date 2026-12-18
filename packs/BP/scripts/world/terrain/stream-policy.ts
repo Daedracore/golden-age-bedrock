@@ -1,5 +1,5 @@
 export const SURFACE_Y = 40;
-export type WritePhase = "full" | "surface" | "below";
+export type WritePhase = "full" | "surface" | "below" | "faces" | "infill";
 export type StreamIntent = "full" | "surface";
 export interface StreamPriority {
     intent: StreamIntent;
@@ -7,7 +7,7 @@ export interface StreamPriority {
 }
 
 export function verticalBand(phase: WritePhase): { from: number; to: number } {
-    if (phase === "surface") return {from:SURFACE_Y,to:128};
+    if (phase === "surface" || phase === "faces") return {from:SURFACE_Y,to:128};
     if (phase === "below") return {from:0,to:SURFACE_Y};
     return {from:0,to:128};
 }

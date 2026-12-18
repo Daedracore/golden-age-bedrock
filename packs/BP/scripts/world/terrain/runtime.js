@@ -5,7 +5,8 @@ import {BetaCaves} from './caves.js';
 import {BetaPopulation,betaBiome} from './population.js';
 import {baseAndPatch,coalesce,EXPLICIT_AIR} from './volumes.js';
 import {completionKey,completed,mark,near} from './chunk-state.js';
-import {streamIntent,verticalBand} from './stream-policy.js';
+import {streamIntent,verticalBand,SURFACE_Y} from './stream-policy.js';
+import {hiddenRock} from './visible-faces.js';
 import {defaultBetaSeed,startMode} from './start-policy.js';
 
 const ID='goldenrock:beta_live', SEED='grlive:seed', RETURN='grlive:return', AUTO='grlive:starter', ARRIVED='grlive:arrived';
@@ -40,17 +41,18 @@ function done(x,z) {
   const {region,digit,mask}=completionKey(x,z);
   return completed(regionState(region),digit,mask);
 }
-function surfaceDone(x,z){
+function surfaceDone(x,z,layer='surface'){
   const {region,digit,mask}=completionKey(x,z);
-  return completed(regionState(region.replace('grlive:done:', 'grlive:surface:')),digit,mask);
+  return completed(regionState(region.replace('grlive:done:', 'grlive:'+layer+':')),digit,mask);
 }
-function surfaceCommit(x,z){
-  const {region,digit,mask}=completionKey(x,z), key=region.replace('grlive:done:', 'grlive:surface:');
+function surfaceCommit(x,z,layer='surface'){
+  const {region,digit,mask}=completionKey(x,z), key=region.replace('grlive:done:', 'grlive:'+layer+':');
   const state=mark(regionState(key),digit,mask);
   world.setDynamicProperty(key,state);
   regionThisTick.set(key,state);
 }
-function isVisible(x,z){return done(x,z)||surfaceDone(x,z);}
+function isVisible(x,z){return done(x,z)||surfaceDone(x,z)||surfaceDone(x,z,'faces');}
+function stagedWriter(){return writerMode==='phased'||writerMode==='faces';}
 function doneCommit(x,z) {
   const {region,digit,mask}=completionKey(x,z);
   const state=mark(regionState(region),digit,mask);
@@ -144,7 +146,7 @@ function* getChunkData(p,phase){
   if(stored)return stored;
   core();
   const data=yield* cooperative(p.x,p.z);
-  if(phase==='surface'){
+  if(phase==='surface'||phase==='faces'){
     generated.set(key,data);
     if(generated.size>48)generated.delete(generated.keys().next().value);
   }
@@ -159,20 +161,23 @@ function* reusedStructurePlan(d,p,phase='full'){
     reusableTiles.set(phase,tile);
   }
   const {template,shadow}=tile;
+  const unchanged=phase==='faces'||phase==='infill'?hiddenRock(data):undefined;
   try{
     for(let x=0;x<16;x++)for(let z=0;z<16;z++){
       const start=blockIndex(x,0,z);
       for(let y=from;y<to;y++){
-        const i=start+y,id=data[i];
+        const i=start+y;
+        const id=phase==='faces'&&unchanged?.[i]?0:phase==='infill'?(y<SURFACE_Y?data[i]||EXPLICIT_AIR:unchanged?.[i]?data[i]:0):data[i];
         if(id===shadow[i])continue;
-        template.setBlockPermutation({x,y:y-from,z},permutationFor(id));
+        const permutation=phase==='infill'&&id===0?undefined:permutationFor(id);
+        template.setBlockPermutation({x,y:y-from,z},permutation);
         shadow[i]=id;
       }
       if((z&3)===3)yield;
     }
     manager.place(template,d,point(p.x,p.z,0,from,0),{includeEntities:false});
-    if(phase!=='surface'&&!savedFloor(d,p.x,p.z))throw Error('Reusable structure placement was not synchronous');
-    if(phase!=='surface')generated.delete(p.x+','+p.z);
+    if(phase!=='surface'&&phase!=='faces'&&!savedFloor(d,p.x,p.z))throw Error('Reusable structure placement was not synchronous');
+    if(phase!=='surface'&&phase!=='faces')generated.delete(p.x+','+p.z);
   }catch(e){
     clearReusableTile(phase);
     throw e;
@@ -206,8 +211,8 @@ function step(d,candidates,budget=6) {
         const next=candidates.find(p=>!(p.intent==='surface'?isVisible(p.x,p.z):done(p.x,p.z))&&loaded(d,p.x,p.z));
         if(!next)return;
         if(stampStarter(d,next))continue;
-        const phase=writerMode==='phased'?(next.intent==='surface'?'surface':surfaceDone(next.x,next.z)?'below':'full'):'full';
-        const work=writerMode==='reused'||writerMode==='phased'?reusedStructurePlan(d,next,phase):writerMode==='structure'?structurePlan(d,next):plan(next);
+        const phase=stagedWriter()?(next.intent==='surface'?(writerMode==='faces'?'faces':'surface'):surfaceDone(next.x,next.z)?'below':surfaceDone(next.x,next.z,'faces')?'infill':'full'):'full';
+        const work=writerMode==='reused'||stagedWriter()?reusedStructurePlan(d,next,phase):writerMode==='structure'?structurePlan(d,next):plan(next);
         active={...next,phase,work,pending:undefined};
       }
       const p=active;
@@ -221,7 +226,7 @@ function step(d,candidates,budget=6) {
         peakPlanStep=Math.max(peakPlanStep,time()-startPlan);
       }
       if(p.pending.done){
-        if(p.phase==='surface')surfaceCommit(p.x,p.z);
+        if(p.phase==='surface'||p.phase==='faces')surfaceCommit(p.x,p.z,p.phase);
         else doneCommit(p.x,p.z);
         active=undefined;
         continue;
@@ -232,7 +237,7 @@ function step(d,candidates,budget=6) {
   } catch(e) {
     abandonActive();
     retries++;
-    if(!strictWriter&&['phased','reused','structure'].includes(writerMode)){
+    if(!strictWriter&&['phased','faces','reused','structure'].includes(writerMode)){
       log('Native writer unavailable; switching to exact volume writes: '+e);
       writerMode='volumes';
       try{clearReusableTile();}catch{}
@@ -256,7 +261,7 @@ function rollingLead(d,position){
       return;
     }
     const {cx,cz,vx,vz}=position;
-    const reach=writerMode==='phased'?5:4;
+    const reach=stagedWriter()?5:4;
     const a=Math.floor((cx+vx*reach)/2)*2, b=Math.floor((cz+vz*reach)/2)*2, key=a+','+b;
     if(leadKey===key&&current)return;
     nextLeadTick=now+40;
@@ -273,7 +278,7 @@ function rollingLead(d,position){
 function view(d) {
   const locations=new Map();
   const offer=(p,score,requested)=>{
-    const intent=writerMode==='phased'?requested:'full';
+    const intent=stagedWriter()?requested:'full';
     const key=p.x+','+p.z, previous=locations.get(key);
     if(!previous||(intent==='full'&&previous.intent!=='full')||(previous.intent===intent&&previous.score>score))locations.set(key,{x:p.x,z:p.z,score,intent});
   };
@@ -306,7 +311,7 @@ function view(d) {
         vx=Math.abs(anchor.dx)>.4*speed?Math.sign(anchor.dx):0;
         vz=Math.abs(anchor.dz)>.4*speed?Math.sign(anchor.dz):0;
         lead??={cx,cz,vx,vz};
-      }else if(writerMode==='phased'){
+      }else if(stagedWriter()){
         const dir=p.getViewDirection(), dominant=Math.max(Math.abs(dir.x),Math.abs(dir.z));
         if(dominant>.25){
           viewX=Math.abs(dir.x)>.55*dominant?Math.sign(dir.x):0;
@@ -323,14 +328,14 @@ function view(d) {
       const front=vx*dx+vz*dz;
       const priority=streamIntent(dx,dz,vx,vz);
       const rank=priority.rank-(priority.intent==='surface'&&(viewX*dx+viewZ*dz)>0?28:0);
-      offer(q,writerMode==='phased'?rank:128*ring+q.score-(ring>2&&front>0?90:0),priority.intent);
+      offer(q,stagedWriter()?rank:128*ring+q.score-(ring>2&&front>0?90:0),priority.intent);
     }
-    const hx=vx||vz?vx:viewX, hz=vx||vz?vz:viewZ, reach=writerMode==='phased'?5:4;
+    const hx=vx||vz?vx:viewX, hz=vx||vz?vz:viewZ, reach=stagedWriter()?5:4;
     if(hx||hz)for(const q of near(cx+hx*reach,cz+hz*reach,0,0,2)){
       const ring=Math.max(Math.abs(q.x-cx),Math.abs(q.z-cz));
       if(ring>4){
         const priority=streamIntent(q.x-cx,q.z-cz,hx,hz);
-        offer(q,writerMode==='phased'?priority.rank:128*ring+q.score-120,priority.intent);
+        offer(q,stagedWriter()?priority.rank:128*ring+q.score-120,priority.intent);
       }
     }
   }
@@ -795,10 +800,11 @@ async function writerBench(mode){
     log('WRITER BENCH '+JSON.stringify({mode,error:String(e)}));
   }finally{abandonActive();clearReusableTile();writerMode=previous;strictWriter=false;useCache=true;bootstrap=false;}
 }
-async function mountainProbe(){
+async function mountainProbe(mode){
   if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Mountain test must use a new test world');
   const previous=writerMode;
-  writerMode='phased';
+  writerMode=mode==='faces'?'faces':'phased';
+  const layer=mode==='faces'?'faces':'surface';
   strictWriter=true;
   bootstrap=true;
   try{
@@ -807,28 +813,35 @@ async function mountainProbe(){
     await holdStartArea(d,target,async()=>{
       const start=system.currentTick;
       const want=core()(target.x,target.z);
-      while(!surfaceDone(target.x,target.z)){
+      while(!surfaceDone(target.x,target.z,layer)){
         if(system.currentTick-start>400)throw Error('Mountain upper band timed out');
         step(d,[{...target,intent:'surface'}],WARM_BUDGET);
         await wait();
       }
       if(done(target.x,target.z)||savedFloor(d,target.x,target.z))throw Error('Exposed mountain prematurely marked walkable');
-      let peak=0,upperChecked=0;
-      const checkUpper=()=>{
+      let peak=0,upperChecked=0,omitted=0;
+      const hidden=layer==='faces'?hiddenRock(want):undefined;
+      const checkUpper=(after)=>{
         for(let x=0;x<16;x+=2)for(let z=0;z<16;z+=2)for(let y=80;y<128;y++){
-          const id=want[blockIndex(x,y,z)];
+          const i=blockIndex(x,y,z), id=want[i];
           if(![1,2,3,14,15,16].includes(id))continue;
+          if(!after&&hidden?.[i]){
+            if(d.getBlock(point(target.x,target.z,x,y,z))?.typeId!=='minecraft:air')throw Error('Hidden rock was not deferred');
+            omitted++;
+            continue;
+          }
           if(d.getBlock(point(target.x,target.z,x,y,z))?.typeId!=='minecraft:'+names[id])throw Error('Mountain face mismatch at '+[x,y,z]);
           peak=Math.max(peak,y);
           upperChecked++;
         }
       };
-      checkUpper();
+      checkUpper(false);
+      if(layer==='faces'&&omitted===0)throw Error('No mountain interior deferred');
       if(peak<110)throw Error('No tall terrain in the mountain test');
       const visibleTicks=system.currentTick-start;
       await construct(d,[target],400,WARM_BUDGET);
       if(!done(target.x,target.z)||!savedFloor(d,target.x,target.z))throw Error('Mountain failed to finish underground');
-      checkUpper();
+      checkUpper(true);
       let lowerChecked=0;
       for(let x=0;x<16;x+=2)for(let z=0;z<16;z+=2)for(let y=0;y<40;y+=2){
         const id=want[blockIndex(x,y,z)];
@@ -837,7 +850,7 @@ async function mountainProbe(){
         if(d.getBlock(point(target.x,target.z,x,y,z))?.typeId!==expected)throw Error('Mountain underground mismatch at '+[x,y,z]);
         lowerChecked++;
       }
-      log('MOUNTAIN PASS '+JSON.stringify({peak,upperChecked:upperChecked/2,lowerChecked,visibleTicks,totalTicks:system.currentTick-start}));
+      log('MOUNTAIN PASS '+JSON.stringify({mode:layer,peak,upperChecked,omitted,lowerChecked,visibleTicks,totalTicks:system.currentTick-start}));
     });
   }finally{abandonActive();clearReusableTile();generated.clear();writerMode=previous;strictWriter=false;bootstrap=false;}
 }
@@ -878,7 +891,7 @@ system.afterEvents.scriptEventReceive.subscribe(e=>{
       else if(!e.sourceEntity&&e.id==='grlive:nether')await nether();
       else if(!e.sourceEntity&&e.id==='grlive:starterprobe')await starterProbe();
       else if(!e.sourceEntity&&e.id==='grlive:warmprobe')await warmProbe(e.message);
-      else if(!e.sourceEntity&&e.id==='grlive:mountainprobe')await mountainProbe();
+      else if(!e.sourceEntity&&e.id==='grlive:mountainprobe')await mountainProbe(e.message.trim());
       else if(!e.sourceEntity&&e.id==='grlive:writerbench')await writerBench(e.message.trim());
       else if(!e.sourceEntity&&e.id==='grlive:walkprobe')await walkProbe(e.message);
       else if(!e.sourceEntity&&e.id==='grlive:prefill')await prefill(e.message);
