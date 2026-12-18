@@ -4,6 +4,9 @@ import {ClimateOctaves,PerlinOctaves,mix} from './noise.ts';
 export const blockIndex = (x:number,y:number,z:number) => (x*16+z)*128+y;
 const fieldIndex = (x:number,y:number,z:number) => (x*5+z)*17+y;
 const clamp=(x:number)=>Math.min(1,Math.max(0,x));
+function drain<T>(job:Generator<void,T,void>):T {
+  for(let step=job.next();;step=job.next())if(step.done)return step.value;
+}
 
 export class BetaTerrain {
   private low:PerlinOctaves;
@@ -45,13 +48,18 @@ export class BetaTerrain {
     return {temperature,humidity};
   }
 
-  densityField(cx:number,cz:number,climate=this.climate(cx,cz)){
+  *densitySteps(cx:number,cz:number,climate=this.climate(cx,cz)){
     const x=cx*4,z=cz*4, d=684.412;
     const scaleField=this.rough.grid(x,10,z,5,1,5,1.121,1,1.121);
+    yield;
     const depthField=this.depth.grid(x,10,z,5,1,5,200,1,200);
+    yield;
     const low=this.low.grid(x,0,z,5,17,5,d,d,d);
+    yield;
     const high=this.high.grid(x,0,z,5,17,5,d,d,d);
+    yield;
     const selector=this.selector.grid(x,0,z,5,17,5,d/80,d/160,d/80);
+    yield;
     const field=new Float64Array(425);
     for(let ix=0;ix<5;ix++)for(let iz=0;iz<5;iz++){
       const p=(ix*3+1)*16+iz*3+1;
@@ -85,32 +93,52 @@ export class BetaTerrain {
   }
 
   base(cx:number,cz:number,climate=this.climate(cx,cz)){
-    const a=this.densityField(cx,cz,climate), blocks=new Uint8Array(32768);
-    for(let x=0;x<16;x++)for(let z=0;z<16;z++){
-      const ix=x>>2,iz=z>>2,u=(x&3)/4,v=(z&3)/4;
-      for(let y=0;y<128;y++){
-        const iy=y>>3,w=(y&7)/8;
-        const aa=mix(a[fieldIndex(ix,iy,iz)],a[fieldIndex(ix,iy+1,iz)],w);
-        const ab=mix(a[fieldIndex(ix,iy,iz+1)],a[fieldIndex(ix,iy+1,iz+1)],w);
-        const ba=mix(a[fieldIndex(ix+1,iy,iz)],a[fieldIndex(ix+1,iy+1,iz)],w);
-        const bb=mix(a[fieldIndex(ix+1,iy,iz+1)],a[fieldIndex(ix+1,iy+1,iz+1)],w);
-        const solid=mix(mix(aa,ba,u),mix(ab,bb,u),v)>0;
-        blocks[blockIndex(x,y,z)]=solid?1:y<64?y===63&&climate.temperature[x*16+z]<.5?79:9:0;
+    return drain(this.baseSteps(cx,cz,climate));
+  }
+
+  *baseSteps(cx:number,cz:number,climate=this.climate(cx,cz)){
+    const a=yield* this.densitySteps(cx,cz,climate), blocks=new Uint8Array(32768);
+    // Work one coarse cell at a time. Its Y edges are shared by every
+    // horizontal sample; each X blend is shared across four Z positions.
+    for(let ix=0;ix<4;ix++)for(let iz=0;iz<4;iz++)for(let iy=0;iy<16;iy++){
+      if(iy===0)yield;
+      const aa0=fieldIndex(ix,iy,iz),ab0=aa0+17,ba0=aa0+85,bb0=ba0+17;
+      const a0=a[aa0],a1=a[aa0+1],b0=a[ab0],b1=a[ab0+1];
+      const c0=a[ba0],c1=a[ba0+1],d0=a[bb0],d1=a[bb0+1];
+      for(let dy=0;dy<8;dy++){
+        const w=dy/8,y=iy*8+dy;
+        const aa=mix(a0,a1,w),ab=mix(b0,b1,w),ba=mix(c0,c1,w),bb=mix(d0,d1,w);
+        for(let dx=0;dx<4;dx++){
+          const x=ix*4+dx, u=dx/4;
+          const lo=mix(aa,ba,u),hi=mix(ab,bb,u);
+          for(let dz=0;dz<4;dz++){
+            const z=iz*4+dz;
+            const solid=mix(lo,hi,dz/4)>0;
+            blocks[blockIndex(x,y,z)]=solid?1:y<64?y===63&&climate.temperature[x*16+z]<.5?79:9:0;
+          }
+        }
       }
     }
     return blocks;
   }
 
-  surface(cx:number,cz:number) {
-    const climate=this.climate(cx,cz);
-    const blocks=this.base(cx,cz,climate);
+  surface(cx:number,cz:number,climate=this.climate(cx,cz),blocks?:Uint8Array) {
+    return drain(this.surfaceSteps(cx,cz,climate,blocks));
+  }
+
+  *surfaceSteps(cx:number,cz:number,climate=this.climate(cx,cz),blocks?:Uint8Array) {
+    const ground=blocks??(yield* this.baseSteps(cx,cz,climate));
+    yield;
     const wx=cx*16,wz=cz*16, shore=1/32;
     const sandNoise=this.beaches.grid(wx,wz,0,16,16,1,shore,shore,1);
+    yield;
     const gravelNoise=this.beaches.grid(wx,109.0134,wz,16,1,16,shore,1,shore);
+    yield;
     const soilNoise=this.soil.grid(wx,wz,0,16,16,1,shore*2,shore*2,shore*2);
     const rng=new JavaRandom(BigInt(cx)*341873128712n+BigInt(cz)*132897987541n);
     // Beta consumes column RNG z-first, unlike the byte order.
     for(let z=0;z<16;z++)for(let x=0;x<16;x++){
+      if((x&3)===0)yield;
       const p=x*16+z;
       const sand=sandNoise[p]+rng.nextDouble()*.2>0;
       const gravel=gravelNoise[p]+rng.nextDouble()*.2>3;
@@ -122,9 +150,9 @@ export class BetaTerrain {
       let top=biomeTop, fill=biomeFill, remaining=-1;
       for(let y=127;y>=0;y--){
         const i=blockIndex(x,y,z);
-        if(y<=rng.nextInt(5)){blocks[i]=7;continue;}
-        if(blocks[i]===0){remaining=-1;continue;}
-        if(blocks[i]!==1)continue;
+        if(y<=rng.nextInt(5)){ground[i]=7;continue;}
+        if(ground[i]===0){remaining=-1;continue;}
+        if(ground[i]!==1)continue;
         if(remaining===-1){
           if(thickness<=0){top=0;fill=1;}
           else if(y>=60&&y<=65){
@@ -134,14 +162,14 @@ export class BetaTerrain {
           }
           if(y<64&&top===0)top=9;
           remaining=thickness;
-          blocks[i]=y>=63?top:fill;
+          ground[i]=y>=63?top:fill;
         } else if(remaining>0){
           remaining--;
-          blocks[i]=fill;
+          ground[i]=fill;
           if(remaining===0&&fill===12){remaining=rng.nextInt(4);fill=24;}
         }
       }
     }
-    return blocks;
+    return ground;
   }
 }

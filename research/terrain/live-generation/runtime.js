@@ -16,8 +16,8 @@ const say=(p,x)=>{if(p?.isValid)p.sendMessage('§6Goldenrock §r'+x);};
 const coord=v=>Math.floor(v/16);
 const time=()=>Date.now();
 const permutations=new Map();
-let generator,active,bootstrap;
-let built=0,retries=0;
+let generator,cooperative,active,bootstrap;
+let built=0,retries=0,peakPlanStep=0;
 const anchors=new Map();
 const fogStates=new Map();
 
@@ -43,12 +43,18 @@ function core() {
   if(!generator){
     const value=BigInt(seed), terrain=new BetaTerrain(value), caves=new BetaCaves(value);
     generator=(x,z)=>caves.carve(x,z,terrain.surface(x,z));
+    cooperative=function*(x,z){
+      const surface=yield* terrain.surfaceSteps(x,z);
+      return yield* caves.carveSteps(x,z,surface);
+    };
   }
   return generator;
 }
-function writerData(x,z) {
-  const beta=core()(x,z), blocks=new Uint8Array(32768);
+function* writerData(x,z) {
+  core();
+  const beta=yield* cooperative(x,z), blocks=new Uint8Array(32768);
   for(let a=0;a<16;a++) for(let b=0;b<16;b++) for(let y=0;y<128;y++){
+    if(b===0&&y===0&&(a&3)===0)yield;
     const id=beta[blockIndex(a,y,b)];
     if(id&&!names[id])throw Error('Unmapped Beta block '+id);
     blocks[(a*128+y)*16+b]=id;
@@ -61,7 +67,8 @@ function loaded(d,x,z) {
 }
 function point(cx,cz,x,y,z){return{x:cx*16+x,y,z:cz*16+z};}
 function* plan(p) {
-  for(const box of coalesce(writerData(p.x,p.z)))yield box;
+  const data=yield* writerData(p.x,p.z);
+  yield* coalesce(data);
 }
 function write(d,p,box) {
   const {x,y,z,x1,y1,z1,id}=box;
@@ -84,9 +91,13 @@ function step(d,candidates,budget=6) {
       }
       const p=active;
       if(!loaded(d,p.x,p.z)){active=undefined;retries++;return;}
-      p.pending??=p.work.next();
+      if(!p.pending){
+        const startPlan=time();
+        p.pending=p.work.next();
+        peakPlanStep=Math.max(peakPlanStep,time()-startPlan);
+      }
       if(p.pending.done){doneCommit(p.x,p.z);active=undefined;continue;}
-      write(d,p,p.pending.value);
+      if(p.pending.value!==undefined)write(d,p,p.pending.value);
       p.pending=undefined;
     }
   } catch(e) {
@@ -96,21 +107,13 @@ function step(d,candidates,budget=6) {
     throw e;
   }
 }
-const fogLevels=[['distant',8],['middle',5],['close',3],['frontier',1]];
-function setFog(p,cx,cz) {
-  const elapsed=system.currentTick, state=fogStates.get(p.id);
-  if(state && elapsed-state.checked<10) return;
-  const chosen=fogLevels.find(([_,radius])=>near(cx,cz,0,0,radius).every(q=>done(q.x,q.z)))?.[0]??'frontier';
-  if(state?.name===chosen){state.checked=elapsed;return;}
-  if(state && fogLevels.findIndex(x=>x[0]===chosen)<fogLevels.findIndex(x=>x[0]===state.name) && elapsed-state.changed<60){
-    state.checked=elapsed;
-    return;
-  }
+function setFog(p) {
+  if(fogStates.has(p.id))return;
   try{
     try{p.runCommand('fog @s remove grlive_distance');}catch{}
-    p.runCommand('fog @s push goldenrock:'+chosen+' grlive_distance');
-    fogStates.set(p.id,{name:chosen,checked:elapsed,changed:elapsed});
-  }catch{fogStates.set(p.id,{name:chosen,checked:elapsed,changed:elapsed});}
+    p.runCommand('fog @s push goldenrock:beta_steady grlive_distance');
+    fogStates.set(p.id,true);
+  }catch(e){log('Could not set fog: '+e);}
 }
 function clearFog(p){
   if(!fogStates.has(p.id))return;
@@ -143,7 +146,7 @@ function view(d) {
       anchor.last=pos;
       if((p.isOnGround||p.isSwimming)&&pos.y>=1)anchor.safe=pos;
     }
-    setFog(p,cx,cz);
+    setFog(p);
     locations.push(...near(cx,cz,vx,vz,4));
     // Forward reach without making every simulation-loaded chunk equally urgent.
     if(vx||vz)for(const q of near(cx+vx*3,cz+vz*3,0,0,2))
@@ -242,7 +245,7 @@ async function enter(p,input) {
       anchors.set(p.id,{safe:landing,last:landing});
       p.teleport(landing,{dimension:d,rotation:{x:5,y:30}});
       p.setDynamicProperty(ARRIVED,true);
-      setFog(p,coord(landing.x),coord(landing.z));
+      setFog(p);
       await wait();await wait();
       say(p,'Live Beta terrain. Caves are in; trees and ore population are not. Type /scriptevent grlive:exit to leave.');
     });
@@ -265,6 +268,7 @@ async function probe(args){
   try{
     const [input='gargamel', coordArg='0']=args.trim().split(/\s+/);
     const seed=selectSeed(input), cx=Number(coordArg);
+    peakPlanStep=0;
     if(!Number.isInteger(cx)||Math.abs(cx)>1000)throw Error('Invalid probe position');
     const d=world.getDimension(ID), x0=(cx-1)*16,x1=(cx+1)*16+15;
     await area(d,'grlive_probe',`${x0} 64 -16 ${x1} 64 31`,async()=>{
@@ -290,7 +294,7 @@ async function probe(args){
       const marker=d.getBlock(point(cx,0,8,120,8));
       const retained=marker?.typeId==='minecraft:gold_block';
       if(!retained)marker?.setType('minecraft:gold_block');
-      log(JSON.stringify({seed,cx,ticks,chunksWritten:built-prior,checked,hash:hash>>>0,retained,retries}));
+      log(JSON.stringify({seed,cx,ticks,chunksWritten:built-prior,checked,hash:hash>>>0,retained,retries,peakPlanStep}));
     });
   }finally{bootstrap=false;}
 }
@@ -315,13 +319,33 @@ async function walkProbe(input){
     });
   }finally{bootstrap=false;}
 }
+async function bakeNative(d,targets){
+  const start=system.currentTick;
+  const structures=world.structureManager;
+  while(targets.some(p=>!done(p.x,p.z))){
+    if(system.currentTick-start>300)throw Error('Native bake tiles did not finish loading');
+    let placed=0;
+    const startSlice=Date.now();
+    for(const p of targets){
+      if(done(p.x,p.z)||!loaded(d,p.x,p.z))continue;
+      const id='grbake:chunk_'+(p.x+32)+'_'+(p.z+32);
+      const tile=structures.get(id);
+      if(!tile)throw Error('Missing offline bake tile '+id);
+      structures.place(tile,d,{x:p.x*16,y:0,z:p.z*16});
+      if(!savedFloor(d,p.x,p.z))throw Error('Native chunk not present after placement');
+      doneCommit(p.x,p.z);
+      if(++placed>=8||Date.now()-startSlice>=24)break;
+    }
+    await wait();
+  }
+}
 async function prefill(args){
   if(bootstrap)throw Error('Writer is busy');
   bootstrap=true;
   try{
-    const [input='gargamel',limit='10',tileBudget='9']=args.trim().split(/\s+/);
+    const [input='gargamel',limit='10',tileBudget='9',mode='script']=args.trim().split(/\s+/);
     const radius=Number(limit);
-    if(!Number.isInteger(radius)||radius<2||radius>16)throw Error('Radius must be 2 to 16');
+    if(!Number.isInteger(radius)||radius<2||radius>32)throw Error('Radius must be 2 to 32');
     const seed=selectSeed(input), d=world.getDimension(ID);
     const start=system.currentTick, before=built;
     let tiles=0;
@@ -331,7 +355,10 @@ async function prefill(args){
       for(let ax=x;ax<=xmax;ax++)for(let az=z;az<=zmax;az++)targets.push({x:ax,z:az});
       if(targets.every(q=>done(q.x,q.z)))continue;
       const box=`${x*16} 64 ${z*16} ${xmax*16+15} 64 ${zmax*16+15}`;
-      await area(d,'grlive_stage_'+(x+radius)+'_'+(z+radius),box,async()=>construct(d,targets,500,18));
+      await area(d,'grlive_stage_'+(x+radius)+'_'+(z+radius),box,async()=>{
+        if(mode==='native')await bakeNative(d,targets);
+        else await construct(d,targets,500,18);
+      });
       log('PREFILL TILE '+x+','+z+' written='+ (built-before));
       if(++tiles>=Number(tileBudget)&&!near(0,0,0,0,radius).every(q=>done(q.x,q.z))){
         log('PREFILL CHECKPOINT '+(built-before));

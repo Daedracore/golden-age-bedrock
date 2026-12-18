@@ -1,6 +1,5 @@
 // Independent implementation of the public java.util.Random contract.
-// Keep both seeds and 48-bit state as BigInt; Number rounds signed long seeds.
-const mask = (1n << 48n) - 1n;
+// Keep signed 64-bit seed operations in BigInt; use two exact 24-bit limbs for state.
 const multiplier = 0x5deece66dn;
 const minLong = -(1n << 63n);
 const maxLong = (1n << 63n) - 1n;
@@ -18,16 +17,30 @@ export function betaSeed(input: string): bigint {
   return BigInt(hash);
 }
 
+const limbBase=16777216;
+const limbMask=limbBase-1;
+const multiplierLow=0xece66d;
+const multiplierHigh=0x5de;
+
 export class JavaRandom {
-  private state: bigint;
+  private low: number;
+  private high: number;
 
   constructor(seed: bigint) {
-    this.state = (seed ^ multiplier) & mask;
+    const state=BigInt.asUintN(48,seed ^ multiplier);
+    this.low=Number(state & 0xffffffn);
+    this.high=Number(state >> 24n);
   }
 
   private bits(count: number): number {
-    this.state = (this.state * multiplier + 11n) & mask;
-    return Number(this.state >> BigInt(48 - count));
+    // The low product is < 2^48 and the high limb sum is < 2^49:
+    // exact integers in JS Number. Keep BigInt at seed/nextLong boundaries,
+    // not in the hot loop that runs once per terrain voxel.
+    const p=this.low*multiplierLow+11;
+    this.high=(this.high*multiplierLow+this.low*multiplierHigh+Math.floor(p/limbBase))&limbMask;
+    this.low=p&limbMask;
+    return count<=24 ? this.high >>> (24-count)
+      : this.high*(2**(count-24)) + (this.low >>> (48-count));
   }
 
   nextInt(bound?: number): number {
@@ -35,7 +48,7 @@ export class JavaRandom {
     if (!Number.isInteger(bound) || bound <= 0 || bound > 0x7fffffff)
       throw new RangeError("bound must be a positive Java int");
     if ((bound & (bound - 1)) === 0)
-      return Number((BigInt(bound) * BigInt(this.bits(31))) >> 31n);
+      return Math.floor(this.bits(31)/(2147483648/bound));
     for (;;) {
       const draw = this.bits(31);
       const value = draw % bound;

@@ -23,10 +23,16 @@ export class BetaCaves {
   }
 
   carve(cx:number,cz:number,blocks:Uint8Array) {
+    const job=this.carveSteps(cx,cz,blocks);
+    for(let step=job.next();;step=job.next())if(step.done)return step.value;
+  }
+
+  *carveSteps(cx:number,cz:number,blocks:Uint8Array) {
     const ox=cx*16, oz=cz*16;
     // Cave systems can originate outside the target chunk. Replay origin seeds
     // but only mutate the target buffer, making traversal order irrelevant.
     for(let sx=cx-8;sx<=cx+8;sx++)for(let sz=cz-8;sz<=cz+8;sz++){
+      if(((sz-cz+8)&3)===0)yield;
       const origin=new JavaRandom((BigInt(sx)*this.xSalt+BigInt(sz)*this.zSalt)^this.seed);
       const count=origin.nextInt(origin.nextInt(origin.nextInt(40)+1)+1);
       if(origin.nextInt(15)!==0) continue;
