@@ -20,6 +20,6 @@ export function streamIntent(dx: number,dz: number,vx: number,vz: number): Strea
     if(ring<=1||(ring===2&&forward>0&&lateral<=1))
         return {intent:"full",rank:ring*48+distance-forward};
     const penalty=forward>0?0:36;
-    if(ring===2)return {intent:"full",rank:120+penalty+distance};
-    return {intent:"surface",rank:185+ring*24+penalty+lateral*3-forward};
+    if(ring===2&&vx===0&&vz===0)return {intent:"full",rank:120+distance};
+    return {intent:"surface",rank:168+ring*22+penalty+lateral*5-forward*3};
 }

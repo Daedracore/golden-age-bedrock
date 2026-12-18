@@ -22,7 +22,7 @@ const say=(p,x)=>{if(p?.isValid)p.sendMessage('§6Goldenrock §r'+x);};
 const coord=v=>Math.floor(v/16);
 const time=()=>Date.now();
 const permutations=new Map();
-let generator,cooperative,active,bootstrap,writerMode='volumes',useCache=true;
+let generator,cooperative,active,bootstrap,writerMode='phased',useCache=true, strictWriter=false;
 const reusableTiles=new Map(), generated=new Map();
 let built=0,retries=0,peakPlanStep=0,nativeBuilt=0;
 const anchors=new Map();
@@ -232,6 +232,13 @@ function step(d,candidates,budget=6) {
   } catch(e) {
     abandonActive();
     retries++;
+    if(!strictWriter&&['phased','reused','structure'].includes(writerMode)){
+      log('Native writer unavailable; switching to exact volume writes: '+e);
+      writerMode='volumes';
+      try{clearReusableTile();}catch{}
+      generated.clear();
+      return;
+    }
     log('writer stopped: '+e);
     throw e;
   }
@@ -249,7 +256,8 @@ function rollingLead(d,position){
       return;
     }
     const {cx,cz,vx,vz}=position;
-    const a=Math.floor((cx+vx*4)/2)*2, b=Math.floor((cz+vz*4)/2)*2, key=a+','+b;
+    const reach=writerMode==='phased'?5:4;
+    const a=Math.floor((cx+vx*reach)/2)*2, b=Math.floor((cz+vz*reach)/2)*2, key=a+','+b;
     if(leadKey===key&&current)return;
     nextLeadTick=now+40;
     // No need to pin an area the engine already loaded or the writer already filled.
@@ -288,7 +296,7 @@ function view(d) {
       }
       continue;
     }
-    let vx=0,vz=0;
+    let vx=0,vz=0,viewX=0,viewZ=0;
     if(anchor) {
       const dx=pos.x-anchor.last.x,dz=pos.z-anchor.last.z;
       anchor.dx=(anchor.dx??0)*.88+dx*.12;
@@ -298,6 +306,13 @@ function view(d) {
         vx=Math.abs(anchor.dx)>.4*speed?Math.sign(anchor.dx):0;
         vz=Math.abs(anchor.dz)>.4*speed?Math.sign(anchor.dz):0;
         lead??={cx,cz,vx,vz};
+      }else if(writerMode==='phased'){
+        const dir=p.getViewDirection(), dominant=Math.max(Math.abs(dir.x),Math.abs(dir.z));
+        if(dominant>.25){
+          viewX=Math.abs(dir.x)>.55*dominant?Math.sign(dir.x):0;
+          viewZ=Math.abs(dir.z)>.55*dominant?Math.sign(dir.z):0;
+          lead??={cx,cz,vx:viewX,vz:viewZ};
+        }
       }
       anchor.last=pos;
       if((p.isOnGround||p.isSwimming)&&pos.y>=1)anchor.safe=pos;
@@ -307,12 +322,14 @@ function view(d) {
       const dx=q.x-cx,dz=q.z-cz,ring=Math.max(Math.abs(dx),Math.abs(dz));
       const front=vx*dx+vz*dz;
       const priority=streamIntent(dx,dz,vx,vz);
-      offer(q,writerMode==='phased'?priority.rank:128*ring+q.score-(ring>2&&front>0?90:0),priority.intent);
+      const rank=priority.rank-(priority.intent==='surface'&&(viewX*dx+viewZ*dz)>0?28:0);
+      offer(q,writerMode==='phased'?rank:128*ring+q.score-(ring>2&&front>0?90:0),priority.intent);
     }
-    if(vx||vz)for(const q of near(cx+vx*4,cz+vz*4,0,0,2)){
+    const hx=vx||vz?vx:viewX, hz=vx||vz?vz:viewZ, reach=writerMode==='phased'?5:4;
+    if(hx||hz)for(const q of near(cx+hx*reach,cz+hz*reach,0,0,2)){
       const ring=Math.max(Math.abs(q.x-cx),Math.abs(q.z-cz));
       if(ring>4){
-        const priority=streamIntent(q.x-cx,q.z-cz,vx,vz);
+        const priority=streamIntent(q.x-cx,q.z-cz,hx,hz);
         offer(q,writerMode==='phased'?priority.rank:128*ring+q.score-120,priority.intent);
       }
     }
@@ -745,6 +762,8 @@ async function warmProbe(input){
 async function writerBench(mode){
   if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Writer test needs a new test world');
   bootstrap=true;
+  strictWriter=true;
+  const previous=writerMode;
   writerMode=mode.endsWith('reused')?'reused':mode.endsWith('structure')?'structure':mode.endsWith('slabs')?'slabs':'volumes';
   useCache=mode.startsWith('cached-');
   try{
@@ -774,7 +793,53 @@ async function writerBench(mode){
   }catch(e){
     if(writerMode==='volumes')throw e;
     log('WRITER BENCH '+JSON.stringify({mode,error:String(e)}));
-  }finally{abandonActive();clearReusableTile();writerMode='volumes';useCache=true;bootstrap=false;}
+  }finally{abandonActive();clearReusableTile();writerMode=previous;strictWriter=false;useCache=true;bootstrap=false;}
+}
+async function mountainProbe(){
+  if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Mountain test must use a new test world');
+  const previous=writerMode;
+  writerMode='phased';
+  strictWriter=true;
+  bootstrap=true;
+  try{
+    selectSeed(GARGAMEL);
+    const d=world.getDimension(ID), target={x:4,z:-3};
+    await holdStartArea(d,target,async()=>{
+      const start=system.currentTick;
+      const want=core()(target.x,target.z);
+      while(!surfaceDone(target.x,target.z)){
+        if(system.currentTick-start>400)throw Error('Mountain upper band timed out');
+        step(d,[{...target,intent:'surface'}],WARM_BUDGET);
+        await wait();
+      }
+      if(done(target.x,target.z)||savedFloor(d,target.x,target.z))throw Error('Exposed mountain prematurely marked walkable');
+      let peak=0,upperChecked=0;
+      const checkUpper=()=>{
+        for(let x=0;x<16;x+=2)for(let z=0;z<16;z+=2)for(let y=80;y<128;y++){
+          const id=want[blockIndex(x,y,z)];
+          if(![1,2,3,14,15,16].includes(id))continue;
+          if(d.getBlock(point(target.x,target.z,x,y,z))?.typeId!=='minecraft:'+names[id])throw Error('Mountain face mismatch at '+[x,y,z]);
+          peak=Math.max(peak,y);
+          upperChecked++;
+        }
+      };
+      checkUpper();
+      if(peak<110)throw Error('No tall terrain in the mountain test');
+      const visibleTicks=system.currentTick-start;
+      await construct(d,[target],400,WARM_BUDGET);
+      if(!done(target.x,target.z)||!savedFloor(d,target.x,target.z))throw Error('Mountain failed to finish underground');
+      checkUpper();
+      let lowerChecked=0;
+      for(let x=0;x<16;x+=2)for(let z=0;z<16;z+=2)for(let y=0;y<40;y+=2){
+        const id=want[blockIndex(x,y,z)];
+        if(![1,2,3,7,14,15,16,21,24,56,73,134,135].includes(id))continue;
+        const kind=names[id], expected=kind.includes(':')?kind:'minecraft:'+kind;
+        if(d.getBlock(point(target.x,target.z,x,y,z))?.typeId!==expected)throw Error('Mountain underground mismatch at '+[x,y,z]);
+        lowerChecked++;
+      }
+      log('MOUNTAIN PASS '+JSON.stringify({peak,upperChecked:upperChecked/2,lowerChecked,visibleTicks,totalTicks:system.currentTick-start}));
+    });
+  }finally{abandonActive();clearReusableTile();generated.clear();writerMode=previous;strictWriter=false;bootstrap=false;}
 }
 async function nether(){
   const d=world.getDimension('nether');
@@ -813,6 +878,7 @@ system.afterEvents.scriptEventReceive.subscribe(e=>{
       else if(!e.sourceEntity&&e.id==='grlive:nether')await nether();
       else if(!e.sourceEntity&&e.id==='grlive:starterprobe')await starterProbe();
       else if(!e.sourceEntity&&e.id==='grlive:warmprobe')await warmProbe(e.message);
+      else if(!e.sourceEntity&&e.id==='grlive:mountainprobe')await mountainProbe();
       else if(!e.sourceEntity&&e.id==='grlive:writerbench')await writerBench(e.message.trim());
       else if(!e.sourceEntity&&e.id==='grlive:walkprobe')await walkProbe(e.message);
       else if(!e.sourceEntity&&e.id==='grlive:prefill')await prefill(e.message);

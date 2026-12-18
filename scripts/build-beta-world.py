@@ -183,6 +183,7 @@ def main():
                   "emit-server-telemetry=false\nview-distance=24\n")
         (run/"server.properties").write_text(config)
         for site, command, expected in (
+            ("GoldenrockMountain", "scriptevent grlive:mountainprobe", "MOUNTAIN PASS"),
             ("GoldenrockWarmGargamel", "scriptevent grlive:warmprobe gargamel", "WARM PASS"),
             ("GoldenrockWarmRandom", "scriptevent grlive:warmprobe 918247736932172523", "WARM PASS"),
             ("GoldenrockWriterVolumes", "scriptevent grlive:writerbench volumes", "WRITER BENCH"),
