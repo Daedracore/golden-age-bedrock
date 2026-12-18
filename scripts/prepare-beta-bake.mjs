@@ -7,9 +7,11 @@ import {betaSeed} from '../build/js/world/terrain/java-random.js';
 
 const [pack,input='gargamel',r='24',selection]=process.argv.slice(2);
 const radius=Number(r);
-if(!pack||!Number.isInteger(radius)||radius<2||radius>32)throw Error('pack directory, seed, radius 2..32');
-const out=path.join(pack,'structures','grbake'); mkdirSync(out,{recursive:true});
-const seed=betaSeed(input),terrain=new BetaTerrain(seed),caves=new BetaCaves(seed), population=new BetaPopulation(seed,terrain);
+if(!pack||!Number.isInteger(radius)||radius<2||radius>64)throw Error('pack directory, seed, radius 2..64');
+const namespace=process.argv[6]||'grbake';
+if(!['grbake','grstarter'].includes(namespace))throw Error('Unknown structure namespace');
+const out=path.join(pack,'structures',namespace); mkdirSync(out,{recursive:true});
+const seed=betaSeed(input),terrain=new BetaTerrain(seed,true),caves=new BetaCaves(seed,true), population=new BetaPopulation(seed,terrain);
 const names=new Map([[0,'air'],[1,'stone'],[2,'grass_block'],[3,'dirt'],[7,'bedrock'],
   [9,'water'],[10,'lava'],[12,'sand'],[13,'gravel'],[14,'gold_ore'],[15,'iron_ore'],[16,'coal_ore'],[17,'oak_log'],[18,'oak_leaves'],[21,'lapis_ore'],[24,'sandstone'],[56,'diamond_ore'],[73,'redstone_ore'],[79,'ice'],[130,'birch_log'],[131,'birch_leaves'],[132,'spruce_log'],[133,'spruce_leaves'],[134,'ga:granite'],[135,'ga:diorite']]);
 const ids=new Map(Array.from(names.keys(),(k,i)=>[k,i]));

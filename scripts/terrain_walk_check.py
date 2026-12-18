@@ -1,0 +1,62 @@
+"""Run a player-paced terrain walk on Bedrock Dedicated Server (disposable world only)."""
+import json
+import struct
+
+
+def walk_probe_assets(bp,mode):
+    manifest=bp/"manifest.json"
+    pack=json.loads(manifest.read_text())
+    pack["dependencies"].append({"module_name":"@minecraft/server-gametest","version":"1.0.0-beta"})
+    manifest.write_text(json.dumps(pack))
+    tile=bp/"structures"/"grwalk"/"marker.mcstructure"
+    tile.parent.mkdir(parents=True)
+    int32=lambda value:struct.pack("<i",value)
+    def tag(typ, key, data):
+        key=key.encode()
+        return bytes([typ])+struct.pack("<H",len(key))+key+data
+    def tags(typ,data):
+        return bytes([typ])+int32(len(data))+b"".join(data)
+    def group(*data):
+        return b"".join(data)+b"\0"
+    material=group(tag(8,"name",b"\x0f\x00minecraft:stone"),tag(10,"states",group()),tag(3,"version",int32(18168865)))
+    palette=group(tag(10,"default",group(tag(9,"block_palette",tags(10,[material])),tag(10,"block_position_data",group()))))
+    layer=[int32(0)]+[int32(-1)]*26
+    block_indices=tags(9,[tags(3,layer),tags(3,[int32(-1)]*27)])
+    structure=group(tag(9,"block_indices",block_indices),tag(9,"entities",tags(10,[])),tag(10,"palette",palette))
+    tile.write_bytes(tag(10,"",group(tag(3,"format_version",int32(1)),tag(9,"size",tags(3,[int32(3)]*3)),
+                                   tag(10,"structure",structure),tag(9,"structure_world_origin",tags(3,[int32(0)]*3)))))
+    with (bp/"scripts"/"world"/"terrain"/"runtime.js").open("a") as script:
+        script.write("\nwriterMode="+json.dumps(mode)+";\n")
+        script.write("""
+import { register } from '@minecraft/server-gametest';
+register('grwalk','stream',test=>{
+  const player=test.spawnSimulatedPlayer({x:0,y:1,z:0},'GoldenrockWalker');
+  let origin,seen=0,visible=0,wanted=0,blocked=0,commands=0,late=0,elapsed=0,leftStarter=false;
+  const steps=system.runInterval(()=>{
+    if(!player.isValid){system.clearRun(steps);return;}
+    if(player.dimension.id!==ID)return;
+    if(!origin)origin={...player.location};
+    elapsed++;
+    if(elapsed%4!==0)return;
+    commands++;
+    const dx=.86, before=player.location, next={x:before.x+dx,y:150,z:origin.z};
+    const cx=coord(next.x),cz=coord(next.z);
+    if(done(cx,cz)) player.teleport(next,{dimension:player.dimension});
+    else blocked++;
+    if(Math.abs(cx)>3)leftStarter=true;
+    if(elapsed%20===0){
+      for(let x=1;x<=4;x++)for(let z=-1;z<=1;z++){
+        wanted++;
+        if(done(cx+x,cz+z))seen++;
+        if(isVisible(cx+x,cz+z))visible++;
+      }
+      if(!done(cx+1,cz))late++;
+    }
+    if(elapsed<500)return;
+    log('WALK COVERAGE '+JSON.stringify({mode:writerMode,seed:world.getDynamicProperty(SEED),commands,blocked,seen,visible,wanted,late,
+      leftStarter,distance:Math.round(player.location.x-origin.x),leadUsed:leadLoads}));
+    system.clearRun(steps);
+    test.succeed();
+  },1);
+}).structureName('grwalk:marker').maxTicks(1300);
+""")

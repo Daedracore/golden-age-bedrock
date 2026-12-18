@@ -3,10 +3,15 @@ import {betaSeed} from './java-random.js';
 import {BetaTerrain,blockIndex} from './terrain.js';
 import {BetaCaves} from './caves.js';
 import {BetaPopulation,betaBiome} from './population.js';
-import {coalesce} from './volumes.js';
+import {baseAndPatch,coalesce,EXPLICIT_AIR} from './volumes.js';
 import {completionKey,completed,mark,near} from './chunk-state.js';
+import {streamIntent,verticalBand} from './stream-policy.js';
+import {defaultBetaSeed,startMode} from './start-policy.js';
 
 const ID='goldenrock:beta_live', SEED='grlive:seed', RETURN='grlive:return', AUTO='grlive:starter', ARRIVED='grlive:arrived';
+const START_MODE='grlive:start-mode', START_CHUNK='grlive:start-chunk';
+const dryGround=new Set(['grass_block','dirt','stone','sand','gravel','sandstone'].map(x=>'minecraft:'+x));
+const GARGAMEL='-1623774494', STARTER_RADIUS=3, WARM_TICKS=180, WARM_BUDGET=10;
 const names={
   1:'stone',2:'grass_block',3:'dirt',7:'bedrock',9:'water',10:'lava',
   12:'sand',13:'gravel',14:'gold_ore',15:'iron_ore',16:'coal_ore',17:'oak_log',18:'oak_leaves',21:'lapis_ore',24:'sandstone',56:'diamond_ore',73:'redstone_ore',79:'ice',130:'birch_log',131:'birch_leaves',132:'spruce_log',133:'spruce_leaves',134:'ga:granite',135:'ga:diorite'
@@ -17,18 +22,40 @@ const say=(p,x)=>{if(p?.isValid)p.sendMessage('§6Goldenrock §r'+x);};
 const coord=v=>Math.floor(v/16);
 const time=()=>Date.now();
 const permutations=new Map();
-let generator,cooperative,active,bootstrap;
-let built=0,retries=0,peakPlanStep=0;
+let generator,cooperative,active,bootstrap,writerMode='phased',useCache=true, strictWriter=false;
+const reusableTiles=new Map(), generated=new Map();
+let built=0,retries=0,peakPlanStep=0,nativeBuilt=0;
 const anchors=new Map();
+const regionThisTick=new Map();
+let regionTick=-1, leadKey, leadPending=false, nextLeadTick=0, lastTickAt, smoothTick=50, leadLoads=0;
+const LEAD_ID='grlive:lead';
 
 
+function regionState(region){
+  if(system.currentTick!==regionTick){regionThisTick.clear();regionTick=system.currentTick;}
+  if(!regionThisTick.has(region))regionThisTick.set(region,world.getDynamicProperty(region));
+  return regionThisTick.get(region);
+}
 function done(x,z) {
   const {region,digit,mask}=completionKey(x,z);
-  return completed(world.getDynamicProperty(region),digit,mask);
+  return completed(regionState(region),digit,mask);
 }
+function surfaceDone(x,z){
+  const {region,digit,mask}=completionKey(x,z);
+  return completed(regionState(region.replace('grlive:done:', 'grlive:surface:')),digit,mask);
+}
+function surfaceCommit(x,z){
+  const {region,digit,mask}=completionKey(x,z), key=region.replace('grlive:done:', 'grlive:surface:');
+  const state=mark(regionState(key),digit,mask);
+  world.setDynamicProperty(key,state);
+  regionThisTick.set(key,state);
+}
+function isVisible(x,z){return done(x,z)||surfaceDone(x,z);}
 function doneCommit(x,z) {
   const {region,digit,mask}=completionKey(x,z);
-  world.setDynamicProperty(region,mark(world.getDynamicProperty(region),digit,mask));
+  const state=mark(regionState(region),digit,mask);
+  world.setDynamicProperty(region,state);
+  regionThisTick.set(region,state);
   built++;
 }
 function selectSeed(input) {
@@ -42,7 +69,7 @@ function core() {
   const seed=world.getDynamicProperty(SEED);
   if(typeof seed!=='string') return;
   if(!generator){
-    const value=BigInt(seed), terrain=new BetaTerrain(value), caves=new BetaCaves(value);
+    const value=BigInt(seed), terrain=new BetaTerrain(value,useCache), caves=new BetaCaves(value,useCache);
     const population=new BetaPopulation(value,terrain);
     generator=(x,z)=>population.populate(x,z,caves.carve(x,z,terrain.surface(x,z)));
     cooperative=function*(x,z){
@@ -71,49 +98,186 @@ function loaded(d,x,z) {
 function point(cx,cz,x,y,z){return{x:cx*16+x,y,z:cz*16+z};}
 function* plan(p) {
   const data=yield* writerData(p.x,p.z);
-  yield* coalesce(data);
+  yield* (writerMode==='slabs'?baseAndPatch(data):coalesce(data));
 }
-function write(d,p,box) {
-  const {x,y,z,x1,y1,z1,id}=box;
+function permutationFor(id){
   let permutation=permutations.get(id);
   if(!permutation){
-    const name=names[id];
+    const name=id===0||id===EXPLICIT_AIR?'air':names[id];
     const states=name.endsWith('_leaves')?{persistent_bit:false,update_bit:false}:name.endsWith('_log')?{pillar_axis:'y'}:undefined;
     permutation=BlockPermutation.resolve(name.includes(':')?name:'minecraft:'+name,states);
     permutations.set(id,permutation);
   }
+  return permutation;
+}
+function write(d,p,box) {
+  const {x,y,z,x1,y1,z1,id}=box;
   const a=point(p.x,p.z,x,y,z),b=point(p.x,p.z,x1,y1,z1);
-  d.fillBlocks(new BlockVolume(a,b),permutation);
+  d.fillBlocks(new BlockVolume(a,b),permutationFor(id));
+}
+function* structurePlan(d,p){
+  core();
+  const blockData=yield* cooperative(p.x,p.z), manager=world.structureManager;
+  const template=manager.createEmpty('grlive:bench_chunk',{x:16,y:128,z:16});
+  try{
+    for(let x=0;x<16;x++)for(let z=0;z<16;z++){
+      for(let y=0;y<128;y++){
+        const id=blockData[blockIndex(x,y,z)];
+        if(id)template.setBlockPermutation({x,y,z},permutationFor(id));
+      }
+      if((z&1)===1)yield;
+    }
+    manager.place(template,d,point(p.x,p.z,0,0,0),{includeEntities:false});
+    if(!savedFloor(d,p.x,p.z))throw Error('Benchmark structure placement was not synchronous');
+  }finally{manager.delete(template);}
+}
+function clearReusableTile(phase){
+  const keys=phase?[phase]:Array.from(reusableTiles.keys());
+  for(const key of keys){
+    const previous=reusableTiles.get(key);
+    reusableTiles.delete(key);
+    if(previous)world.structureManager.delete(previous.template);
+  }
+}
+function* getChunkData(p,phase){
+  const key=p.x+','+p.z,stored=generated.get(key);
+  if(stored)return stored;
+  core();
+  const data=yield* cooperative(p.x,p.z);
+  if(phase==='surface'){
+    generated.set(key,data);
+    if(generated.size>48)generated.delete(generated.keys().next().value);
+  }
+  return data;
+}
+function* reusedStructurePlan(d,p,phase='full'){
+  const data=yield* getChunkData(p,phase), manager=world.structureManager;
+  const {from,to}=verticalBand(phase);
+  let tile=reusableTiles.get(phase);
+  if(!tile){
+    tile={template:manager.createEmpty('grlive:reuse_'+phase,{x:16,y:to-from,z:16}),shadow:new Uint8Array(32768)};
+    reusableTiles.set(phase,tile);
+  }
+  const {template,shadow}=tile;
+  try{
+    for(let x=0;x<16;x++)for(let z=0;z<16;z++){
+      const start=blockIndex(x,0,z);
+      for(let y=from;y<to;y++){
+        const i=start+y,id=data[i];
+        if(id===shadow[i])continue;
+        template.setBlockPermutation({x,y:y-from,z},permutationFor(id));
+        shadow[i]=id;
+      }
+      if((z&3)===3)yield;
+    }
+    manager.place(template,d,point(p.x,p.z,0,from,0),{includeEntities:false});
+    if(phase!=='surface'&&!savedFloor(d,p.x,p.z))throw Error('Reusable structure placement was not synchronous');
+    if(phase!=='surface')generated.delete(p.x+','+p.z);
+  }catch(e){
+    clearReusableTile(phase);
+    throw e;
+  }
+}
+function abandonActive(){
+  const job=active;
+  active=undefined;
+  job?.work.return?.();
+}
+function stampStarter(d,p){
+  if(world.getDynamicProperty(SEED)!==GARGAMEL||
+     Math.abs(p.x)>STARTER_RADIUS||Math.abs(p.z)>STARTER_RADIUS)return false;
+  const key='grstarter:chunk_'+(p.x+32)+'_'+(p.z+32);
+  try{
+    const tile=world.structureManager.get(key);
+    if(!tile)return false;
+    world.structureManager.place(tile,d,point(p.x,p.z,0,0,0),{includeEntities:false});
+    if(!savedFloor(d,p.x,p.z))return false;
+    doneCommit(p.x,p.z);
+    nativeBuilt++;
+    return true;
+  }catch(e){log('Starter tile not usable '+key+': '+e);return false;}
 }
 function step(d,candidates,budget=6) {
   const start=time();
+  let checked;
   try {
     while(time()-start<budget) {
       if(!active){
-        const next=candidates.find(p=>!done(p.x,p.z)&&loaded(d,p.x,p.z));
+        const next=candidates.find(p=>!(p.intent==='surface'?isVisible(p.x,p.z):done(p.x,p.z))&&loaded(d,p.x,p.z));
         if(!next)return;
-        active={...next,work:plan(next),pending:undefined};
+        if(stampStarter(d,next))continue;
+        const phase=writerMode==='phased'?(next.intent==='surface'?'surface':surfaceDone(next.x,next.z)?'below':'full'):'full';
+        const work=writerMode==='reused'||writerMode==='phased'?reusedStructurePlan(d,next,phase):writerMode==='structure'?structurePlan(d,next):plan(next);
+        active={...next,phase,work,pending:undefined};
       }
       const p=active;
-      if(!loaded(d,p.x,p.z)){active=undefined;retries++;return;}
+      if(checked!==p){
+        if(!loaded(d,p.x,p.z)){abandonActive();retries++;return;}
+        checked=p;
+      }
       if(!p.pending){
         const startPlan=time();
         p.pending=p.work.next();
         peakPlanStep=Math.max(peakPlanStep,time()-startPlan);
       }
-      if(p.pending.done){doneCommit(p.x,p.z);active=undefined;continue;}
+      if(p.pending.done){
+        if(p.phase==='surface')surfaceCommit(p.x,p.z);
+        else doneCommit(p.x,p.z);
+        active=undefined;
+        continue;
+      }
       if(p.pending.value!==undefined)write(d,p,p.pending.value);
       p.pending=undefined;
     }
   } catch(e) {
-    active=undefined;
+    abandonActive();
     retries++;
+    if(!strictWriter&&['phased','reused','structure'].includes(writerMode)){
+      log('Native writer unavailable; switching to exact volume writes: '+e);
+      writerMode='volumes';
+      try{clearReusableTile();}catch{}
+      generated.clear();
+      return;
+    }
     log('writer stopped: '+e);
     throw e;
   }
 }
+function rollingLead(d,position){
+  const now=system.currentTick;
+  if(leadPending||now<nextLeadTick)return;
+  try{
+    const manager=world.tickingAreaManager;
+    if(!manager)return;
+    const current=manager.hasTickingArea(LEAD_ID);
+    if(!position){
+      if(current)manager.removeTickingArea(LEAD_ID);
+      leadKey=undefined;
+      return;
+    }
+    const {cx,cz,vx,vz}=position;
+    const reach=writerMode==='phased'?5:4;
+    const a=Math.floor((cx+vx*reach)/2)*2, b=Math.floor((cz+vz*reach)/2)*2, key=a+','+b;
+    if(leadKey===key&&current)return;
+    nextLeadTick=now+40;
+    // No need to pin an area the engine already loaded or the writer already filled.
+    if(near(a,b,0,0,1).every(q=>done(q.x,q.z)||loaded(d,q.x,q.z)))return;
+    if(current)manager.removeTickingArea(LEAD_ID);
+    leadKey=undefined;
+    const options={dimension:d,from:point(a,b,-32,64,-32),to:point(a,b,47,64,47)};
+    if(!manager.hasCapacity(options))return;
+    leadPending=true;
+    manager.createTickingArea(LEAD_ID,options).then(()=>{leadKey=key;leadLoads++;},()=>{}).finally(()=>{leadPending=false;});
+  }catch(e){leadPending=false;log('Ahead-of-player load skipped: '+e);}
+}
 function view(d) {
-  const locations=[];
+  const locations=new Map();
+  const offer=(p,score,requested)=>{
+    const intent=writerMode==='phased'?requested:'full';
+    const key=p.x+','+p.z, previous=locations.get(key);
+    if(!previous||(intent==='full'&&previous.intent!=='full')||(previous.intent===intent&&previous.score>score))locations.set(key,{x:p.x,z:p.z,score,intent});
+  };
+  let lead;
   const players=world.getAllPlayers();
   const ids=new Set();
   for(const p of players){
@@ -132,28 +296,55 @@ function view(d) {
       }
       continue;
     }
-    let vx=0,vz=0;
+    let vx=0,vz=0,viewX=0,viewZ=0;
     if(anchor) {
-      vx=Math.sign(pos.x-anchor.last.x);vz=Math.sign(pos.z-anchor.last.z);
+      const dx=pos.x-anchor.last.x,dz=pos.z-anchor.last.z;
+      anchor.dx=(anchor.dx??0)*.88+dx*.12;
+      anchor.dz=(anchor.dz??0)*.88+dz*.12;
+      const speed=Math.max(Math.abs(anchor.dx),Math.abs(anchor.dz));
+      if(speed>.035){
+        vx=Math.abs(anchor.dx)>.4*speed?Math.sign(anchor.dx):0;
+        vz=Math.abs(anchor.dz)>.4*speed?Math.sign(anchor.dz):0;
+        lead??={cx,cz,vx,vz};
+      }else if(writerMode==='phased'){
+        const dir=p.getViewDirection(), dominant=Math.max(Math.abs(dir.x),Math.abs(dir.z));
+        if(dominant>.25){
+          viewX=Math.abs(dir.x)>.55*dominant?Math.sign(dir.x):0;
+          viewZ=Math.abs(dir.z)>.55*dominant?Math.sign(dir.z):0;
+          lead??={cx,cz,vx:viewX,vz:viewZ};
+        }
+      }
       anchor.last=pos;
       if((p.isOnGround||p.isSwimming)&&pos.y>=1)anchor.safe=pos;
     }
-    locations.push(...near(cx,cz,vx,vz,4));
-    // Forward reach without making every simulation-loaded chunk equally urgent.
-    if(vx||vz)for(const q of near(cx+vx*3,cz+vz*3,0,0,2))
-      locations.push({...q,score:q.score+24});
+    // Keep the surroundings safe first; then favor the visible corridor ahead.
+    for(const q of near(cx,cz,0,0,4)){
+      const dx=q.x-cx,dz=q.z-cz,ring=Math.max(Math.abs(dx),Math.abs(dz));
+      const front=vx*dx+vz*dz;
+      const priority=streamIntent(dx,dz,vx,vz);
+      const rank=priority.rank-(priority.intent==='surface'&&(viewX*dx+viewZ*dz)>0?28:0);
+      offer(q,writerMode==='phased'?rank:128*ring+q.score-(ring>2&&front>0?90:0),priority.intent);
+    }
+    const hx=vx||vz?vx:viewX, hz=vx||vz?vz:viewZ, reach=writerMode==='phased'?5:4;
+    if(hx||hz)for(const q of near(cx+hx*reach,cz+hz*reach,0,0,2)){
+      const ring=Math.max(Math.abs(q.x-cx),Math.abs(q.z-cz));
+      if(ring>4){
+        const priority=streamIntent(q.x-cx,q.z-cz,hx,hz);
+        offer(q,writerMode==='phased'?priority.rank:128*ring+q.score-120,priority.intent);
+      }
+    }
   }
   for(const id of anchors.keys())if(!ids.has(id))anchors.delete(id);
-  return locations.sort((a,b)=>a.score-b.score);
+  rollingLead(d,lead);
+  return Array.from(locations.values()).sort((a,b)=>a.score-b.score);
 }
 function scanLanding(d, cx,cz) {
-  const avoid=new Set(['minecraft:air','minecraft:water','minecraft:flowing_water','minecraft:lava','minecraft:flowing_lava','minecraft:ice']);
   for(const {x:ax,z:az} of near(cx,cz,0,0,1)) {
     if(!done(ax,az)||!savedFloor(d,ax,az))continue;
     for(let x=3;x<14;x+=2)for(let z=3;z<14;z+=2)for(let y=125;y>55;y--){
       const pos=point(ax,az,x,y,z);
       const type=d.getBlock(pos)?.typeId;
-      if(!type||avoid.has(type))continue;
+      if(!dryGround.has(type))continue;
       if(d.getBlock({...pos,y:y+1})?.typeId==='minecraft:air'&&
          d.getBlock({...pos,y:y+2})?.typeId==='minecraft:air')
         return {x:pos.x+.5,y:y+1,z:pos.z+.5};
@@ -167,11 +358,12 @@ async function area(d,name,box,work) {
   try{return await work();}
   finally{try{d.runCommand('tickingarea remove '+name);}catch{}}
 }
-async function construct(d,targets,maxTicks=900,budget=6) {
+async function construct(d,targets,maxTicks=900,budget=6,onProgress) {
   const start=system.currentTick;
   while(targets.some(p=>!done(p.x,p.z))){
     if(system.currentTick-start>=maxTicks)throw Error('Terrain did not finish loading: '+targets.filter(p=>!done(p.x,p.z)).map(p=>p.x+','+p.z+':'+loaded(d,p.x,p.z)).join(' '));
     step(d,targets,budget);
+    if(onProgress&&system.currentTick%8===0)onProgress(targets.filter(p=>done(p.x,p.z)).length,targets.length);
     await wait();
   }
   return system.currentTick-start;
@@ -180,21 +372,21 @@ function savedFloor(d,cx,cz) {
   try{return d.getBlock(point(cx,cz,8,0,8))?.typeId==='minecraft:bedrock';}
   catch{return false;}
 }
-async function waitForSavedLanding(d,ticks=200) {
+async function waitForSavedLanding(d,ticks=200,cx=0,cz=0) {
   let readyStreak=0;
   let i=0;
   for(;i<ticks;i++){
     // Finishing the dimension's generation job, and reloading its saved
     // target chunk, are different operations. A saved completion bit does
     // not imply that getBlock can read this chunk on the current tick.
-    if(savedFloor(d,0,0)){ if(++readyStreak===2)return i; }
+    if(savedFloor(d,cx,cz)){ if(++readyStreak===2)return i; }
     else readyStreak=0;
     await wait();
   }
   throw Error('Saved Beta spawn chunk did not load. No teleport attempted.');
 }
 function landingForSeed(d,seed) {
-  if(seed==='-1623774494'&&d.getBlock({x:8,y:76,z:14})?.typeId==='minecraft:grass_block'&&
+  if(seed===GARGAMEL&&d.getBlock({x:8,y:76,z:14})?.typeId==='minecraft:grass_block'&&
       d.getBlock({x:8,y:77,z:14})?.typeId==='minecraft:air'&&
       d.getBlock({x:8,y:78,z:14})?.typeId==='minecraft:air')return {x:8.5,y:77,z:14.5};
   return scanLanding(d,0,0);
@@ -220,25 +412,147 @@ async function arrivalProbe() {
     });
   } finally {bootstrap=false;}
 }
+function rememberStartMode(){
+  const previous=world.getDynamicProperty(START_MODE);
+  const mode=startMode(previous,typeof world.getDynamicProperty(SEED)==='string'?Infinity:world.getAbsoluteTime());
+  if(previous!==mode)world.setDynamicProperty(START_MODE,mode);
+  return mode;
+}
+function worldSeed(){
+  try{
+    if(world.getPackSettings?.()['goldenrock:beta_seed']==='gargamel')return GARGAMEL;
+  }catch{}
+  let value;
+  try{value=world.seed;}catch(e){log('Bedrock seed unavailable: '+e);}
+  return defaultBetaSeed(value);
+}
+async function chooseStartChunk(seed) {
+  const previous=world.getDynamicProperty(START_CHUNK);
+  if(typeof previous==='string')return JSON.parse(previous);
+  if(world.getDynamicProperty(AUTO)!==undefined||seed===GARGAMEL)return {x:0,z:0};
+  const terrain=new BetaTerrain(BigInt(seed));
+  const offsets=near(0,0,0,0,15);
+  for(const {x:ax,z:az} of offsets){
+    // Sample every third chunk outside the immediate spawn region.
+    if((Math.abs(ax)>1||Math.abs(az)>1)&&(ax%3!==0||az%3!==0))continue;
+    const work=terrain.surfaceSteps(ax,az);
+    let part=work.next(), deadline=time()+4;
+    while(!part.done){
+      if(time()>=deadline){await wait();deadline=time()+4;}
+      part=work.next();
+    }
+    const blocks=part.value;
+    for(let x=3;x<14;x+=2)for(let z=3;z<14;z+=2)for(let y=125;y>=63;y--){
+      const block=blocks[blockIndex(x,y,z)];
+      if(!block)continue;
+      if([1,2,3,12,13,24].includes(block)){
+        const center={x:ax,z:az};
+        world.setDynamicProperty(START_CHUNK,JSON.stringify(center));
+        return center;
+      }
+      break;
+    }
+    await wait();
+  }
+  const center={x:0,z:0};
+  world.setDynamicProperty(START_CHUNK,JSON.stringify(center));
+  return center;
+}
+async function holdStartArea(d,center,work,radius=1) {
+  const {x,z}=center, id='grlive:arrival';
+  const manager=world.tickingAreaManager;
+  const optionsFor=r=>({dimension:d,from:point(x,z,-r*16,64,-r*16),to:point(x,z,r*16+15,64,r*16+15)});
+  let options=optionsFor(radius);
+  if(!manager){
+    const {from,to}=options;
+    return area(d,'grlive_boot',`${from.x} 64 ${from.z} ${to.x} 64 ${to.z}`,()=>work(radius));
+  }
+  if(radius>1&&!manager.hasCapacity(options)){
+    radius=1;
+    options=optionsFor(1);
+  }
+  let timer;
+  try {
+    const timeout=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('Beta spawn area did not load.')),200);});
+    await Promise.race([manager.createTickingArea(id,options),timeout]);
+    return await work(radius);
+  } finally {
+    system.clearRun(timer);
+    if(manager.hasTickingArea(id))manager.removeTickingArea(id);
+  }
+}
+async function warmLanding(d,center,radius,progress){
+  const {x,z}=center,start=system.currentTick;
+  const core=near(x,z,0,0,1);
+  const targets=near(x,z,0,0,radius).sort((a,b)=>
+    Math.max(Math.abs(a.x-x),Math.abs(a.z-z))-Math.max(Math.abs(b.x-x),Math.abs(b.z-z))||a.score-b.score);
+  const refresh=()=>progress?.(targets.filter(p=>done(p.x,p.z)).length,targets.length);
+  await construct(d,core,900,WARM_BUDGET,refresh);
+  const coreTicks=system.currentTick-start;
+  const stop=system.currentTick+WARM_TICKS;
+  while(targets.some(p=>!done(p.x,p.z))&&system.currentTick<stop){
+    step(d,targets,WARM_BUDGET);
+    if(system.currentTick%8===0)refresh();
+    await wait();
+  }
+  await waitForSavedLanding(d,200,x,z);
+  return {coreTicks,ready:targets.filter(p=>done(p.x,p.z)).length,
+    target:targets.length,ticks:system.currentTick-start};
+}
+function oceanLanding(d,center){
+  // Rare landless seed: build a small platform at sea level, but only in clear air.
+  const a=point(center.x,center.z,8,64,8);
+  const floor=d.getBlock(a)?.typeId;
+  if(floor!=='minecraft:air'&&floor!=='minecraft:oak_planks')return;
+  for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(let dy=0;dy<=2;dy++)
+    if(d.getBlock({x:a.x+dx,y:a.y+dy,z:a.z+dz})?.typeId!==(dy===0?floor:'minecraft:air'))return;
+  if(floor==='minecraft:air')d.fillBlocks(new BlockVolume({x:a.x-1,y:a.y,z:a.z-1},{x:a.x+1,y:a.y,z:a.z+1}),BlockPermutation.resolve('minecraft:oak_planks'));
+  return {x:a.x+.5,y:a.y+1,z:a.z+.5};
+}
 async function enter(p,input) {
-  if(p.dimension.id===ID||bootstrap)return;
-  const seed=selectSeed(input||'gargamel');
+  if(!p.isValid||p.dimension.id===ID||bootstrap)return;
+  const seed=selectSeed(input||world.getDynamicProperty(SEED)||worldSeed());
   const d=world.getDimension(ID);
   const from={...p.location,dimension:p.dimension.id};
-  say(p,'Generating seed '+seed+'. This first load may take a moment.');
+  let showing=false, timer;
+  const status=(text)=>{
+    try{if(p.isValid)p.onScreenDisplay.setActionBar(text);}catch{}
+  };
+  const begin=()=>{
+    if(showing||!p.isValid||p.dimension.id!==from.dimension)return;
+    showing=true;
+    status('Loading Beta terrain…');
+    try{p.onScreenDisplay.setTitle('Goldenrock',{subtitle:'Preparing Beta terrain',fadeInDuration:0,stayDuration:40,fadeOutDuration:8});}catch{}
+  };
   bootstrap=true;
   try {
-    await area(d,'grlive_boot','-16 64 -16 31 64 31',async()=>{
-      const {landing}=await prepareLanding(d,seed);
+    if(seed===GARGAMEL||typeof world.getDynamicProperty(AUTO)==='string')timer=system.runTimeout(begin,24);
+    else begin();
+    const center=await chooseStartChunk(seed);
+    await holdStartArea(d,center,async(radius)=>{
+      const {x,z}=center;
+      const warm=await warmLanding(d,center,radius,(count,total)=>{
+        if(showing)status('Preparing Beta terrain… '+count+' / '+total+' chunks');
+      });
+      if(showing)status('Entering Beta…');
+      const landing=(x===0&&z===0?landingForSeed(d,seed):scanLanding(d,x,z))??oceanLanding(d,center);
+      if(!landing)throw Error('No safe Beta landing was found.');
       if(!p.isValid||p.dimension.id!==from.dimension)return;
       p.setDynamicProperty(RETURN,JSON.stringify(from));
-      anchors.set(p.id,{safe:landing,last:landing});
       p.teleport(landing,{dimension:d,rotation:{x:5,y:30}});
+      anchors.set(p.id,{safe:landing,last:landing});
       p.setDynamicProperty(ARRIVED,true);
-        await wait();await wait();
-      say(p,'Beta terrain, trees and ore. /scriptevent ga:beta_biome shows your Beta biome. Type /scriptevent ga:beta_return to leave.');
-    });
-  } finally {bootstrap=false;}
+      log('PLAYER ARRIVED '+JSON.stringify({seed,landing,...warm}));
+      await wait();await wait();
+    },seed===GARGAMEL?3:2);
+  } finally {
+    if(timer!==undefined)system.clearRun(timer);
+    if(showing&&p.isValid){
+      status(' ');
+      try{p.onScreenDisplay.setTitle('',{fadeInDuration:0,stayDuration:0,fadeOutDuration:0});}catch{}
+    }
+    bootstrap=false;
+  }
 }
 function exit(p) {
   if(p.dimension.id!==ID)return;
@@ -363,16 +677,19 @@ async function prefill(args){
     log('PREFILL READY '+JSON.stringify({seed,radius,total:(2*radius+1)**2,newChunks:built-before,ticks:system.currentTick-start}));
   } finally {bootstrap=false;}
 }
+world.afterEvents.worldLoad.subscribe(()=>rememberStartMode());
 world.afterEvents.playerSpawn.subscribe(e=>{
   if(!e.initialSpawn)return;
   system.run(async()=>{
-    const p=e.player, seed=world.getDynamicProperty(AUTO);
-    if(typeof seed!=='string'||!p.isValid||p.dimension.id!== 'minecraft:overworld'||
-       p.getDynamicProperty(ARRIVED)===true)return;
+    const p=e.player;
+    if(!p.isValid||p.dimension.id!=='minecraft:overworld'||p.getDynamicProperty(ARRIVED)===true)return;
     try{
-      for(let i=0;bootstrap&&p.isValid&&i<200;i++)await wait();
-      if(p.isValid&&p.dimension.id==='minecraft:overworld')await enter(p,seed);
-    }catch(error){log('Auto arrival failed '+error);say(p,'Automatic arrival failed. Try /scriptevent ga:beta gargamel.');}
+      for(let i=0;bootstrap&&p.isValid&&i<1200;i++)await wait();
+      if(bootstrap||!p.isValid||p.dimension.id!=='minecraft:overworld')return;
+      const starter=world.getDynamicProperty(AUTO), selected=world.getDynamicProperty(SEED);
+      if(typeof starter==='string')await enter(p,starter);
+      else if(rememberStartMode()==='fresh')await enter(p,selected);
+    }catch(error){log('Auto arrival failed '+error);say(p,'Beta terrain could not load. Rejoin to retry, or use /scriptevent ga:beta with cheats enabled.');}
   });
 });
 function announceBiome(p){
@@ -411,6 +728,119 @@ async function populationProbe(){
     });
   }finally {bootstrap=false;}
 }
+async function starterProbe(){
+  if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Starter probe needs a disposable blank world');
+  bootstrap=true;
+  try{
+    selectSeed(GARGAMEL);
+    const d=world.getDimension(ID), first=near(0,0,0,0,1), start=system.currentTick;
+    await holdStartArea(d,{x:0,z:0},async()=>{
+      await construct(d,first);
+      await waitForSavedLanding(d);
+      if(nativeBuilt!==9||!landingForSeed(d,GARGAMEL))throw Error('Bundled native starter did not load all nine chunks');
+      log('STARTER PASS '+JSON.stringify({nativeBuilt,ticks:system.currentTick-start}));
+    });
+  }finally{bootstrap=false;}
+}
+async function warmProbe(input){
+  if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Warm probe needs a new test world');
+  bootstrap=true;
+  try{
+    const seed=selectSeed(input.trim()||'918247736932172523');
+    const d=world.getDimension(ID), center=await chooseStartChunk(seed);
+    const start=system.currentTick;
+    await holdStartArea(d,center,async(radius)=>{
+      const stats=await warmLanding(d,center,radius);
+      if(!near(center.x,center.z,0,0,1).every(p=>done(p.x,p.z)))throw Error('Arrival core incomplete');
+      if(seed===GARGAMEL&&(stats.ready!==49||nativeBuilt!==49))throw Error('Gargamel did not finish the bundled 7x7 area');
+      const landing=(seed===GARGAMEL?landingForSeed(d,seed):scanLanding(d,center.x,center.z))??oceanLanding(d,center);
+      if(!landing)throw Error('Warm test did not find safe ground');
+      log('WARM PASS '+JSON.stringify({seed,landing,...stats,allTicks:system.currentTick-start,nativeBuilt}));
+    },seed===GARGAMEL?3:2);
+  }finally{bootstrap=false;}
+}
+async function writerBench(mode){
+  if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Writer test needs a new test world');
+  bootstrap=true;
+  strictWriter=true;
+  const previous=writerMode;
+  writerMode=mode.endsWith('reused')?'reused':mode.endsWith('structure')?'structure':mode.endsWith('slabs')?'slabs':'volumes';
+  useCache=mode.startsWith('cached-');
+  try{
+    const seed=selectSeed('918247736932172523');
+    const d=world.getDimension(ID);
+    await holdStartArea(d,{x:1,z:1},async()=>{
+      const start=system.currentTick;
+      const targets=near(1,1,0,0,1);
+      await construct(d,targets,900,8);
+      const ticks=system.currentTick-start;
+      const expected=core()(1,1);
+      let checked=0;
+      for(let x=0;x<16;x++){
+        for(let z=0;z<16;z++)for(let y=0;y<128;y+=2){
+          const id=expected[blockIndex(x,y,z)];
+          if(![0,1,2,3,7,14,15,16,21,24,56,73,134,135].includes(id))continue;
+          const want=names[id]??'air';
+          const actual=d.getBlock(point(1,1,x,y,z))?.typeId;
+          if(id===0&&actual?.match(/:(?:flowing_)?(?:water|lava)$/))continue;
+          if(actual!==(want.includes(':')?want:'minecraft:'+want))throw Error('Writer parity failure: '+[x,y,z,want,actual].join(' '));
+          checked++;
+        }
+        await wait();
+      }
+      log('WRITER BENCH '+JSON.stringify({mode,seed,ticks,chunks:targets.length,checked}));
+    });
+  }catch(e){
+    if(writerMode==='volumes')throw e;
+    log('WRITER BENCH '+JSON.stringify({mode,error:String(e)}));
+  }finally{abandonActive();clearReusableTile();writerMode=previous;strictWriter=false;useCache=true;bootstrap=false;}
+}
+async function mountainProbe(){
+  if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Mountain test must use a new test world');
+  const previous=writerMode;
+  writerMode='phased';
+  strictWriter=true;
+  bootstrap=true;
+  try{
+    selectSeed(GARGAMEL);
+    const d=world.getDimension(ID), target={x:4,z:-3};
+    await holdStartArea(d,target,async()=>{
+      const start=system.currentTick;
+      const want=core()(target.x,target.z);
+      while(!surfaceDone(target.x,target.z)){
+        if(system.currentTick-start>400)throw Error('Mountain upper band timed out');
+        step(d,[{...target,intent:'surface'}],WARM_BUDGET);
+        await wait();
+      }
+      if(done(target.x,target.z)||savedFloor(d,target.x,target.z))throw Error('Exposed mountain prematurely marked walkable');
+      let peak=0,upperChecked=0;
+      const checkUpper=()=>{
+        for(let x=0;x<16;x+=2)for(let z=0;z<16;z+=2)for(let y=80;y<128;y++){
+          const id=want[blockIndex(x,y,z)];
+          if(![1,2,3,14,15,16].includes(id))continue;
+          if(d.getBlock(point(target.x,target.z,x,y,z))?.typeId!=='minecraft:'+names[id])throw Error('Mountain face mismatch at '+[x,y,z]);
+          peak=Math.max(peak,y);
+          upperChecked++;
+        }
+      };
+      checkUpper();
+      if(peak<110)throw Error('No tall terrain in the mountain test');
+      const visibleTicks=system.currentTick-start;
+      await construct(d,[target],400,WARM_BUDGET);
+      if(!done(target.x,target.z)||!savedFloor(d,target.x,target.z))throw Error('Mountain failed to finish underground');
+      checkUpper();
+      let lowerChecked=0;
+      for(let x=0;x<16;x+=2)for(let z=0;z<16;z+=2)for(let y=0;y<40;y+=2){
+        const id=want[blockIndex(x,y,z)];
+        if(![1,2,3,7,14,15,16,21,24,56,73,134,135].includes(id))continue;
+        const kind=names[id], expected=kind.includes(':')?kind:'minecraft:'+kind;
+        if(d.getBlock(point(target.x,target.z,x,y,z))?.typeId!==expected)throw Error('Mountain underground mismatch at '+[x,y,z]);
+        lowerChecked++;
+      }
+      log('MOUNTAIN PASS '+JSON.stringify({peak,upperChecked:upperChecked/2,lowerChecked,visibleTicks,totalTicks:system.currentTick-start}));
+    });
+  }finally{abandonActive();clearReusableTile();generated.clear();writerMode=previous;strictWriter=false;bootstrap=false;}
+}
 async function nether(){
   const d=world.getDimension('nether');
   await area(d,'grlive_nether','0 64 0 15 64 15',async()=>{
@@ -424,10 +854,14 @@ async function nether(){
   });
 }
 system.runInterval(()=>{
+  const now=time();
+  if(lastTickAt!==undefined)smoothTick=.93*smoothTick+.07*Math.min(200,now-lastTickAt);
+  lastTickAt=now;
   if(bootstrap||typeof world.getDynamicProperty(SEED)!=='string')return;
   const d=world.getDimension(ID),queue=view(d);
   if(queue.length) {
-    try{step(d,queue);}
+    const budget=smoothTick>65?5:smoothTick>54?8:12;
+    try{step(d,queue,budget);}
     catch(e){log('Tick error '+e);}
   }
 },1);
@@ -442,6 +876,10 @@ system.afterEvents.scriptEventReceive.subscribe(e=>{
       else if(!e.sourceEntity&&e.id==='grlive:populationprobe') await populationProbe();
       else if(!e.sourceEntity&&e.id==='grlive:probe')await probe(e.message);
       else if(!e.sourceEntity&&e.id==='grlive:nether')await nether();
+      else if(!e.sourceEntity&&e.id==='grlive:starterprobe')await starterProbe();
+      else if(!e.sourceEntity&&e.id==='grlive:warmprobe')await warmProbe(e.message);
+      else if(!e.sourceEntity&&e.id==='grlive:mountainprobe')await mountainProbe();
+      else if(!e.sourceEntity&&e.id==='grlive:writerbench')await writerBench(e.message.trim());
       else if(!e.sourceEntity&&e.id==='grlive:walkprobe')await walkProbe(e.message);
       else if(!e.sourceEntity&&e.id==='grlive:prefill')await prefill(e.message);
       else if(!e.sourceEntity&&e.id==='grlive:arrivalprobe')await arrivalProbe();

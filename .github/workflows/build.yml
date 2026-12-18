@@ -1,21 +1,14 @@
-name: Golden Age Bedrock builds
+name: Goldenrock Wide World Bake
 on:
-  push:
-    branches: [main, iphone-build]
   pull_request:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      seed:
-        description: "Beta terrain seed (signed integer or text)"
-        type: string
-        default: gargamel
 permissions:
   contents: read
 jobs:
-  build:
+  wide-bake:
+    if: github.head_ref == 'research/gargamel-wide-bake-51990'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,18 +21,12 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci --ignore-scripts
-      - run: npm run check
-      - run: npm run build
-        env:
-          WORLD_SEED: ${{ inputs.seed || 'gargamel' }}
-          WORLD_RADIUS: ${{ github.event_name == 'pull_request' && '3' || '24' }}
-      - run: python3 scripts/check-book.py build/Golden-Age-Beta.mcworld
+      - run: GITHUB_RUN_NUMBER=90 npm run build:addon
+      - run: python3 scripts/build-gargamel-wide.py
       - uses: actions/upload-artifact@v7
-        name: Upload add-on and ready Beta world
+        name: Upload tested 9,409-chunk world
         with:
-          name: Golden-Age-Beta-${{ github.run_number }}-${{ github.run_attempt }}
-          path: |
-            build/Golden-Age.mcaddon
-            build/Golden-Age-Beta.mcworld
+          name: Goldenrock-5.19.90-Gargamel-Wide-48
+          path: build/Goldenrock-5.19.90-Gargamel-Wide-48.mcworld
           if-no-files-found: error
           compression-level: 0

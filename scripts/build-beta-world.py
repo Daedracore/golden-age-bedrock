@@ -5,6 +5,7 @@ from threading import Thread
 from urllib.request import Request, urlopen
 from zipfile import ZipFile, ZIP_DEFLATED
 from world_version import enable_test_settings
+from terrain_walk_check import walk_probe_assets
 import hashlib
 import json
 import os
@@ -154,7 +155,7 @@ def package_world(world, filename):
     for label in ("behavior", "resource"):
         for path in (world/f"{label}_packs").rglob("*"):
             if path.is_file():
-                if path.suffix == ".mcstructure":
+                if path.suffix == ".mcstructure" and path.parent.name != "grstarter":
                     raise ValueError("Build-only terrain structures must not ship")
                 files[path.relative_to(world).as_posix()] = path
     for path in db.iterdir():
@@ -180,6 +181,39 @@ def main():
         config = (f"level-name=GoldenrockBake\nlevel-seed={seed}\nallow-cheats=true\nonline-mode=false\n"
                   "server-port=19420\nserver-portv6=19421\ncontent-log-file-enabled=true\n"
                   "emit-server-telemetry=false\nview-distance=24\n")
+        (run/"server.properties").write_text(config)
+        for site, command, expected in (
+            ("GoldenrockMountain", "scriptevent grlive:mountainprobe", "MOUNTAIN PASS"),
+            ("GoldenrockWarmGargamel", "scriptevent grlive:warmprobe gargamel", "WARM PASS"),
+            ("GoldenrockWarmRandom", "scriptevent grlive:warmprobe 918247736932172523", "WARM PASS"),
+            ("GoldenrockWriterVolumes", "scriptevent grlive:writerbench volumes", "WRITER BENCH"),
+            ("GoldenrockWriterStructure", "scriptevent grlive:writerbench structure", "WRITER BENCH"),
+            ("GoldenrockWriterCached", "scriptevent grlive:writerbench cached-volumes", "WRITER BENCH"),
+            ("GoldenrockWriterCachedNative", "scriptevent grlive:writerbench cached-structure", "WRITER BENCH"),
+            ("GoldenrockWriterSlabs", "scriptevent grlive:writerbench cached-slabs", "WRITER BENCH"),
+            ("GoldenrockWriterReuse", "scriptevent grlive:writerbench cached-reused", "WRITER BENCH"),
+        ):
+            probe_world = run/"worlds"/site
+            probe_world.mkdir(parents=True)
+            (probe_world/"level.dat").write_bytes(metadata(seed,site))
+            pack_refs(BUILD/"packs",probe_world)
+            (run/"server.properties").write_text(config.replace("GoldenrockBake",site))
+            bds(run,[(command,expected)],match=True)
+        if os.getenv("WORLD_RADIUS") == "3":
+            for mode in ("reused","phased"):
+                walk_world=run/"worlds"/("GoldenrockWalking-"+mode)
+                walk_world.mkdir(parents=True)
+                raw=metadata(918247736932172523,"Goldenrock Walking")
+                # Fresh pack-only saves start at tick zero; the fixture has a saved clock.
+                for key in ("Time","currentTick"):
+                    value=b"\x04"+text(key)
+                    off=raw.index(value)+len(value)
+                    raw=raw[:off]+bytes(8)+raw[off+8:]
+                (walk_world/"level.dat").write_bytes(raw)
+                pack_refs(BUILD/"packs",walk_world)
+                walk_probe_assets(walk_world/"behavior_packs"/"BP",mode)
+                (run/"server.properties").write_text(config.replace("GoldenrockBake","GoldenrockWalking-"+mode))
+                bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","WALK COVERAGE")],match=True)
         (run/"server.properties").write_text(config)
         world = run/"worlds/GoldenrockBake"
         world.mkdir(parents=True)

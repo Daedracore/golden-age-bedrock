@@ -31,6 +31,13 @@ export class JavaRandom {
     this.high=Number(state >> 24n);
   }
 
+  copy(): JavaRandom {
+    const state = new JavaRandom(0n);
+    state.low=this.low;
+    state.high=this.high;
+    return state;
+  }
+
   private bits(count: number): number {
     // The low product is < 2^48 and the high limb sum is < 2^49:
     const p=this.low*multiplierLow+11;
