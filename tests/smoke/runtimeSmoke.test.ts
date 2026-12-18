@@ -105,7 +105,7 @@ describe("Bedrock Runtime Smoke Suite - Manifest & Entrypoint Integrity", () => 
         const scriptFiles = (): string[] =>
             readdirSync(scriptsDir, { recursive: true })
                 .map(String)
-                .filter(file => file.endsWith(".ts") && !file.endsWith(".d.ts"))
+                .filter(file => file.endsWith(".js") || (file.endsWith(".ts") && !file.endsWith(".d.ts")))
                 .map(file => resolve(scriptsDir, file));
 
         // Imports in the pack always carry the emitted .js extension while the sources are .ts, so
@@ -126,7 +126,8 @@ describe("Bedrock Runtime Smoke Suite - Manifest & Entrypoint Integrity", () => 
         while (queue.length > 0) {
             const file = queue.pop() as string;
             for (const specifier of relativeImportsOf(file)) {
-                const target = resolve(dirname(file), specifier).replace(/\.js$/, ".ts");
+                const js = resolve(dirname(file), specifier);
+                const target = existsSync(js) ? js : js.replace(/\.js$/, ".ts");
                 if (!existsSync(target) || reachable.has(target)) continue;
                 reachable.add(target);
                 queue.push(target);

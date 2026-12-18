@@ -9,7 +9,7 @@
     "lint": "eslint packs/BP/scripts",
     "test": "node --experimental-strip-types --import ./tests/mocks/register.mjs --test \"tests/**/*.test.ts\"",
     "check": "npm run typecheck && npm run lint && npm run test",
-    "build": "tsc --noEmit false --outDir build/js && python3 scripts/package-test.py",
+    "build": "npm run build:addon && npm run build:world",
     "push": "npm --prefix betafied-manager run push",
     "release": "node scripts/release.mjs",
     "release:prepare": "node scripts/prepareRelease.mjs",
@@ -25,7 +25,9 @@
     "generate:client-biomes": "node scripts/generate-client-biomes.mjs",
     "generate:colormaps": "node scripts/generate-colormaps.mjs",
     "profile:analyze": "node scripts/analyze-profile.mjs",
-    "build:regolith": "node scripts/regolith.mjs run"
+    "build:regolith": "node scripts/regolith.mjs run",
+    "build:addon": "tsc --noEmit false --outDir build/js && python3 scripts/package-test.py",
+    "build:world": "python3 scripts/build-beta-world.py"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

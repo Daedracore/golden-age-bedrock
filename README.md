@@ -1,33 +1,34 @@
 # Golden Age for Bedrock
 
-Experimental iPhone builds derived from [Relica Betafied 5.16](https://github.com/relica-studios/betafied/tree/c201ed027847c00c84b380cad5e401a388b9db3e). Target Minecraft Bedrock 26.70 with **Beta APIs**. Later Bedrock updates may change the required beta versions.
+An experimental Golden Age add-on derived from [Relica Betafied 5.16](https://github.com/relica-studios/betafied/tree/c201ed027847c00c84b380cad5e401a388b9db3e). Targets Minecraft Bedrock **26.70**. The existing gameplay requires **Beta APIs**; later retail updates may change the required versions.
 
-## Test on iPhone
+## Play
 
-1. Sign in to GitHub in Safari. Open [Actions](https://github.com/Daedracore/golden-age-bedrock/actions/workflows/build.yml) and choose a successful **main** push or manual run. Download **Golden-Age-Installers-…** under Artifacts.
-2. In Files, tap the ZIP to extract it. Share **Golden-Age-Complete-….mcaddon** with Minecraft. Under Create New, choose the matching Golden Age Worlds template. Leave pack selection alone even if the creation screen shows no active packs.
-3. Enter the world and check for Scripts ON, Resources ON and Y 0 to 255. Keep the globally installed packs for future worlds. Single-file import worked on retail iPhone with v5.16.41.
+Download the latest successful [build](https://github.com/Daedracore/golden-age-bedrock/actions/workflows/build.yml), then choose one:
 
-Use a fresh test world. Each build has distinct pack IDs. The template supports random seeds. For a single preconfigured save, open the **.mcworld** from the ZIP instead. It uses seed 1024 on push. Manual builds accept a signed integer or random for that file.
+- **Golden-Age-Beta.mcworld** is the ready world. Open it in Minecraft and play **Golden Age Beta Terrain**. The build generates a wide starting region from the seed ahead of time and automatically moves first-time players into the Beta terrain dimension after verifying the landing. Normal exploration continues to generate new chunks. The linked packs, needed experiments, cheats and coordinates are already configured.
+- **Golden-Age.mcaddon** installs both packs. Activate them in a new test world, enable **Beta APIs** and cheats, then use `/scriptevent ga:beta gargamel` to generate a fresh Beta dimension. Substitute a signed integer or text seed if desired. The first seed selected is fixed for that save. New-world generation happens on the device and starts with a smaller prefill than the ready world.
 
-Cheats and coordinates are enabled by default. Use `/ga:archive` to test the experimental Archive dimension and `/ga:return` to travel back.
+Use a fresh save rather than applying test terrain to a world you care about. The terrain is isolated from the native Overworld and Nether, so the add-on does not redirect existing worlds or overwrite saved chunks. `/scriptevent ga:beta_return` deliberately returns to the native Overworld. `/scriptevent ga:beta_biome` reports the logical Beta biome. Archive travel remains available via `/ga:archive` and `/ga:return`. A portal bridge from the custom terrain into the native Nether is not implemented yet.
 
-### World purity trial
+## Terrain
 
-[The build 53 audit](research/terrain/purity/README.md) lists residual blocks and coordinates. The template and standalone world now request base game 1.13.0 while the packs retain the modern script API. This targets legacy terrain only.
+Golden Age's independent Beta generator replaces the legacy-world trick, terrain cleanup and native Overworld feature overrides. Core density, surface, climate and cave placement were checked against Java Beta 1.7.3. Tree locations and ore veins are deterministic, not the exact Java population at each coordinate. [Ore audit](research/integrated-ore-audit/README.md) compares counts and mining heights with the original. A custom dimension still has one native Bedrock biome; the Beta climate map drives logical biomes and tree types.
 
-The device build enables cleanup at first load if world time is below 600 ticks. This is a heuristic. Avoid applying the global packs to existing saves. Once per nearby Overworld chunk, a filtered fill removes bamboo, bamboo saplings, vines, cocoa and sweet berry bushes across Y0–255. Players can see plants disappear. Placing a target plant protects its chunk. Imported structures and command edits made before a first visit lack this protection. The pass also removes modern flowers, melons and giant mushrooms, clears submerged kelp, seagrass and coral back to water through Y127 and converts podzol, coarse dirt, rooted dirt and mycelium to grass or dirt according to the block above at Y32–159. It does not remove villages.
-
-## Terrain and loot
-
-[Server test results](research/terrain/README.md) cover sparse single grass, double grass and fern removal, classic stone and ore features, and 35 chest tables. Ravines are unchanged. Loot tables can be regenerated with `python3 scripts/classic-loot.py`.
+Granite and diorite use the existing custom blocks, cobbled drops, smelting and crafting recipes. Their rare underground pockets replace only stone, after ores, so they do not consume ore or fill caves. The existing resource pack assets and Beta gameplay are preserved. The older legacy template/erosion files are historical experiments and are not used by this build.
 
 ## Build
 
-Use Node 24 and Python 3.12. Run `npm ci --ignore-scripts`, `npm run check`, `npm run build`, then `WORLD_SEED=24680 python3 scripts/device.py`. The build retains local add-on and random-seed template intermediates. Run `python3 scripts/device.py --template` for the reusable template. Run `python3 scripts/export-packs.py build/Golden-Age-Worlds-v5.16.0.mctemplate` (adjust the filename for your build) to make Complete. Actions publishes only Complete and the standalone world together in one ZIP. The iPhone template may require manually enabling both matching packs. Check for the startup title before playing. To adjust fog, open the active Golden Age resource pack settings. The Actions run number and retry suffix identify the build. For local comparisons set GITHUB_RUN_NUMBER to a different integer for each new build.
+Use Node 24 and Python 3.12 on Linux x64 (or WSL). Run:
 
-## Changes and attribution
+    npm ci --ignore-scripts
+    npm run check
+    npm run build
 
-Modified 2026-12-15. New pack IDs, 26.70 beta dependency pins, build automation, seed and height greeting, and native-height gameplay. Legacy packaging omits unsupported server biomes and the slime immunity to oozing. The blank no-player level.dat comes from Bedrock Dedicated Server 1.26.70.3. No saved chunks are bundled. This is a first test of native terrain, not Java seed parity. Client import and gameplay still need device verification.
+Outputs: `build/Golden-Age.mcaddon` and `build/Golden-Age-Beta.mcworld`. The world build uses pinned Bedrock Dedicated Server 1.26.70.3 in a temporary directory. Set `GOLDENROCK_BDS_DIR` to an unpacked matching Linux server to avoid the pinned download. No server binary, Java binary or build-only structure tiles ship. The builder reopens an extracted copy and verifies arrival, saved regional state, new terrain outside the prep area, and native Nether. Full builds take several minutes.
 
-See [research](research/RESEARCH.md), [experiments](research/EXPERIMENTS.md), [roadmap](research/ROADMAP.md), [upstream authors and credits](UPSTREAM.md) and [AGPL-3.0-only license](LICENSE). Corresponding source is in this repository at each build's commit. Preserve upstream notices. Unofficial project, unaffiliated with Mojang or Microsoft.
+`npm run build:addon` makes the packs only, without BDS. `WORLD_SEED=1024 WORLD_RADIUS=3 npm run build` makes a smaller development world. The default is Gargamel with a radius of 24 chunks (49×49); CI PR checks use a smaller prefill. The add-on and ready world share the matching BP/RP IDs and linked version.
+
+## Credits
+
+See [upstream credits](UPSTREAM.md) and the [AGPL-3.0-only license](LICENSE). The official game was used to verify the generator; no Java source, game binaries, or Terrain Beta assets were copied into this implementation. Unofficial project, unaffiliated with Mojang or Microsoft.

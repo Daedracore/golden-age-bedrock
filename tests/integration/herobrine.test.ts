@@ -78,7 +78,7 @@ describe("Herobrine Appearance Integration", () => {
         }
 
         assert.equal(commands.length, 1, "a single /appear command");
-        assert.equal(commands[0].name, "betafied:appear");
+        assert.equal(commands[0].name, "ga:appear");
         assert.equal(commands[0].permissionLevel, CommandPermissionLevel.Admin, "the era's command is op-only");
         assert.equal(commands[0].cheatsRequired, false, "and it works without cheats, as Beta had none");
     });
