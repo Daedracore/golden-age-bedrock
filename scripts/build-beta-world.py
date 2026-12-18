@@ -335,7 +335,11 @@ def main():
                 pack_refs(BUILD/"packs",walk_world)
                 walk_probe_assets(walk_world/"behavior_packs"/"BP","phased",long_run=True,stream_windows=near_safety)
                 (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
-                bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","WALK COVERAGE")],match=True)
+                start="execute in overworld positioned 0 150 0 run gametest run grwalk:stream"
+                bds(run,[(start,"WALK COVERAGE")],match=True)
+                if near_safety:
+                    bds(run,[("scriptevent grlive:replaycontrol on","REPLAY CONTROL ENABLED"),
+                             (start,"WALK COVERAGE")],match=True)
         (run/"server.properties").write_text(config)
         world = run/"worlds/GoldenrockBake"
         world.mkdir(parents=True)

@@ -30,14 +30,48 @@ def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=No
         script.write("\nconst HORIZON_PROBE="+json.dumps(horizon)+";\nconst HORIZON_PIN="+json.dumps(horizon_pin)+";\nconst EXPECT_SKYLINE="+json.dumps(expect_skyline)+";\nstartupSkylineEnabled=(HORIZON_PROBE===null);\nstreamWindowsEnabled="+json.dumps(stream_windows)+";\nif(HORIZON_PROBE===8)testHorizonRadius=8;\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+"; useCameraCone="+json.dumps(camera)+";\n")
         script.write("""
 import { register } from '@minecraft/server-gametest';
+let replayControl=false;
+system.afterEvents.scriptEventReceive.subscribe(e=>{
+  if(e.id==='grlive:replaycontrol'){replayControl=true;log('REPLAY CONTROL ENABLED');}
+});
 register('grwalk','stream',test=>{
   const player=test.spawnSimulatedPlayer({x:0,y:1,z:0},'GoldenrockWalker');
+  if(replayControl)system.run(()=>{
+    if(player.dimension.id===ID)
+      player.teleport(world.getDefaultSpawnLocation(),{dimension:world.getDimension('overworld')});
+    void enter(player,savedSeed(),true);
+  });
+  const phases={writableReady:0,storedUnloaded:0,writableMissing:0,unloadedMissing:0};
+  const warmAt={};
+  const sampleCone=(cx,cz,phase)=>{
+    const d=player.dimension, sample={writableReady:0,storedUnloaded:0,writableMissing:0,unloadedMissing:0};
+    const dir=player.getViewDirection();
+    for(let dx=-6;dx<=6;dx++)for(let dz=-6;dz<=6;dz++){
+      const ring=Math.max(Math.abs(dx),Math.abs(dz));
+      const f=dx*dir.x+dz*dir.z, side=Math.abs(dx*dir.z-dz*dir.x);
+      if(ring<4||f<=0||side>f)continue;
+      const x=cx+dx,z=cz+dz, stored=isVisible(x,z), writable=loaded(d,x,z);
+      sample[stored?(writable?'writableReady':'storedUnloaded'):(writable?'writableMissing':'unloadedMissing')]++;
+    }
+    if(phase==='travel')for(const k of Object.keys(sample))phases[k]+=sample[k];
+    else warmAt[phase]=sample;
+  };
   let pin,origin,seen=0,visible=0,wanted=0,blocked=0,commands=0,late=0,elapsed=0,leftStarter=false,tailSeen=0,tailWanted=0,lookReady=0,lookWanted=0,blockedRun=0,firstStall;
   const steps=system.runInterval(()=>{
     if(!player.isValid){system.clearRun(steps);return;}
     if(player.dimension.id!==ID)return;
     if(!origin){
       origin={...player.location};
+      if(HORIZON_PROBE===null&&streamWindowsEnabled&&WALK_TICKS>=2400){
+        const key='grprobe:walk-origin';
+        if(replayControl){
+          if(JSON.stringify(origin)!==world.getDynamicProperty(key)){
+            test.fail('Saved control did not land at the original coordinates');
+            system.clearRun(steps);return;
+          }
+        }else world.setDynamicProperty(key,JSON.stringify(origin));
+        sampleCone(coord(origin.x),coord(origin.z),'arrival');
+      }
       if(EXPECT_SKYLINE){
         const cx=coord(origin.x),cz=coord(origin.z), source=JSON.parse(world.getDynamicProperty(START_CHUNK));
         const sample=startupSample(startupFootprint(source.x,source.z),0);
@@ -96,6 +130,13 @@ register('grwalk','stream',test=>{
       }else log('HORIZON CHECKPOINT '+result);
       return;
     }
+    if(WALK_TICKS>=2400&&streamWindowsEnabled&&elapsed<=40){
+      const cx=coord(origin.x),cz=coord(origin.z);
+      if(elapsed===10)sampleCone(cx,cz,'initialView');
+      if(elapsed===20)player.teleport(origin,{dimension:player.dimension,rotation:{x:5,y:-55}});
+      if(elapsed===40)sampleCone(cx,cz,'afterTurn');
+      return;
+    }
     if(elapsed%4!==0)return;
     commands++;
     const dx=.86, before=player.location, next={x:before.x+dx,y:150,z:origin.z};
@@ -117,6 +158,7 @@ register('grwalk','stream',test=>{
     }
     if(Math.abs(cx)>3)leftStarter=true;
     if(elapsed%20===0){
+      if(WALK_TICKS>=2400&&streamWindowsEnabled)sampleCone(cx,cz,'travel');
       for(let x=1;x<=4;x++)for(let z=-1;z<=1;z++){
         wanted++;
         if(done(cx+x,cz+z))seen++;
@@ -134,11 +176,13 @@ register('grwalk','stream',test=>{
       if(!done(cx+1,cz))late++;
     }
     if(elapsed%400===0)log('WALK CHECKPOINT '+JSON.stringify({elapsed,visible,wanted,blocked,futureBuilt,futureUsed}));
-    if(elapsed<WALK_TICKS)return;
+    if(elapsed<WALK_TICKS+(WALK_TICKS>=2400&&streamWindowsEnabled?40:0))return;
+    if(WALK_TICKS>=2400&&streamWindowsEnabled)
+      log('WALK CONTROL '+JSON.stringify({replayControl,seed:savedSeed(),origin,warmAt,phases,distance:Math.round(player.location.x-origin.x),blocked}));
     log('WALK COVERAGE '+JSON.stringify({mode:writerMode,seed:world.getDynamicProperty(SEED),commands,blocked,seen,visible,wanted,tailSeen,tailWanted,lookReady,lookWanted,useCameraCone,late,futureBuilt,futureUsed,allowFuture,
       leftStarter,firstStall,streamWindowsEnabled,nearLoads:nearWindow.loads??0,horizonLoads:horizonWindow.loads??0,nearFailures:nearWindow.failures??0,horizonFailures:horizonWindow.failures??0,distance:Math.round(player.location.x-origin.x),leadUsed:leadLoads}));
     system.clearRun(steps);
     test.succeed();
   },1);
 }).structureName('grwalk:marker').maxTicks(GAMETEST_TICKS);
-""".replace("WALK_TICKS","2400" if long_run else "500").replace("GAMETEST_TICKS","3200" if long_run else "1300"))
+""".replace("WALK_TICKS","2400" if long_run else "500").replace("GAMETEST_TICKS","3600" if long_run else "1300"))
