@@ -5,8 +5,11 @@ import {BetaCaves} from './caves.js';
 import {BetaPopulation,betaBiome} from './population.js';
 import {coalesce} from './volumes.js';
 import {completionKey,completed,mark,near} from './chunk-state.js';
+import {defaultBetaSeed,startMode} from './start-policy.js';
 
 const ID='goldenrock:beta_live', SEED='grlive:seed', RETURN='grlive:return', AUTO='grlive:starter', ARRIVED='grlive:arrived';
+const START_MODE='grlive:start-mode', START_CHUNK='grlive:start-chunk';
+const dryGround=new Set(['grass_block','dirt','stone','sand','gravel','sandstone'].map(x=>'minecraft:'+x));
 const names={
   1:'stone',2:'grass_block',3:'dirt',7:'bedrock',9:'water',10:'lava',
   12:'sand',13:'gravel',14:'gold_ore',15:'iron_ore',16:'coal_ore',17:'oak_log',18:'oak_leaves',21:'lapis_ore',24:'sandstone',56:'diamond_ore',73:'redstone_ore',79:'ice',130:'birch_log',131:'birch_leaves',132:'spruce_log',133:'spruce_leaves',134:'ga:granite',135:'ga:diorite'
@@ -147,13 +150,12 @@ function view(d) {
   return locations.sort((a,b)=>a.score-b.score);
 }
 function scanLanding(d, cx,cz) {
-  const avoid=new Set(['minecraft:air','minecraft:water','minecraft:flowing_water','minecraft:lava','minecraft:flowing_lava','minecraft:ice']);
   for(const {x:ax,z:az} of near(cx,cz,0,0,1)) {
     if(!done(ax,az)||!savedFloor(d,ax,az))continue;
     for(let x=3;x<14;x+=2)for(let z=3;z<14;z+=2)for(let y=125;y>55;y--){
       const pos=point(ax,az,x,y,z);
       const type=d.getBlock(pos)?.typeId;
-      if(!type||avoid.has(type))continue;
+      if(!dryGround.has(type))continue;
       if(d.getBlock({...pos,y:y+1})?.typeId==='minecraft:air'&&
          d.getBlock({...pos,y:y+2})?.typeId==='minecraft:air')
         return {x:pos.x+.5,y:y+1,z:pos.z+.5};
@@ -180,14 +182,14 @@ function savedFloor(d,cx,cz) {
   try{return d.getBlock(point(cx,cz,8,0,8))?.typeId==='minecraft:bedrock';}
   catch{return false;}
 }
-async function waitForSavedLanding(d,ticks=200) {
+async function waitForSavedLanding(d,ticks=200,cx=0,cz=0) {
   let readyStreak=0;
   let i=0;
   for(;i<ticks;i++){
     // Finishing the dimension's generation job, and reloading its saved
     // target chunk, are different operations. A saved completion bit does
     // not imply that getBlock can read this chunk on the current tick.
-    if(savedFloor(d,0,0)){ if(++readyStreak===2)return i; }
+    if(savedFloor(d,cx,cz)){ if(++readyStreak===2)return i; }
     else readyStreak=0;
     await wait();
   }
@@ -220,23 +222,97 @@ async function arrivalProbe() {
     });
   } finally {bootstrap=false;}
 }
+function rememberStartMode(){
+  const previous=world.getDynamicProperty(START_MODE);
+  const mode=startMode(previous,typeof world.getDynamicProperty(SEED)==='string'?Infinity:world.getAbsoluteTime());
+  if(previous!==mode)world.setDynamicProperty(START_MODE,mode);
+  return mode;
+}
+function worldSeed(){
+  let value;
+  try{value=world.seed;}catch(e){log('Bedrock seed unavailable: '+e);}
+  return defaultBetaSeed(value);
+}
+async function chooseStartChunk(seed) {
+  const previous=world.getDynamicProperty(START_CHUNK);
+  if(typeof previous==='string')return JSON.parse(previous);
+  if(world.getDynamicProperty(AUTO)!==undefined||seed==='-1623774494')return {x:0,z:0};
+  const terrain=new BetaTerrain(BigInt(seed));
+  const offsets=near(0,0,0,0,15);
+  for(const {x:ax,z:az} of offsets){
+    // Sample every third chunk outside the immediate spawn region.
+    if((Math.abs(ax)>1||Math.abs(az)>1)&&(ax%3!==0||az%3!==0))continue;
+    const work=terrain.surfaceSteps(ax,az);
+    let part=work.next(), deadline=time()+4;
+    while(!part.done){
+      if(time()>=deadline){await wait();deadline=time()+4;}
+      part=work.next();
+    }
+    const blocks=part.value;
+    for(let x=3;x<14;x+=2)for(let z=3;z<14;z+=2)for(let y=125;y>=63;y--){
+      const block=blocks[blockIndex(x,y,z)];
+      if(!block)continue;
+      if([1,2,3,12,13,24].includes(block)){
+        const center={x:ax,z:az};
+        world.setDynamicProperty(START_CHUNK,JSON.stringify(center));
+        return center;
+      }
+      break;
+    }
+    await wait();
+  }
+  const center={x:0,z:0};
+  world.setDynamicProperty(START_CHUNK,JSON.stringify(center));
+  return center;
+}
+async function holdStartArea(d,center,work) {
+  const {x,z}=center, id='grlive:arrival';
+  const manager=world.tickingAreaManager;
+  if(!manager)return area(d,'grlive_boot',`${x*16-16} 64 ${z*16-16} ${x*16+31} 64 ${z*16+31}`,work);
+  const options={dimension:d,from:point(x,z,-16,64,-16),to:point(x,z,31,64,31)};
+  let timer;
+  try {
+    const timeout=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('Beta spawn area did not load.')),200);});
+    await Promise.race([manager.createTickingArea(id,options),timeout]);
+    return await work();
+  } finally {
+    system.clearRun(timer);
+    if(manager.hasTickingArea(id))manager.removeTickingArea(id);
+  }
+}
+function oceanLanding(d,center){
+  // Rare landless seed: build a small platform at sea level, but only in clear air.
+  const a=point(center.x,center.z,8,64,8);
+  const floor=d.getBlock(a)?.typeId;
+  if(floor!=='minecraft:air'&&floor!=='minecraft:oak_planks')return;
+  for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(let dy=0;dy<=2;dy++)
+    if(d.getBlock({x:a.x+dx,y:a.y+dy,z:a.z+dz})?.typeId!==(dy===0?floor:'minecraft:air'))return;
+  if(floor==='minecraft:air')d.fillBlocks(new BlockVolume({x:a.x-1,y:a.y,z:a.z-1},{x:a.x+1,y:a.y,z:a.z+1}),BlockPermutation.resolve('minecraft:oak_planks'));
+  return {x:a.x+.5,y:a.y+1,z:a.z+.5};
+}
 async function enter(p,input) {
-  if(p.dimension.id===ID||bootstrap)return;
-  const seed=selectSeed(input||'gargamel');
+  if(!p.isValid||p.dimension.id===ID||bootstrap)return;
+  const seed=selectSeed(input||world.getDynamicProperty(SEED)||worldSeed());
   const d=world.getDimension(ID);
   const from={...p.location,dimension:p.dimension.id};
-  say(p,'Generating seed '+seed+'. This first load may take a moment.');
+  say(p,'Loading Beta terrain (seed '+seed+'). First spawn may take a moment.');
   bootstrap=true;
   try {
-    await area(d,'grlive_boot','-16 64 -16 31 64 31',async()=>{
-      const {landing}=await prepareLanding(d,seed);
+    const center=await chooseStartChunk(seed);
+    await holdStartArea(d,center,async()=>{
+      const {x,z}=center;
+      await construct(d,near(x,z,0,0,1));
+      await waitForSavedLanding(d,200,x,z);
+      const landing=(x===0&&z===0?landingForSeed(d,seed):scanLanding(d,x,z))??oceanLanding(d,center);
+      if(!landing)throw Error('No safe Beta landing was found.');
       if(!p.isValid||p.dimension.id!==from.dimension)return;
       p.setDynamicProperty(RETURN,JSON.stringify(from));
-      anchors.set(p.id,{safe:landing,last:landing});
       p.teleport(landing,{dimension:d,rotation:{x:5,y:30}});
+      anchors.set(p.id,{safe:landing,last:landing});
       p.setDynamicProperty(ARRIVED,true);
-        await wait();await wait();
-      say(p,'Beta terrain, trees and ore. /scriptevent ga:beta_biome shows your Beta biome. Type /scriptevent ga:beta_return to leave.');
+      log('PLAYER ARRIVED '+JSON.stringify({seed,landing}));
+      await wait();await wait();
+      say(p,'Welcome to Beta terrain.');
     });
   } finally {bootstrap=false;}
 }
@@ -363,16 +439,19 @@ async function prefill(args){
     log('PREFILL READY '+JSON.stringify({seed,radius,total:(2*radius+1)**2,newChunks:built-before,ticks:system.currentTick-start}));
   } finally {bootstrap=false;}
 }
+world.afterEvents.worldLoad.subscribe(()=>rememberStartMode());
 world.afterEvents.playerSpawn.subscribe(e=>{
   if(!e.initialSpawn)return;
   system.run(async()=>{
-    const p=e.player, seed=world.getDynamicProperty(AUTO);
-    if(typeof seed!=='string'||!p.isValid||p.dimension.id!== 'minecraft:overworld'||
-       p.getDynamicProperty(ARRIVED)===true)return;
+    const p=e.player;
+    if(!p.isValid||p.dimension.id!=='minecraft:overworld'||p.getDynamicProperty(ARRIVED)===true)return;
     try{
-      for(let i=0;bootstrap&&p.isValid&&i<200;i++)await wait();
-      if(p.isValid&&p.dimension.id==='minecraft:overworld')await enter(p,seed);
-    }catch(error){log('Auto arrival failed '+error);say(p,'Automatic arrival failed. Try /scriptevent ga:beta gargamel.');}
+      for(let i=0;bootstrap&&p.isValid&&i<1200;i++)await wait();
+      if(bootstrap||!p.isValid||p.dimension.id!=='minecraft:overworld')return;
+      const starter=world.getDynamicProperty(AUTO), selected=world.getDynamicProperty(SEED);
+      if(typeof starter==='string')await enter(p,starter);
+      else if(rememberStartMode()==='fresh')await enter(p,selected);
+    }catch(error){log('Auto arrival failed '+error);say(p,'Beta terrain could not load. Rejoin to retry, or use /scriptevent ga:beta with cheats enabled.');}
   });
 });
 function announceBiome(p){
