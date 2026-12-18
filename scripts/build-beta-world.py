@@ -289,8 +289,8 @@ def main():
             (run/"server.properties").write_text(config.replace("GoldenrockBake","GoldenrockQueueProbe"))
             bds(run,[("scriptevent grlive:queueprobe","QUEUE PROBE")],match=True)
             if os.getenv("GOLDENROCK_HORIZON_TEST","1")=="1":
-                for radius_limit in (4,8):
-                    label=f"GoldenrockHorizon-{radius_limit}"
+                for radius_limit, pinned in ((4,False),(8,False),(8,True)):
+                    label=f"GoldenrockHorizon-{radius_limit}"+("-ticket" if pinned else "")
                     scene=run/"worlds"/label
                     scene.mkdir(parents=True)
                     raw=metadata(918247736932172523,label)
@@ -300,7 +300,7 @@ def main():
                         raw=raw[:off]+bytes(8)+raw[off+8:]
                     (scene/"level.dat").write_bytes(raw)
                     pack_refs(BUILD/"packs",scene)
-                    walk_probe_assets(scene/"behavior_packs"/"BP","phased",long_run=True,horizon=radius_limit)
+                    walk_probe_assets(scene/"behavior_packs"/"BP","phased",long_run=True,horizon=radius_limit,horizon_pin=pinned)
                     (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
                     bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","HORIZON RESULT")],match=True)
             for near_safety in (False,True):

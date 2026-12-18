@@ -3,7 +3,7 @@ import json
 import struct
 
 
-def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=None,near_lease=False):
+def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=None,near_lease=False,horizon_pin=False):
     manifest=bp/"manifest.json"
     pack=json.loads(manifest.read_text())
     pack["dependencies"].append({"module_name":"@minecraft/server-gametest","version":"1.0.0-beta"})
@@ -64,20 +64,41 @@ system.runInterval(()=>{
 },4);
 """)
     with runtime.open("a") as script:
-        script.write("\nconst HORIZON_PROBE="+json.dumps(horizon)+";\nif(HORIZON_PROBE===8)testHorizonRadius=8;\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+"; useCameraCone="+json.dumps(camera)+";\n")
+        script.write("\nconst HORIZON_PROBE="+json.dumps(horizon)+";\nconst HORIZON_PIN="+json.dumps(horizon_pin)+";\nif(HORIZON_PROBE===8)testHorizonRadius=8;\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+"; useCameraCone="+json.dumps(camera)+";\n")
         script.write("""
 import { register } from '@minecraft/server-gametest';
 register('grwalk','stream',test=>{
   const player=test.spawnSimulatedPlayer({x:0,y:1,z:0},'GoldenrockWalker');
-  let origin,seen=0,visible=0,wanted=0,blocked=0,commands=0,late=0,elapsed=0,leftStarter=false,tailSeen=0,tailWanted=0,lookReady=0,lookWanted=0,blockedRun=0,firstStall;
+  let pin,origin,seen=0,visible=0,wanted=0,blocked=0,commands=0,late=0,elapsed=0,leftStarter=false,tailSeen=0,tailWanted=0,lookReady=0,lookWanted=0,blockedRun=0,firstStall;
   const steps=system.runInterval(()=>{
     if(!player.isValid){system.clearRun(steps);return;}
     if(player.dimension.id!==ID)return;
     if(!origin)origin={...player.location};
     elapsed++;
     if(HORIZON_PROBE!==null){
-      if(![20,200,400,600].includes(elapsed))return;
       const d=player.dimension, cx=coord(origin.x),cz=coord(origin.z);
+      if(HORIZON_PIN&&elapsed===21){
+        const mgr=world.tickingAreaManager, id='grprobe:distant_strip';
+        const tiles=[];
+        // A 15-chunk slice of the outer ring; independent of simulated-player facing.
+        for(let dx=-2;dx<=2;dx++)for(let dz=6;dz<=8;dz++)tiles.push({x:cx+dx,z:cz+dz});
+        const opts={dimension:d,from:point(cx,cz,-32,64,96),to:point(cx,cz,47,64,143)};
+        pin={id,tiles,started:system.currentTick,initial:tiles.filter(t=>loaded(d,t.x,t.z)).length,settled:false};
+        try{
+          if(!mgr?.hasCapacity(opts))pin.error='no capacity';
+          else {
+            pin.timeout=system.runTimeout(()=>{
+              if(!pin.settled){pin.error='area load timeout';if(mgr.hasTickingArea(id))mgr.removeTickingArea(id);}
+            },100);
+            mgr.createTickingArea(id,opts).then(()=>{
+              pin.settled=true;
+              pin.loadTicks=system.currentTick-pin.started;
+              system.clearRun(pin.timeout);
+            },e=>{pin.error=String(e);system.clearRun(pin.timeout);});
+          }
+        }catch(e){pin.error=String(e);system.clearRun(pin.timeout);}
+      }
+      if(![20,200,400,600].includes(elapsed))return;
       const rims=[];
       for(let r=4;r<=8;r++){
         let readable=0,visible=0,full=0,tally=0;
@@ -91,9 +112,13 @@ register('grwalk','stream',test=>{
         }
         rims.push({r,readable,visible,full,tally});
       }
-      const result=JSON.stringify({radius:HORIZON_PROBE,elapsed,rims,smoothTick,built,retries});
+      const strip=pin&&{requested:pin.tiles.length,initial:pin.initial,settled:pin.settled,
+        loadTicks:pin.loadTicks,error:pin.error,
+        writable:pin.tiles.filter(t=>loaded(d,t.x,t.z)).length,placed:pin.tiles.filter(t=>isVisible(t.x,t.z)).length};
+      const result=JSON.stringify({radius:HORIZON_PROBE,pinned:HORIZON_PIN,elapsed,rims,strip,smoothTick,built,retries});
       if(elapsed===600){
         log('HORIZON RESULT '+result);
+        if(pin&&world.tickingAreaManager.hasTickingArea(pin.id))world.tickingAreaManager.removeTickingArea(pin.id);
         system.clearRun(steps);
         test.succeed();
       }else log('HORIZON CHECKPOINT '+result);
