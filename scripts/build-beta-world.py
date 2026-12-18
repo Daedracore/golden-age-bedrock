@@ -300,7 +300,7 @@ def main():
                         raw=raw[:off]+bytes(8)+raw[off+8:]
                     (scene/"level.dat").write_bytes(raw)
                     pack_refs(BUILD/"packs",scene)
-                    walk_probe_assets(scene/"behavior_packs"/"BP","phased",long_run=True,horizon=radius_limit,horizon_pin=pinned)
+                    walk_probe_assets(scene/"behavior_packs"/"BP","phased",long_run=True,horizon=radius_limit,horizon_pin=pinned,stream_windows=False)
                     (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
                     bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","HORIZON RESULT")],match=True)
             for near_safety in (False,True):
@@ -314,7 +314,7 @@ def main():
                     raw=raw[:off]+bytes(8)+raw[off+8:]
                 (walk_world/"level.dat").write_bytes(raw)
                 pack_refs(BUILD/"packs",walk_world)
-                walk_probe_assets(walk_world/"behavior_packs"/"BP","phased",long_run=True,near_lease=near_safety)
+                walk_probe_assets(walk_world/"behavior_packs"/"BP","phased",long_run=True,stream_windows=near_safety)
                 (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
                 bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","WALK COVERAGE")],match=True)
         (run/"server.properties").write_text(config)

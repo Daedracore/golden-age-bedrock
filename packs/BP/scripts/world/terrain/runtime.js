@@ -33,7 +33,8 @@ const regionCache=new Map(), unloadedUntil=new Map(), queuedData=new Set();
 let future, futureBuilt=0, futureUsed=0, allowFuture=false, useCameraCone=false, leadKey, leadPending=false, nextLeadTick=0, lastTickAt, smoothTick=50, leadLoads=0;
 const LEAD_ID='grlive:lead';
 // Non-default reach is enabled only in the disposable benchmark pack.
-let testHorizonRadius=4;
+let testHorizonRadius=4, streamWindowsEnabled=true;
+const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 
 
 function regionState(region){
@@ -333,6 +334,77 @@ function rollingLead(d,position){
     manager.createTickingArea(LEAD_ID,options).then(()=>{leadKey=key;leadLoads++;},()=>{}).finally(()=>{leadPending=false;});
   }catch(e){leadPending=false;log('Ahead-of-player load skipped: '+e);}
 }
+// Keep both old and new windows only during handoff; never pin an entire render radius.
+function releaseWindow(manager,state){
+  state.desired=undefined;
+  if(state.held&&manager.hasTickingArea(state.held.id))manager.removeTickingArea(state.held.id);
+  state.held=undefined;
+}
+function streamWindow(d,manager,state,request){
+  const now=system.currentTick;
+  if(!request){releaseWindow(manager,state);return;}
+  state.desired=request.key;
+  if(state.pending||now<(state.due??0))return;
+  if(state.held?.key===request.key&&manager.hasTickingArea(state.held.id))return;
+  if(!request.needed()){
+    if(state.held?.key!==request.key)releaseWindow(manager,state);
+    return;
+  }
+  const a='grlive:'+state.name+'_a', b='grlive:'+state.name+'_b';
+  const id=state.held?.id===a?b:a;
+  if(manager.hasTickingArea(id))manager.removeTickingArea(id);
+  if(!manager.hasCapacity(request.options)){state.due=now+20;return;}
+  state.pending=true;
+  void(async()=>{
+    let timer;
+    try{
+      const deadline=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('stream load timeout')),80);});
+      await Promise.race([manager.createTickingArea(id,request.options),deadline]);
+      if(state.desired!==request.key){
+        if(manager.hasTickingArea(id))manager.removeTickingArea(id);
+        return;
+      }
+      if(state.held&&manager.hasTickingArea(state.held.id))manager.removeTickingArea(state.held.id);
+      state.held={id,key:request.key,rect:request.rect};
+      state.loads=(state.loads??0)+1;
+    } catch {
+      if(manager.hasTickingArea(id))manager.removeTickingArea(id);
+      state.failures=(state.failures??0)+1;
+    } finally {
+      system.clearRun(timer);
+      state.pending=false;state.due=system.currentTick+request.cooldown;
+    }
+  })();
+}
+function planStreamWindows(d,focus,safety){
+  if(!streamWindowsEnabled||!stagedWriter()||system.currentTick%4!==0)return;
+  try{
+    const manager=world.tickingAreaManager;
+    if(!manager)return;
+    if(!focus){releaseWindow(manager,nearWindow);releaseWindow(manager,horizonWindow);return;}
+    const box=(x0,z0,x1,z1)=>({dimension:d,from:point(x0,z0,0,64,0),to:point(x1,z1,15,64,15)});
+    const a=safety??focus, {cx,cz}=focus;
+    streamWindow(d,manager,nearWindow,{
+      key:a.cx+','+a.cz,options:box(a.cx-1,a.cz-1,a.cx+1,a.cz+1),cooldown:12,
+      needed:()=>near(a.cx,a.cz,0,0,1).some(q=>!done(q.x,q.z)&&!loaded(d,q.x,q.z))
+    });
+    if(Math.abs(focus.hx)+Math.abs(focus.hz)<.2){releaseWindow(manager,horizonWindow);return;}
+    const alongX=Math.abs(focus.hx)>=Math.abs(focus.hz);
+    const sign=(alongX?focus.hx:focus.hz)>0?1:-1;
+    // Change the distant strip every other player chunk, keeping it at about rings 5–8.
+    const x=2*Math.round(cx/2),z=2*Math.round(cz/2);
+    const f=Math.min(sign*6,sign*8), g=Math.max(sign*6,sign*8);
+    const x0=x+(alongX?f:-2),z0=z+(alongX?-2:f),x1=x+(alongX?g:2),z1=z+(alongX?2:g);
+    streamWindow(d,manager,horizonWindow,{
+      key:[x0,z0,x1,z1].join(','),rect:{x0,z0,x1,z1},options:box(x0,z0,x1,z1),cooldown:32,
+      needed:()=>{
+        for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)
+          if(!isVisible(x,z)&&!loaded(d,x,z))return true;
+        return false;
+      }
+    });
+  }catch(e){log('Stream window skipped: '+e);}
+}
 function view(d) {
   const locations=new Map();
   const offer=(p,score,requested)=>{
@@ -340,13 +412,15 @@ function view(d) {
     const key=p.x+','+p.z, previous=locations.get(key);
     if(!previous||(intent==='full'&&previous.intent!=='full')||(previous.intent===intent&&previous.score>score))locations.set(key,{x:p.x,z:p.z,score,intent});
   };
-  let lead;
+  let lead,focus,safety;
   const players=world.getAllPlayers();
   const ids=new Set();
   for(const p of players){
     if(p.dimension.id!==ID)continue;
     ids.add(p.id);
     const pos=p.location, cx=coord(pos.x),cz=coord(pos.z);
+    if(streamWindowsEnabled&&system.currentTick%4===0&&!safety&&
+       near(cx,cz,0,0,1).some(q=>!done(q.x,q.z)&&!loaded(d,q.x,q.z)))safety={cx,cz};
     let anchor=anchors.get(p.id);
     if(!anchor&&done(cx,cz)&&pos.y>0) {
       anchor={safe:pos,last:pos};
@@ -396,8 +470,19 @@ function view(d) {
       const rank=useCameraCone?cameraPriorityRank(priority,dx,dz,facingX,facingZ):priority.rank-(priority.intent==='surface'&&(viewX*dx+viewZ*dz)>0?28:0);
       offer(q,stagedWriter()?rank:128*ring+q.score-(ring>2&&front>0?90:0),priority.intent);
     }
+    const shouldAim=(streamWindowsEnabled||testHorizonRadius>4)&&stagedWriter();
+    if(shouldAim&&anchor&&(anchor.farLookTick===undefined||system.currentTick-anchor.farLookTick>=4)){
+      anchor.farLook=p.getViewDirection();anchor.farLookTick=system.currentTick;
+    }
+    const heading=anchor?.farLook??{x:0,z:0};
+    if(shouldAim)focus??={cx,cz,hx:vx||vz?vx:heading.x,hz:vx||vz?vz:heading.z};
+    const rect=streamWindowsEnabled?horizonWindow.held?.rect:undefined;
+    if(rect)for(let x=rect.x0;x<=rect.x1;x++)for(let z=rect.z0;z<=rect.z1;z++){
+      const r=Math.max(Math.abs(x-cx),Math.abs(z-cz));
+      if(r>=5&&r<=9&&!isVisible(x,z))offer({x,z},1000+r*24,'surface');
+    }
     if(stagedWriter()&&testHorizonRadius>4){
-      const look=p.getViewDirection();
+      const look=heading;
       const offerOuter=(dx,dz,r)=>{
         const x=cx+dx,z=cz+dz;
         if(isVisible(x,z))return;
@@ -420,6 +505,7 @@ function view(d) {
     }
   }
   for(const id of anchors.keys())if(!ids.has(id))anchors.delete(id);
+  planStreamWindows(d,focus??(safety&&{...safety,hx:0,hz:0}),safety);
   rollingLead(d,lead);
   return Array.from(locations.values()).sort((a,b)=>a.score-b.score);
 }

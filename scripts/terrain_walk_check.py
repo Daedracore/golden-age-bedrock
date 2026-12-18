@@ -3,7 +3,7 @@ import json
 import struct
 
 
-def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=None,near_lease=False,horizon_pin=False):
+def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=None,stream_windows=True,horizon_pin=False):
     manifest=bp/"manifest.json"
     pack=json.loads(manifest.read_text())
     pack["dependencies"].append({"module_name":"@minecraft/server-gametest","version":"1.0.0-beta"})
@@ -26,45 +26,8 @@ def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=No
     tile.write_bytes(tag(10,"",group(tag(3,"format_version",int32(1)),tag(9,"size",tags(3,[int32(3)]*3)),
                                    tag(10,"structure",structure),tag(9,"structure_world_origin",tags(3,[int32(0)]*3)))))
     runtime=bp/"scripts"/"world"/"terrain"/"runtime.js"
-    if near_lease:
-        with runtime.open("a") as script:
-            script.write(r"""
-// Diagnostic copy only: independently pin the 3×3 step-ahead safety band.
-let safetyLease, safetyPending=false, safetyDue=0, safetyAccepted=0, safetyTimeouts=0;
-system.runInterval(()=>{
-  if(bootstrap||system.currentTick<safetyDue||safetyPending)return;
-  const p=world.getAllPlayers().find(p=>p.dimension.id===ID);
-  const manager=world.tickingAreaManager;
-  if(!p||!manager)return;
-  const d=p.dimension,cx=coord(p.location.x),cz=coord(p.location.z),key=cx+','+cz;
-  if(safetyLease?.key===key&&manager.hasTickingArea(safetyLease.id))return;
-  const missing=near(cx,cz,0,0,1).filter(q=>!done(q.x,q.z)&&!loaded(d,q.x,q.z));
-  if(!missing.length)return;
-  const id=safetyLease?.id==='grprobe:safety_1'?'grprobe:safety_0':'grprobe:safety_1';
-  const opts={dimension:d,from:point(cx,cz,-16,64,-16),to:point(cx,cz,31,64,31)};
-  if(manager.hasTickingArea(id))manager.removeTickingArea(id);
-  if(!manager.hasCapacity(opts)){safetyDue=system.currentTick+20;return;}
-  safetyPending=true;
-  let timer;
-  void(async()=>{
-    try{
-      const timeout=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('safety lease timeout')),80);});
-      await Promise.race([manager.createTickingArea(id,opts),timeout]);
-      if(safetyLease&&manager.hasTickingArea(safetyLease.id))manager.removeTickingArea(safetyLease.id);
-      safetyLease={id,key};safetyAccepted++;
-      log('SAFETY LEASE '+JSON.stringify({key,accepted:safetyAccepted,missing:missing.map(q=>[q.x,q.z]),nowWritable:missing.filter(q=>loaded(d,q.x,q.z)).length}));
-    }catch(e){
-      safetyTimeouts++;
-      if(manager.hasTickingArea(id))manager.removeTickingArea(id);
-      log('SAFETY RETRY '+JSON.stringify({key,timeouts:safetyTimeouts,error:String(e)}));
-    }finally{
-      system.clearRun(timer);safetyPending=false;safetyDue=system.currentTick+12;
-    }
-  })();
-},4);
-""")
     with runtime.open("a") as script:
-        script.write("\nconst HORIZON_PROBE="+json.dumps(horizon)+";\nconst HORIZON_PIN="+json.dumps(horizon_pin)+";\nif(HORIZON_PROBE===8)testHorizonRadius=8;\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+"; useCameraCone="+json.dumps(camera)+";\n")
+        script.write("\nconst HORIZON_PROBE="+json.dumps(horizon)+";\nconst HORIZON_PIN="+json.dumps(horizon_pin)+";\nstreamWindowsEnabled="+json.dumps(stream_windows)+";\nif(HORIZON_PROBE===8)testHorizonRadius=8;\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+"; useCameraCone="+json.dumps(camera)+";\n")
         script.write("""
 import { register } from '@minecraft/server-gametest';
 register('grwalk','stream',test=>{
@@ -164,7 +127,7 @@ register('grwalk','stream',test=>{
     if(elapsed%400===0)log('WALK CHECKPOINT '+JSON.stringify({elapsed,visible,wanted,blocked,futureBuilt,futureUsed}));
     if(elapsed<WALK_TICKS)return;
     log('WALK COVERAGE '+JSON.stringify({mode:writerMode,seed:world.getDynamicProperty(SEED),commands,blocked,seen,visible,wanted,tailSeen,tailWanted,lookReady,lookWanted,useCameraCone,late,futureBuilt,futureUsed,allowFuture,
-      leftStarter,firstStall,distance:Math.round(player.location.x-origin.x),leadUsed:leadLoads}));
+      leftStarter,firstStall,streamWindowsEnabled,nearLoads:nearWindow.loads??0,horizonLoads:horizonWindow.loads??0,nearFailures:nearWindow.failures??0,horizonFailures:horizonWindow.failures??0,distance:Math.round(player.location.x-origin.x),leadUsed:leadLoads}));
     system.clearRun(steps);
     test.succeed();
   },1);
