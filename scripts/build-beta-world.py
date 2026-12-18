@@ -181,12 +181,18 @@ def main():
                   "server-port=19420\nserver-portv6=19421\ncontent-log-file-enabled=true\n"
                   "emit-server-telemetry=false\nview-distance=24\n")
         (run/"server.properties").write_text(config)
-        starter = run/"worlds/GoldenrockStarterTest"
-        starter.mkdir(parents=True)
-        (starter/"level.dat").write_bytes(metadata(seed,"Goldenrock Starter Test"))
-        pack_refs(BUILD/"packs",starter)
-        (run/"server.properties").write_text(config.replace("GoldenrockBake","GoldenrockStarterTest"))
-        bds(run,[("scriptevent grlive:starterprobe","STARTER PASS")],match=True)
+        for site, command, expected in (
+            ("GoldenrockWarmGargamel", "scriptevent grlive:warmprobe gargamel", "WARM PASS"),
+            ("GoldenrockWarmRandom", "scriptevent grlive:warmprobe 918247736932172523", "WARM PASS"),
+            ("GoldenrockWriterVolumes", "scriptevent grlive:writerbench volumes", "WRITER BENCH"),
+            ("GoldenrockWriterStructure", "scriptevent grlive:writerbench structure", "WRITER BENCH"),
+        ):
+            probe_world = run/"worlds"/site
+            probe_world.mkdir(parents=True)
+            (probe_world/"level.dat").write_bytes(metadata(seed,site))
+            pack_refs(BUILD/"packs",probe_world)
+            (run/"server.properties").write_text(config.replace("GoldenrockBake",site))
+            bds(run,[(command,expected)],match=True)
         (run/"server.properties").write_text(config)
         world = run/"worlds/GoldenrockBake"
         world.mkdir(parents=True)
