@@ -136,8 +136,7 @@ function sweepPlayer(player: Player, fullSweep: boolean, equipmentSweep: boolean
     else if (equipmentSweep) sweepEquipment(player);
 }
 
-export function* inventorySweepJob(): Generator<void, void, unknown> {
-    const tick = tickManager.getCurrentTick();
+export function* inventorySweepJob(tick = tickManager.getCurrentTick()): Generator<void, void, unknown> {
     const fullSweep = tick % CONFIG.FULL_SWEEP_INTERVAL === 0;
     const equipmentSweep = tick % CONFIG.EQUIPMENT_SWEEP_INTERVAL === 0;
 
@@ -171,7 +170,15 @@ export function sweepPlayers(): void {
     }
 }
 
-tickManager.register("inventoryManager", CONFIG.CHECK_INTERVAL, inventorySweepJob, 0);
+function scheduleInventorySweep(): Generator<void, void, unknown> | undefined {
+    const tick = tickManager.getCurrentTick();
+    if (dirtyInventories.size === 0 && tick % CONFIG.EQUIPMENT_SWEEP_INTERVAL !== 0 && tick % CONFIG.FULL_SWEEP_INTERVAL !== 0) {
+        return undefined;
+    }
+    return inventorySweepJob(tick);
+}
+
+tickManager.register("inventoryManager", CONFIG.CHECK_INTERVAL, scheduleInventorySweep, 0);
 
 type ItemNormalizationAction =
     | { type: "keep" }

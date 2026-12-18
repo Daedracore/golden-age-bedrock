@@ -25,6 +25,7 @@ const coord=v=>Math.floor(v/16);
 const time=()=>Date.now();
 const permutations=new Map();
 let generator,cooperative,active,bootstrap,writerMode='phased',useCache=true, strictWriter=false;
+let seedRead=false, seedSnapshot;
 const reusableTiles=new Map(), generated=new Map();
 let built=0,retries=0,peakPlanStep=0,nativeBuilt=0;
 const anchors=new Map();
@@ -61,15 +62,25 @@ function doneCommit(x,z) {
   regionThisTick.set(region,state);
   built++;
 }
+function savedSeed(){
+  if(!seedRead){
+    seedSnapshot=world.getDynamicProperty(SEED);
+    seedRead=true;
+  }
+  return seedSnapshot;
+}
 function selectSeed(input) {
   const parsed=betaSeed(input).toString();
-  const saved=world.getDynamicProperty(SEED);
+  const saved=savedSeed();
   if(saved!==undefined&&saved!==parsed)throw Error('This save already has a different Beta seed. Use a new disposable world.');
-  if(saved===undefined)world.setDynamicProperty(SEED,parsed);
+  if(saved===undefined){
+    world.setDynamicProperty(SEED,parsed);
+    seedSnapshot=parsed;
+  }
   return parsed;
 }
 function core() {
-  const seed=world.getDynamicProperty(SEED);
+  const seed=savedSeed();
   if(typeof seed!=='string') return;
   if(!generator){
     const value=BigInt(seed), terrain=new BetaTerrain(value,useCache), caves=new BetaCaves(value,useCache);
@@ -190,7 +201,7 @@ function abandonActive(){
   job?.work.return?.();
 }
 function stampStarter(d,p){
-  if(world.getDynamicProperty(SEED)!==GARGAMEL||
+  if(savedSeed()!==GARGAMEL||
      Math.abs(p.x)>STARTER_RADIUS||Math.abs(p.z)>STARTER_RADIUS)return false;
   const key='grstarter:chunk_'+(p.x+32)+'_'+(p.z+32);
   try{
@@ -420,7 +431,7 @@ async function arrivalProbe() {
 }
 function rememberStartMode(){
   const previous=world.getDynamicProperty(START_MODE);
-  const mode=startMode(previous,typeof world.getDynamicProperty(SEED)==='string'?Infinity:world.getAbsoluteTime());
+  const mode=startMode(previous,typeof savedSeed()==='string'?Infinity:world.getAbsoluteTime());
   if(previous!==mode)world.setDynamicProperty(START_MODE,mode);
   return mode;
 }
@@ -517,7 +528,7 @@ function oceanLanding(d,center){
 }
 async function enter(p,input) {
   if(!p.isValid||p.dimension.id===ID||bootstrap)return;
-  const seed=selectSeed(input||world.getDynamicProperty(SEED)||worldSeed());
+  const seed=selectSeed(input||savedSeed()||worldSeed());
   const d=world.getDimension(ID);
   const from={...p.location,dimension:p.dimension.id};
   let showing=false, timer, refresh;
@@ -699,7 +710,7 @@ world.afterEvents.playerSpawn.subscribe(e=>{
     try{
       for(let i=0;bootstrap&&p.isValid&&i<1200;i++)await wait();
       if(bootstrap||!p.isValid||p.dimension.id!=='minecraft:overworld')return;
-      const starter=world.getDynamicProperty(AUTO), selected=world.getDynamicProperty(SEED);
+      const starter=world.getDynamicProperty(AUTO), selected=savedSeed();
       if(typeof starter==='string')await enter(p,starter);
       else if(rememberStartMode()==='fresh')await enter(p,selected);
     }catch(error){log('Auto arrival failed '+error);say(p,'Beta terrain could not load. Rejoin to retry, or use /scriptevent ga:beta with cheats enabled.');}
@@ -707,7 +718,7 @@ world.afterEvents.playerSpawn.subscribe(e=>{
 });
 function announceBiome(p){
   if(p.dimension.id!==ID)return;
-  const saved=world.getDynamicProperty(SEED);
+  const saved=savedSeed();
   const terrain=new BetaTerrain(BigInt(saved));
   const {x,z}=p.location,cx=coord(x),cz=coord(z),i=(Math.floor(x)-cx*16)*16+(Math.floor(z)-cz*16);
   const climate=terrain.climate(cx,cz);
@@ -717,7 +728,7 @@ async function populationProbe(){
   if(bootstrap)throw Error('Writer is busy.');
   bootstrap=true;
   try{
-    const d=world.getDimension(ID), seed=world.getDynamicProperty(SEED);
+    const d=world.getDimension(ID), seed=savedSeed();
     await area(d,'grpop_probe','-32 64 -32 47 64 47',async()=>{
       const checks=near(0,0,0,0,2);
       for(let i=0;i<200&&!checks.every(p=>loaded(d,p.x,p.z));i++)await wait();
@@ -742,7 +753,7 @@ async function populationProbe(){
   }finally {bootstrap=false;}
 }
 async function starterProbe(){
-  if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Starter probe needs a disposable blank world');
+  if(bootstrap||savedSeed()!==undefined)throw Error('Starter probe needs a disposable blank world');
   bootstrap=true;
   try{
     selectSeed(GARGAMEL);
@@ -756,7 +767,7 @@ async function starterProbe(){
   }finally{bootstrap=false;}
 }
 async function warmProbe(input){
-  if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Warm probe needs a new test world');
+  if(bootstrap||savedSeed()!==undefined)throw Error('Warm probe needs a new test world');
   bootstrap=true;
   try{
     const seed=selectSeed(input.trim()||'918247736932172523');
@@ -773,7 +784,7 @@ async function warmProbe(input){
   }finally{bootstrap=false;}
 }
 async function writerBench(mode){
-  if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Writer test needs a new test world');
+  if(bootstrap||savedSeed()!==undefined)throw Error('Writer test needs a new test world');
   bootstrap=true;
   strictWriter=true;
   const previous=writerMode;
@@ -809,7 +820,7 @@ async function writerBench(mode){
   }finally{abandonActive();clearReusableTile();writerMode=previous;strictWriter=false;useCache=true;bootstrap=false;}
 }
 async function mountainProbe(mode){
-  if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Mountain test must use a new test world');
+  if(bootstrap||savedSeed()!==undefined)throw Error('Mountain test must use a new test world');
   const previous=writerMode;
   writerMode=mode==='faces'?'faces':'phased';
   const layer=mode==='faces'?'faces':'surface';
@@ -878,7 +889,7 @@ system.runInterval(()=>{
   const now=time();
   if(lastTickAt!==undefined)smoothTick=.93*smoothTick+.07*Math.min(200,now-lastTickAt);
   lastTickAt=now;
-  if(bootstrap||typeof world.getDynamicProperty(SEED)!=='string')return;
+  if(bootstrap||typeof savedSeed()!=='string')return;
   const d=world.getDimension(ID),queue=view(d);
   if(queue.length) {
     const budget=smoothTick>65?5:smoothTick>54?8:12;
