@@ -5,7 +5,7 @@ import betafiedBedrockPlugin from "./eslint-rules/index.mjs";
 
 export default tseslint.config(
   {
-    ignores: ["node_modules/**", "packs/data/**", "build/**", ".regolith/**", "scripts/**"],
+    ignores: ["node_modules/**", "packs/data/**", "build/**", ".regolith/**", "scripts/**", "packs/BP/scripts/world/terrain/*.js"],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,

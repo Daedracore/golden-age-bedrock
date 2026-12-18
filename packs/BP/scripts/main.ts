@@ -21,7 +21,7 @@ import "./player/foodAndHealth.js";
 import "./player/playerState.js";
 import "./player/death.js";
 import "./world/chunkScrubber.js";
-import "./world/forestFloor.js";
+import "./world/terrain/runtime.js";
 import "./world/netherIce.js";
 import "./world/classicFog.js";
 import "./world/underwaterOverlay.js";

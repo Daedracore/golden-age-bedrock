@@ -11,6 +11,7 @@ def unpack(raw):
 
 
 with zipfile.ZipFile(sys.argv[1]) as world:
+    assert b"recipesunlock\x00" in world.read("level.dat")
     manifest, = [path for path in world.namelist()
                  if Path(path).match("behavior_packs/*/manifest.json")]
     base = str(Path(manifest).parent)
@@ -81,16 +82,25 @@ for rock in ("granite", "diorite"):
             assert components["minecraft:tags"]["tags"] == tags
             assert components["minecraft:block_placer"] == {"block": item, "replace_block_item": True}
 
-for name in ("stone_axe stone_hoe stone_pickaxe stone_shovel stone_sword furnace lever dispenser "
-             "piston personal/lever").split():
-    assert any(slot.get("tag") in ("minecraft:stone_tool_materials", "minecraft:stone_crafting_materials")
-               for slot in recipes[name + ".json"]["key"].values()), name
+# Every stone cell must accept the shared tag independently, including
+# all eight furnace slots. A single tagged slot cannot prove mix-and-match.
+for name, cells in {
+    "stone_axe": 3, "stone_hoe": 2, "stone_pickaxe": 3, "stone_shovel": 1,
+    "stone_sword": 2, "furnace": 8, "lever": 1, "personal/lever": 1,
+    "dispenser": 7, "piston": 4,
+}.items():
+    recipe = recipes[name + ".json"]
+    group = "stone_tool_materials" if name.startswith("stone_") else "stone_crafting_materials"
+    slots = [recipe["key"][c] for row in recipe["pattern"] for c in row if c != " "]
+    assert slots.count({"tag": "minecraft:" + group}) == cells, (name, slots)
 
 # Each structural recipe has exactly one permitted ingredient across all cells.
 for source, base, shape in [("stone_slab", "stone", "slab"),
                             ("cobblestone_slab", "cobblestone", "slab"),
                             ("cobblestone_stairs", "cobblestone", "stairs")]:
     original = recipes[source + ".json"]
+    expected_pattern = ["###"] if shape == "slab" else ["#  ", "## ", "###"]
+    assert original["pattern"] == expected_pattern, source
     assert original["key"] == {"#": {"item": "minecraft:" + base}}
     for rock in ("granite", "diorite"):
         material = rock if base == "stone" else "cobbled_" + rock
@@ -122,15 +132,36 @@ for name in ("stone_button stone_pressure_plate repeater personal/stone_button "
         allowed.add(key)
         counts[int(name.startswith("personal/"))] += 1
 assert counts == [160, 60], counts
+for station in ("crafting_table", "beta_crafting"):
+    for wood in ("oak", "birch", "spruce"):
+        key = f"classic/{station}_{wood}.json"
+        assert recipes[key]["tags"] == [station]
+        assert recipes[key]["ingredients"] == [{"item": f"minecraft:{wood}_log"}]
+        assert recipes[key]["result"] == recipes["logs_to_oak.json"]["result"]
+        allowed.add(key)
+
 assert allowed == {key for key, recipe in recipes.items()
                    if {"beta_crafting", "crafting_table"}.intersection(recipe["tags"])}
 
 
 # A registered recipe can still be absent from the client catalogue.
 for key in sorted(allowed):
-    result = recipes[key]["result"]
+    recipe = recipes[key]
+    for slot in [*recipe.get("key", {}).values(), *recipe.get("ingredients", [])]:
+        assert slot.get("item") not in {
+            "minecraft:black_dye", "minecraft:blue_dye", "minecraft:brown_dye",
+            "minecraft:white_dye", "minecraft:dye"
+        }, (key, slot)
+        assert slot.get("tag") in {
+            None, "minecraft:wool", "minecraft:coals", "ga:classic_logs",
+            "ga:smooth_rock", "minecraft:stone_tool_materials", "minecraft:stone_crafting_materials"
+        }, (key, slot)
+    result = recipe["result"]
     primary = result[0] if isinstance(result, list) else result
     item = primary["item"]
+    assert item != "minecraft:barrier", key
+    if item == "minecraft:bed":
+        assert primary.get("data") == 14, key
     if not item.startswith("minecraft:"):
         assert categories.get(item) in {"items", "nature", "construction", "equipment"}, (key, item)
 assert categories["bh:crafting_table"] == "items"
