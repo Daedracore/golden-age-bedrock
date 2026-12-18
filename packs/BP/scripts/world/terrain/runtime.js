@@ -49,12 +49,14 @@ function markStage(x,z,stage){
 }
 function phaseProfile(phase){
   if(!profileTerrainStages)return;
-  return stageTotals[phase]??={computeMs:0,prepareMs:0,placeMs:0,writes:0,placements:0};
+  return stageTotals[phase]??={computeMs:0,baseSurfaceMs:0,cavesMs:0,populationMs:0,prepareMs:0,placeMs:0,writes:0,placements:0};
 }
-function* timedTerrain(work,bucket){
+function* timedTerrain(work,bucket,stage){
   for(;;){
     const start=time(), part=work.next();
-    bucket.computeMs+=time()-start;
+    const elapsed=time()-start;
+    bucket.computeMs+=elapsed;
+    bucket[stage]+=elapsed;
     if(part.done)return part.value;
     yield part.value;
   }
@@ -126,10 +128,13 @@ function core() {
     const value=BigInt(seed), terrain=new BetaTerrain(value,useCache,uniformDensityCells,hoistedNoiseAxis), caves=new BetaCaves(value,useCache);
     const population=new BetaPopulation(value,terrain);
     generator=(x,z)=>population.populate(x,z,caves.carve(x,z,terrain.surface(x,z)));
-    cooperative=function*(x,z){
-      const surface=yield* terrain.surfaceSteps(x,z);
-      const carved=yield* caves.carveSteps(x,z,surface);
-      return yield* population.steps(x,z,carved);
+    cooperative=function*(x,z,profile){
+      const ground=terrain.surfaceSteps(x,z);
+      const surface=yield* (profile?timedTerrain(ground,profile,'baseSurfaceMs'):ground);
+      const carving=caves.carveSteps(x,z,surface);
+      const carved=yield* (profile?timedTerrain(carving,profile,'cavesMs'):carving);
+      const decorating=population.steps(x,z,carved);
+      return yield* (profile?timedTerrain(decorating,profile,'populationMs'):decorating);
     };
   }
   return generator;
@@ -212,8 +217,7 @@ function* getChunkData(p,phase){
     return stored;
   }
   core();
-  const work=cooperative(p.x,p.z), profile=phaseProfile(phase);
-  const data=yield* (profile?timedTerrain(work,profile):work);
+  const data=yield* cooperative(p.x,p.z,phaseProfile(phase));
   if(phase==='surface'||phase==='faces'){
     generated.set(key,data);
     if(generated.size>48){
