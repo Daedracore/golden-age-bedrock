@@ -269,7 +269,7 @@ def main():
                     raw=raw[:off]+bytes(8)+raw[off+8:]
                 (walk_world/"level.dat").write_bytes(raw)
                 pack_refs(BUILD/"packs",walk_world)
-                walk_probe_assets(walk_world/"behavior_packs"/"BP","phased" if mode=="profile" else mode)
+                walk_probe_assets(walk_world/"behavior_packs"/"BP","phased" if mode=="profile" else mode,expect_skyline=True)
                 (run/"server.properties").write_text(config.replace("GoldenrockBake","GoldenrockWalking-"+mode))
                 start_walk="execute in overworld positioned 0 150 0 run gametest run grwalk:stream"
                 if mode=="profile":
@@ -306,6 +306,19 @@ def main():
                     walk_probe_assets(scene/"behavior_packs"/"BP","phased",long_run=True,horizon=radius_limit,horizon_pin=pinned,stream_windows=False)
                     (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
                     bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","HORIZON RESULT")],match=True)
+            label="GoldenrockAlternateAuto"
+            alternate=run/"worlds"/label
+            alternate.mkdir(parents=True)
+            raw=metadata(-351748306235158001,label)
+            for key in ("Time","currentTick"):
+                value=b"\x04"+text(key)
+                off=raw.index(value)+len(value)
+                raw=raw[:off]+bytes(8)+raw[off+8:]
+            (alternate/"level.dat").write_bytes(raw)
+            pack_refs(BUILD/"packs",alternate)
+            walk_probe_assets(alternate/"behavior_packs"/"BP","phased",expect_skyline=True)
+            (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
+            bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","SKYLINE AUTO PASS")],match=True)
             for near_safety in (False,True):
                 label="GoldenrockLongWalk-"+("safety" if near_safety else "normal")
                 walk_world=run/"worlds"/label

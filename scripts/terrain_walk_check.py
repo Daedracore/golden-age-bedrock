@@ -3,7 +3,7 @@ import json
 import struct
 
 
-def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=None,stream_windows=True,horizon_pin=False):
+def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=None,stream_windows=True,horizon_pin=False,expect_skyline=False):
     manifest=bp/"manifest.json"
     pack=json.loads(manifest.read_text())
     pack["dependencies"].append({"module_name":"@minecraft/server-gametest","version":"1.0.0-beta"})
@@ -27,7 +27,7 @@ def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=No
                                    tag(10,"structure",structure),tag(9,"structure_world_origin",tags(3,[int32(0)]*3)))))
     runtime=bp/"scripts"/"world"/"terrain"/"runtime.js"
     with runtime.open("a") as script:
-        script.write("\nconst HORIZON_PROBE="+json.dumps(horizon)+";\nconst HORIZON_PIN="+json.dumps(horizon_pin)+";\nstreamWindowsEnabled="+json.dumps(stream_windows)+";\nif(HORIZON_PROBE===8)testHorizonRadius=8;\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+"; useCameraCone="+json.dumps(camera)+";\n")
+        script.write("\nconst HORIZON_PROBE="+json.dumps(horizon)+";\nconst HORIZON_PIN="+json.dumps(horizon_pin)+";\nconst EXPECT_SKYLINE="+json.dumps(expect_skyline)+";\nstartupSkylineEnabled=(HORIZON_PROBE===null);\nstreamWindowsEnabled="+json.dumps(stream_windows)+";\nif(HORIZON_PROBE===8)testHorizonRadius=8;\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+"; useCameraCone="+json.dumps(camera)+";\n")
         script.write("""
 import { register } from '@minecraft/server-gametest';
 register('grwalk','stream',test=>{
@@ -36,7 +36,16 @@ register('grwalk','stream',test=>{
   const steps=system.runInterval(()=>{
     if(!player.isValid){system.clearRun(steps);return;}
     if(player.dimension.id!==ID)return;
-    if(!origin)origin={...player.location};
+    if(!origin){
+      origin={...player.location};
+      if(EXPECT_SKYLINE){
+        const cx=coord(origin.x),cz=coord(origin.z), source=JSON.parse(world.getDynamicProperty(START_CHUNK));
+        const sample=startupSample(startupFootprint(source.x,source.z),0);
+        const front=sample.forward.filter(b=>b.r>=4).reduce((n,b)=>n+b.placed,0);
+        if(front<13||sample.full<25||!near(cx,cz,0,0,1).every(q=>done(q.x,q.z)))test.fail('Fresh skyline arrival did not build protected entry and front landscape');
+        log('SKYLINE AUTO PASS '+JSON.stringify({seed:savedSeed(),front,full:sample.full}));
+      }
+    }
     elapsed++;
     if(HORIZON_PROBE!==null){
       const d=player.dimension, cx=coord(origin.x),cz=coord(origin.z);

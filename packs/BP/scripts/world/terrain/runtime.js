@@ -33,7 +33,7 @@ const regionCache=new Map(), unloadedUntil=new Map(), queuedData=new Set();
 let future, futureBuilt=0, futureUsed=0, allowFuture=false, useCameraCone=false, leadKey, leadPending=false, nextLeadTick=0, lastTickAt, smoothTick=50, leadLoads=0;
 const LEAD_ID='grlive:lead';
 // Non-default reach is enabled only in the disposable benchmark pack.
-let testHorizonRadius=4, streamWindowsEnabled=true;
+let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true;
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 
 
@@ -670,18 +670,18 @@ function startupSample(points,elapsed){
   return {elapsed,forward,placed:points.filter(p=>isVisible(p.x,p.z)).length,
     full:points.filter(p=>done(p.x,p.z)).length};
 }
-async function frontWarmProbe(d,center,balanced=false){
+async function frontWarmProbe(d,center,balanced=false,arrive,progress){
   const manager=world.tickingAreaManager,id='grlive:front_probe',start=system.currentTick;
   const {x,z}=center, points=startupFootprint(x,z);
   const bounds={dimension:d,from:point(x,z,-80,64,-32),to:point(x,z,63,64,111)};
   if(!manager?.hasCapacity(bounds))throw Error('Directional probe rectangle unavailable');
   let timer;
-  let at430;
+  let at430,joined=false;
   try{
-    const timeout=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('Directional probe load timed out')),200);});
+    const timeout=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('Spawn skyline area timed out')),arrive?80:200);});
     await Promise.race([manager.createTickingArea(id,bounds),timeout]);
     const core=near(x,z,0,0,1);
-    await construct(d,core,900,WARM_BUDGET);
+    await construct(d,core,arrive?300:900,WARM_BUDGET);
     const coreTicks=system.currentTick-start;
     const rank=p=>{
       if(p.intent==='full')return p.r*20+p.side;
@@ -707,6 +707,7 @@ async function frontWarmProbe(d,center,balanced=false){
         if(frontTicks===undefined&&delivered>=13)frontTicks=elapsed;
         if(delivered>=13||elapsed>=340)switchToNear=true;
         const nearReady=safePlan.every(p=>done(p.x,p.z));
+        if(progress&&elapsed%8===0)progress(safePlan.filter(p=>done(p.x,p.z)).length,delivered);
         if(playableTicks===undefined&&nearReady)playableTicks=elapsed;
         if(nearReady&&delivered>=13)break;
         if(!switchToNear)step(d,workForFront,WARM_BUDGET);
@@ -725,10 +726,21 @@ async function frontWarmProbe(d,center,balanced=false){
     const landing=scanLanding(d,x,z)??oceanLanding(d,center);
     if(!landing||!core.every(p=>done(p.x,p.z)))throw Error('Directional probe missing safe landing');
     const elapsed=system.currentTick-start;
-    return {coreTicks,frontTicks,playableTicks,at430,final:startupSample(points,elapsed),allTicks:elapsed,landing};
+    const final=startupSample(points,elapsed);
+    const stats={coreTicks,frontTicks,playableTicks,at430,final,allTicks:elapsed,landing};
+    if(arrive){
+      const landingCore=near(coord(landing.x),coord(landing.z),0,0,1).every(p=>done(p.x,p.z));
+      if(!landingCore||final.full<25||frontTicks===undefined)return false;
+      joined=await arrive(landing,{...stats,ready:final.full,target:points.length,
+        skyline:true,frontReady:final.forward.filter(b=>b.r>=4).reduce((n,b)=>n+b.placed,0)});
+      return joined;
+    }
+    return stats;
   }finally{
     system.clearRun(timer);
-    if(manager.hasTickingArea(id))manager.removeTickingArea(id);
+    const remove=()=>{try{if(manager.hasTickingArea(id))manager.removeTickingArea(id);}catch{}};
+    // Let Bedrock begin streaming the destination before releasing the initial skyline.
+    if(joined)system.runTimeout(remove,24);else{if(arrive)abandonActive();remove();}
   }
 }
 async function warmLanding(d,center,radius,progress,atCheckpoint){
@@ -786,7 +798,7 @@ function oceanLanding(d,center){
   if(floor==='minecraft:air')d.fillBlocks(new BlockVolume({x:a.x-1,y:a.y,z:a.z-1},{x:a.x+1,y:a.y,z:a.z+1}),BlockPermutation.resolve('minecraft:oak_planks'));
   return {x:a.x+.5,y:a.y+1,z:a.z+.5};
 }
-async function enter(p,input) {
+async function enter(p,input,fresh=false) {
   if(!p.isValid||p.dimension.id===ID||bootstrap)return;
   const seed=selectSeed(input||savedSeed()||worldSeed());
   const d=world.getDimension(ID);
@@ -810,23 +822,39 @@ async function enter(p,input) {
     if(seed===GARGAMEL||typeof world.getDynamicProperty(AUTO)==='string')timer=system.runTimeout(begin,24);
     else begin();
     const center=await chooseStartChunk(seed);
+    const arrive=async(landing,warm)=>{
+      if(!p.isValid||p.dimension.id!==from.dimension)return false;
+      progressLabel='Entering Beta';
+      if(showing)renderProgress();
+      p.setDynamicProperty(RETURN,JSON.stringify(from));
+      p.teleport(landing,{dimension:d,rotation:{x:5,y:30}});
+      anchors.set(p.id,{safe:landing,last:landing});
+      p.setDynamicProperty(ARRIVED,true);
+      log('PLAYER ARRIVED '+JSON.stringify({seed,...warm,landing}));
+      await wait();await wait();
+      return true;
+    };
+    if(startupSkylineEnabled&&fresh&&seed!==GARGAMEL){
+      try{
+        const joined=await frontWarmProbe(d,center,true,arrive,(core,front)=>{
+          progressLabel='Spawn '+core+'/25 · Horizon '+Math.min(13,front)+'/13';
+          if(showing)renderProgress();
+        });
+        if(joined||!p.isValid||p.dimension.id!==from.dimension)return;
+      }catch(e){
+        log('Skyline startup falling back: '+e);
+        if(!p.isValid||p.dimension.id!==from.dimension)return;
+      }
+    }
     await holdStartArea(d,center,async(radius)=>{
       const {x,z}=center;
       const warm=await warmLanding(d,center,radius,(count,total)=>{
         progressLabel=count+' / '+total+' chunks';
         if(showing)renderProgress();
       });
-      progressLabel='Entering Beta';
-      if(showing)renderProgress();
       const landing=(x===0&&z===0?landingForSeed(d,seed):scanLanding(d,x,z))??oceanLanding(d,center);
       if(!landing)throw Error('No safe Beta landing was found.');
-      if(!p.isValid||p.dimension.id!==from.dimension)return;
-      p.setDynamicProperty(RETURN,JSON.stringify(from));
-      p.teleport(landing,{dimension:d,rotation:{x:5,y:30}});
-      anchors.set(p.id,{safe:landing,last:landing});
-      p.setDynamicProperty(ARRIVED,true);
-      log('PLAYER ARRIVED '+JSON.stringify({seed,landing,...warm}));
-      await wait();await wait();
+      await arrive(landing,warm);
     },START_RADIUS);
   } finally {
     if(timer!==undefined)system.clearRun(timer);
@@ -972,7 +1000,7 @@ world.afterEvents.playerSpawn.subscribe(e=>{
       if(bootstrap||!p.isValid||p.dimension.id!=='minecraft:overworld')return;
       const starter=world.getDynamicProperty(AUTO), selected=savedSeed();
       if(typeof starter==='string')await enter(p,starter);
-      else if(rememberStartMode()==='fresh')await enter(p,selected);
+      else if(rememberStartMode()==='fresh')await enter(p,selected,true);
     }catch(error){log('Auto arrival failed '+error);say(p,'Beta terrain could not load. Rejoin to retry, or use /scriptevent ga:beta with cheats enabled.');}
   });
 });
