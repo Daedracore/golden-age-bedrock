@@ -24,8 +24,11 @@ export class BetaTerrain {
   private readonly climates=new Map<string,{temperature:Float64Array,humidity:Float64Array}>();
   private readonly fields=new WeakMap<object,Float64Array>();
 
-  constructor(seed:bigint,reuse=false) {
+  private readonly uniformCells:boolean;
+
+  constructor(seed:bigint,reuse=false,uniformCells=false) {
     this.reuse=reuse;
+    this.uniformCells=uniformCells;
     const rng=new JavaRandom(seed);
     this.low=new PerlinOctaves(rng,16);
     this.high=new PerlinOctaves(rng,16);
@@ -124,6 +127,22 @@ export class BetaTerrain {
       const aa0=fieldIndex(ix,iy,iz),ab0=aa0+17,ba0=aa0+85,bb0=ba0+17;
       const a0=a[aa0],a1=a[aa0+1],b0=a[ab0],b1=a[ab0+1];
       const c0=a[ba0],c1=a[ba0+1],d0=a[bb0],d1=a[bb0+1];
+      if(this.uniformCells){
+        const low=Math.min(a0,a1,b0,b1,c0,c1,d0,d1), high=Math.max(a0,a1,b0,b1,c0,c1,d0,d1);
+        // Trilinear interpolation is a convex combination. Stay well clear of
+        // zero and of overflow so alternate rounding cannot change a block.
+        const scale=Math.max(1,Math.abs(low),Math.abs(high));
+        const margin=1e-10*scale;
+        if(scale<1e300&&(low>margin||high< -margin)){
+          const solid=low>margin, y=iy*8;
+          if(solid||y<64)for(let dx=0;dx<4;dx++)for(let dz=0;dz<4;dz++){
+            const x=ix*4+dx,z=iz*4+dz,start=blockIndex(x,y,z);
+            blocks.fill(solid?1:9,start,start+8);
+            if(!solid&&y===56&&climate.temperature[x*16+z]<.5)blocks[start+7]=79;
+          }
+          continue;
+        }
+      }
       for(let dy=0;dy<8;dy++){
         const w=dy/8,y=iy*8+dy;
         const aa=mix(a0,a1,w),ab=mix(b0,b1,w),ba=mix(c0,c1,w),bb=mix(d0,d1,w);

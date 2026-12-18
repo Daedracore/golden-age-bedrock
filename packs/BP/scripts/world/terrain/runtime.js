@@ -33,7 +33,7 @@ const regionCache=new Map(), unloadedUntil=new Map(), queuedData=new Set();
 let future, futureBuilt=0, futureUsed=0, allowFuture=false, useCameraCone=false, leadKey, leadPending=false, nextLeadTick=0, lastTickAt, smoothTick=50, leadLoads=0;
 const LEAD_ID='grlive:lead';
 // Non-default reach is enabled only in the disposable benchmark pack.
-let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true;
+let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, uniformDensityCells=false;
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 
 
@@ -88,7 +88,7 @@ function core() {
   const seed=savedSeed();
   if(typeof seed!=='string') return;
   if(!generator){
-    const value=BigInt(seed), terrain=new BetaTerrain(value,useCache), caves=new BetaCaves(value,useCache);
+    const value=BigInt(seed), terrain=new BetaTerrain(value,useCache,uniformDensityCells), caves=new BetaCaves(value,useCache);
     const population=new BetaPopulation(value,terrain);
     generator=(x,z)=>population.populate(x,z,caves.carve(x,z,terrain.surface(x,z)));
     cooperative=function*(x,z){
@@ -1085,6 +1085,7 @@ async function writerBench(mode){
   const previous=writerMode;
   writerMode=mode.endsWith('reused')?'reused':mode.endsWith('structure')?'structure':mode.endsWith('slabs')?'slabs':'volumes';
   useCache=mode.startsWith('cached-');
+  uniformDensityCells=mode.includes('-uniform-');
   try{
     const seed=selectSeed('918247736932172523');
     const d=world.getDimension(ID);
@@ -1112,7 +1113,7 @@ async function writerBench(mode){
   }catch(e){
     if(writerMode==='volumes')throw e;
     log('WRITER BENCH '+JSON.stringify({mode,error:String(e)}));
-  }finally{abandonActive();clearReusableTile();writerMode=previous;strictWriter=false;useCache=true;bootstrap=false;}
+  }finally{abandonActive();clearReusableTile();writerMode=previous;strictWriter=false;useCache=true;uniformDensityCells=false;bootstrap=false;}
 }
 async function mountainProbe(mode){
   if(bootstrap||savedSeed()!==undefined)throw Error('Mountain test must use a new test world');
