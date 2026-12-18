@@ -72,3 +72,44 @@ match the two oracle captures block-for-block. Add separate cave and population
 checks and a runtime walk/reload probe. Only offer a new iPhone build after it
 produces genuinely new terrain beyond the current valley on two seeds and
 preserves an edit across restart; no larger fixed map as a substitute.
+
+## Live prototype 0.2.0
+
+Pure TypeScript now generates Java Beta candidate chunks from the seed, with
+climate, density, beaches/soil/bedrock and caves. With the pinned Java client
+as the reference, four 25-chunk windows matched **every block in each of the
+three stages** in both forward and reverse traversal order. That is 4,915,200
+block-stage comparisons per traversal direction. The locations/seeds were
+`gargamel` and `1024` at (0,0), `123456789123456789` at (-47,87) and
+`-9223372036854775808` at (300,-212). TypeScript is comparing numeric Java
+block IDs at generation time, not the result of Bedrock physics. Far Lands
+and coordinate overflow are not covered by these tests.
+
+    java -cp ".:/path/to/beta.jar" BetaStages 123456789123456789 other.bin forward -47 87
+    node compare-core.mjs density gargamel.bin other.bin
+    node compare-core.mjs surface gargamel.bin other.bin
+    node compare-core.mjs carved gargamel.bin other.bin
+    node --test volumes.test.mjs core/chunk-state.test.mjs
+    node build-live.mjs /path/to/new/build
+    python3 package-live.py /path/to/new/build Goldenrock-Live-Terrain-0.2.0.mcpack
+
+The pack initially builds a 3×3 region around the origin, looks for a dry
+landing, then prioritizes loaded chunks around the player. Completion is
+saved by 16×16-chunk region. Finished chunks are not repainted after a clean
+save/restart. It does not replace native dimensions or use baked structures.
+One Beta seed per fresh disposable save. If no dry land exists near the first
+landing region, entry fails safely. Population (trees, plants, ores and
+dungeons), exact Beta spawn search, native multi-biome behavior, death/portal
+flow and long-distance/mobile performance are not implemented or verified.
+
+On an isolated 26.70.3 Dedicated Server console, run
+`scriptevent grlive:probe gargamel 0` then
+`scriptevent grlive:probe gargamel 4`. These sample stable native blocks and
+place an edit marker. Rerun after restart to check that both markers remain
+and no chunks are rewritten. Repeat with `1024` in its own new world.
+`scriptevent grlive:nether` checks the native Nether. In a fresh test world,
+`scriptevent grlive:walkprobe gargamel` drives the runtime writer and
+its movement-priority function through successive chunk positions, with
+areas held loaded in the server. This does not substitute for a client or
+assess rendering/phone performance. Console probes can modify the test save;
+never run them against a world you want to keep.

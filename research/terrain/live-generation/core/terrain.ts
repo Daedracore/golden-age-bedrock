@@ -1,0 +1,147 @@
+import {JavaRandom} from '../../java-parity/java-random.ts';
+import {ClimateOctaves,PerlinOctaves,mix} from './noise.ts';
+
+export const blockIndex = (x:number,y:number,z:number) => (x*16+z)*128+y;
+const fieldIndex = (x:number,y:number,z:number) => (x*5+z)*17+y;
+const clamp=(x:number)=>Math.min(1,Math.max(0,x));
+
+export class BetaTerrain {
+  private low:PerlinOctaves;
+  private high:PerlinOctaves;
+  private selector:PerlinOctaves;
+  private beaches:PerlinOctaves;
+  private soil:PerlinOctaves;
+  private rough:PerlinOctaves;
+  private depth:PerlinOctaves;
+  private temp:ClimateOctaves;
+  private humidity:ClimateOctaves;
+  private variation:ClimateOctaves;
+
+  constructor(seed:bigint) {
+    const rng=new JavaRandom(seed);
+    this.low=new PerlinOctaves(rng,16);
+    this.high=new PerlinOctaves(rng,16);
+    this.selector=new PerlinOctaves(rng,8);
+    this.beaches=new PerlinOctaves(rng,4);
+    this.soil=new PerlinOctaves(rng,4);
+    this.rough=new PerlinOctaves(rng,10);
+    this.depth=new PerlinOctaves(rng,16);
+    this.temp=new ClimateOctaves(seed*9871n,4);
+    this.humidity=new ClimateOctaves(seed*39811n,4);
+    this.variation=new ClimateOctaves(seed*543321n,2);
+  }
+
+  climate(cx:number,cz:number) {
+    const x=cx*16,z=cz*16;
+    const temperature=this.temp.grid(x,z,16,Math.fround(.025),.25);
+    const humidity=this.humidity.grid(x,z,16,Math.fround(.05),1/3);
+    const variation=this.variation.grid(x,z,16,.25,10/17);
+    for(let i=0;i<256;i++){
+      const moisture=variation[i]*1.1+.5;
+      const t=(temperature[i]*.15+.7)*.99+moisture*.01;
+      temperature[i]=clamp(1-(1-t)*(1-t));
+      humidity[i]=clamp((humidity[i]*.15+.5)*.998+moisture*.002);
+    }
+    return {temperature,humidity};
+  }
+
+  densityField(cx:number,cz:number,climate=this.climate(cx,cz)){
+    const x=cx*4,z=cz*4, d=684.412;
+    const scaleField=this.rough.grid(x,10,z,5,1,5,1.121,1,1.121);
+    const depthField=this.depth.grid(x,10,z,5,1,5,200,1,200);
+    const low=this.low.grid(x,0,z,5,17,5,d,d,d);
+    const high=this.high.grid(x,0,z,5,17,5,d,d,d);
+    const selector=this.selector.grid(x,0,z,5,17,5,d/80,d/160,d/80);
+    const field=new Float64Array(425);
+    for(let ix=0;ix<5;ix++)for(let iz=0;iz<5;iz++){
+      const p=(ix*3+1)*16+iz*3+1;
+      const dry=1-climate.temperature[p]*climate.humidity[p];
+      const drySquared=dry*dry;
+      const col=ix*5+iz;
+      let scale=Math.min(1,((scaleField[col]+256)/512)*(1-drySquared*drySquared));
+      let depth=depthField[col]/8000;
+      if(depth<0)depth=-depth*.3;
+      depth=depth*3-2;
+      if(depth<0){
+        depth=Math.max(-1,depth/2)/1.4/2;
+        scale=0;
+      } else depth=Math.min(depth,1)/8;
+      scale=Math.max(0,scale)+.5;
+      const center=17/2+(depth*17/16)*4;
+      for(let y=0;y<17;y++){
+        let gradient=(y-center)*12/scale;
+        if(gradient<0)gradient*=4;
+        const i=fieldIndex(ix,y,iz);
+        const blend=(selector[i]/10+1)/2;
+        let density=(blend<0?low[i]/512:blend>1?high[i]/512:mix(low[i]/512,high[i]/512,blend))-gradient;
+        if(y>13){
+          const taper=Math.fround((y-13)/3);
+          density=density*(1-taper)-10*taper;
+        }
+        field[i]=density;
+      }
+    }
+    return field;
+  }
+
+  base(cx:number,cz:number,climate=this.climate(cx,cz)){
+    const a=this.densityField(cx,cz,climate), blocks=new Uint8Array(32768);
+    for(let x=0;x<16;x++)for(let z=0;z<16;z++){
+      const ix=x>>2,iz=z>>2,u=(x&3)/4,v=(z&3)/4;
+      for(let y=0;y<128;y++){
+        const iy=y>>3,w=(y&7)/8;
+        const aa=mix(a[fieldIndex(ix,iy,iz)],a[fieldIndex(ix,iy+1,iz)],w);
+        const ab=mix(a[fieldIndex(ix,iy,iz+1)],a[fieldIndex(ix,iy+1,iz+1)],w);
+        const ba=mix(a[fieldIndex(ix+1,iy,iz)],a[fieldIndex(ix+1,iy+1,iz)],w);
+        const bb=mix(a[fieldIndex(ix+1,iy,iz+1)],a[fieldIndex(ix+1,iy+1,iz+1)],w);
+        const solid=mix(mix(aa,ba,u),mix(ab,bb,u),v)>0;
+        blocks[blockIndex(x,y,z)]=solid?1:y<64?y===63&&climate.temperature[x*16+z]<.5?79:9:0;
+      }
+    }
+    return blocks;
+  }
+
+  surface(cx:number,cz:number) {
+    const climate=this.climate(cx,cz);
+    const blocks=this.base(cx,cz,climate);
+    const wx=cx*16,wz=cz*16, shore=1/32;
+    const sandNoise=this.beaches.grid(wx,wz,0,16,16,1,shore,shore,1);
+    const gravelNoise=this.beaches.grid(wx,109.0134,wz,16,1,16,shore,1,shore);
+    const soilNoise=this.soil.grid(wx,wz,0,16,16,1,shore*2,shore*2,shore*2);
+    const rng=new JavaRandom(BigInt(cx)*341873128712n+BigInt(cz)*132897987541n);
+    // Beta consumes column RNG z-first, unlike the byte order.
+    for(let z=0;z<16;z++)for(let x=0;x<16;x++){
+      const p=x*16+z;
+      const sand=sandNoise[p]+rng.nextDouble()*.2>0;
+      const gravel=gravelNoise[p]+rng.nextDouble()*.2>3;
+      const thickness=Math.trunc(soilNoise[p]/3+3+rng.nextDouble()*.25);
+      const t=Math.fround(Math.trunc(climate.temperature[p]*63)/63);
+      const h=Math.fround(Math.trunc(climate.humidity[p]*63)/63);
+      const desert=t>=Math.fround(.95)&&Math.fround(t*h)<Math.fround(.2);
+      const biomeTop=desert?12:2, biomeFill=desert?12:3;
+      let top=biomeTop, fill=biomeFill, remaining=-1;
+      for(let y=127;y>=0;y--){
+        const i=blockIndex(x,y,z);
+        if(y<=rng.nextInt(5)){blocks[i]=7;continue;}
+        if(blocks[i]===0){remaining=-1;continue;}
+        if(blocks[i]!==1)continue;
+        if(remaining===-1){
+          if(thickness<=0){top=0;fill=1;}
+          else if(y>=60&&y<=65){
+            top=biomeTop;fill=biomeFill;
+            if(gravel){top=0;fill=13;}
+            if(sand){top=12;fill=12;}
+          }
+          if(y<64&&top===0)top=9;
+          remaining=thickness;
+          blocks[i]=y>=63?top:fill;
+        } else if(remaining>0){
+          remaining--;
+          blocks[i]=fill;
+          if(remaining===0&&fill===12){remaining=rng.nextInt(4);fill=24;}
+        }
+      }
+    }
+    return blocks;
+  }
+}

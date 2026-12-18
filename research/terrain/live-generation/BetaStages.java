@@ -8,11 +8,13 @@ import java.util.Random;
 // this test harness to the exact version. One tuple: chunk X, Z, three stages.
 class BetaStages {
     public static void main(String[] args) throws Exception {
-        if (args.length != 2 && args.length != 3)
-            throw new IllegalArgumentException("seed output.bin [reverse]");
-        if (args.length == 3 && !args[2].equals("reverse"))
-            throw new IllegalArgumentException("Expected reverse");
-        boolean reverse = args.length == 3;
+        if (args.length != 2 && args.length != 3 && args.length != 5)
+            throw new IllegalArgumentException("seed output.bin [forward|reverse [centerX centerZ]]");
+        boolean reverse = args.length >= 3 && args[2].equals("reverse");
+        if (args.length >= 3 && !reverse && !args[2].equals("forward"))
+            throw new IllegalArgumentException("Expected forward or reverse");
+        int centerX = args.length == 5 ? Integer.parseInt(args[3]) : 0;
+        int centerZ = args.length == 5 ? Integer.parseInt(args[4]) : 0;
         long seed;
         try { seed = Long.parseLong(args[0]); }
         catch (NumberFormatException e) { seed = args[0].hashCode(); }
@@ -30,7 +32,7 @@ class BetaStages {
                 out.writeInt(25);
                 for (int i = 0; i < 25; i++) {
                     int i2 = reverse ? 24-i : i;
-                    int x = i2/5-2, z = i2%5-2;
+                    int x = centerX+i2/5-2, z = centerZ+i2%5-2;
                     out.writeInt(x);
                     out.writeInt(z);
                     byte[] blocks = new byte[32768];
