@@ -649,7 +649,64 @@ async function holdStartArea(d,center,work,radius=1) {
     if(manager.hasTickingArea(id))manager.removeTickingArea(id);
   }
 }
-async function warmLanding(d,center,radius,progress){
+// Sample the same forward footprint in every startup arm, including unbuilt tiles.
+function startupFootprint(x,z){
+  const result=[];
+  for(let dx=-5;dx<=3;dx++)for(let dz=-2;dz<=6;dz++){
+    const r=Math.max(Math.abs(dx),Math.abs(dz));
+    const f=-.5*dx+.8660254037844386*dz, side=Math.abs(.8660254037844386*dx+.5*dz);
+    const front=f>0&&side<=f*1.1;
+    result.push({x:x+dx,z:z+dz,r,f,side,front});
+  }
+  return result;
+}
+function startupSample(points,elapsed){
+  const forward=[];
+  for(let r=2;r<=6;r++){
+    const entries=points.filter(p=>p.front&&p.r===r);
+    forward.push({r,tally:entries.length,placed:entries.filter(p=>isVisible(p.x,p.z)).length,
+      full:entries.filter(p=>done(p.x,p.z)).length});
+  }
+  return {elapsed,forward,placed:points.filter(p=>isVisible(p.x,p.z)).length,
+    full:points.filter(p=>done(p.x,p.z)).length};
+}
+async function frontWarmProbe(d,center){
+  const manager=world.tickingAreaManager,id='grlive:front_probe',start=system.currentTick;
+  const {x,z}=center, points=startupFootprint(x,z);
+  const bounds={dimension:d,from:point(x,z,-80,64,-32),to:point(x,z,63,64,111)};
+  if(!manager?.hasCapacity(bounds))throw Error('Directional probe rectangle unavailable');
+  let timer;
+  let at430;
+  try{
+    const timeout=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('Directional probe load timed out')),200);});
+    await Promise.race([manager.createTickingArea(id,bounds),timeout]);
+    const core=near(x,z,0,0,1);
+    await construct(d,core,900,WARM_BUDGET);
+    const coreTicks=system.currentTick-start;
+    const rank=p=>{
+      if(p.intent==='full')return p.r*20+p.side;
+      if(p.front)return 100+p.r*7+p.side*5;
+      return 230+p.r*22;
+    };
+    const plan=points.map(p=>({...p,intent:p.r<=1||(p.r===2&&p.front&&p.side<=1.4)?'full':'surface'}))
+      .sort((a,b)=>rank(a)-rank(b)||a.x-b.x||a.z-b.z);
+    const needed=p=>p.intent==='full'?!done(p.x,p.z):!isVisible(p.x,p.z);
+    while(system.currentTick-start<760&&plan.some(needed)){
+      if(!at430&&system.currentTick-start>=430)at430=startupSample(points,system.currentTick-start);
+      step(d,plan,WARM_BUDGET);
+      await wait();
+    }
+    at430??=startupSample(points,Math.min(430,system.currentTick-start));
+    const landing=scanLanding(d,x,z)??oceanLanding(d,center);
+    if(!landing||!core.every(p=>done(p.x,p.z)))throw Error('Directional probe missing safe landing');
+    const elapsed=system.currentTick-start;
+    return {coreTicks,at430,final:startupSample(points,elapsed),allTicks:elapsed,landing};
+  }finally{
+    system.clearRun(timer);
+    if(manager.hasTickingArea(id))manager.removeTickingArea(id);
+  }
+}
+async function warmLanding(d,center,radius,progress,atCheckpoint){
   const {x,z}=center,start=system.currentTick;
   const core=near(x,z,0,0,1);
   const targets=near(x,z,0,0,radius).sort((a,b)=>
@@ -658,12 +715,15 @@ async function warmLanding(d,center,radius,progress){
   await construct(d,core,900,WARM_BUDGET,refresh);
   const coreTicks=system.currentTick-start;
   const stop=system.currentTick+WARM_TICKS;
+  let sampled=false;
   while(targets.some(p=>!done(p.x,p.z))&&system.currentTick<stop){
+    if(atCheckpoint&&!sampled&&system.currentTick-start>=430){sampled=true;atCheckpoint(system.currentTick-start);}
     step(d,targets,WARM_BUDGET);
     if(system.currentTick%8===0)refresh();
     await wait();
   }
   await waitForSavedLanding(d,200,x,z);
+  if(atCheckpoint&&!sampled)atCheckpoint(Math.min(430,system.currentTick-start));
   return {coreTicks,ready:targets.filter(p=>done(p.x,p.z)).length,
     target:targets.length,ticks:system.currentTick-start};
 }
@@ -945,17 +1005,23 @@ async function warmProbe(input){
   if(bootstrap||savedSeed()!==undefined)throw Error('Warm probe needs a new test world');
   bootstrap=true;
   try{
-    const [first,second]=input.trim().split(/\s+/,2), skyline=first==='skyline';
-    const seed=selectSeed((skyline?second:first)||'918247736932172523');
+    const [first,second]=input.trim().split(/\s+/,2), skyline=first==='skyline', front=first==='front';
+    const seed=selectSeed((skyline||front?second:first)||'918247736932172523');
     const d=world.getDimension(ID), center=await chooseStartChunk(seed);
-    const start=system.currentTick;
+    if(front){
+      log('WARM PASS '+JSON.stringify({seed,front,...await frontWarmProbe(d,center)}));
+      return;
+    }
+    const start=system.currentTick, footprint=startupFootprint(center.x,center.z);
+    let at430;
     await holdStartArea(d,center,async(radius)=>{
-      const stats=skyline?await skylineWarmProbe(d,center,radius):await warmLanding(d,center,radius);
+      const stats=skyline?await skylineWarmProbe(d,center,radius):await warmLanding(d,center,radius,undefined,
+        elapsed=>{at430=startupSample(footprint,elapsed);});
       if(!near(center.x,center.z,0,0,1).every(p=>done(p.x,p.z)))throw Error('Arrival core incomplete');
       if(seed===GARGAMEL&&(stats.ready!==49||nativeBuilt!==49))throw Error('Gargamel did not finish the bundled 7x7 area');
       const landing=(seed===GARGAMEL?landingForSeed(d,seed):scanLanding(d,center.x,center.z))??oceanLanding(d,center);
       if(!landing)throw Error('Warm test did not find safe ground');
-      log('WARM PASS '+JSON.stringify({seed,landing,skyline,radius,...stats,allTicks:system.currentTick-start,nativeBuilt}));
+      log('WARM PASS '+JSON.stringify({seed,landing,skyline,radius,...stats,at430,final:startupSample(footprint,system.currentTick-start),allTicks:system.currentTick-start,nativeBuilt}));
     },skyline?4:START_RADIUS);
   }finally{bootstrap=false;}
 }
