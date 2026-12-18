@@ -199,7 +199,7 @@ def main():
             (run/"server.properties").write_text(config.replace("GoldenrockBake",site))
             bds(run,[(command,expected)],match=True)
         if os.getenv("WORLD_RADIUS") == "3":
-            for mode in ("slabs","reused"):
+            for mode in ("reused","phased"):
                 walk_world=run/"worlds"/("GoldenrockWalking-"+mode)
                 walk_world.mkdir(parents=True)
                 raw=metadata(918247736932172523,"Goldenrock Walking")

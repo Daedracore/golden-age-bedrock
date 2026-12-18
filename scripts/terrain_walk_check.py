@@ -31,7 +31,7 @@ def walk_probe_assets(bp,mode):
 import { register } from '@minecraft/server-gametest';
 register('grwalk','stream',test=>{
   const player=test.spawnSimulatedPlayer({x:0,y:1,z:0},'GoldenrockWalker');
-  let origin,seen=0,wanted=0,blocked=0,commands=0,late=0,elapsed=0,leftStarter=false;
+  let origin,seen=0,visible=0,wanted=0,blocked=0,commands=0,late=0,elapsed=0,leftStarter=false;
   const steps=system.runInterval(()=>{
     if(!player.isValid){system.clearRun(steps);return;}
     if(player.dimension.id!==ID)return;
@@ -48,11 +48,12 @@ register('grwalk','stream',test=>{
       for(let x=1;x<=4;x++)for(let z=-1;z<=1;z++){
         wanted++;
         if(done(cx+x,cz+z))seen++;
+        if(isVisible(cx+x,cz+z))visible++;
       }
       if(!done(cx+1,cz))late++;
     }
     if(elapsed<500)return;
-    log('WALK COVERAGE '+JSON.stringify({mode:writerMode,seed:world.getDynamicProperty(SEED),commands,blocked,seen,wanted,late,
+    log('WALK COVERAGE '+JSON.stringify({mode:writerMode,seed:world.getDynamicProperty(SEED),commands,blocked,seen,visible,wanted,late,
       leftStarter,distance:Math.round(player.location.x-origin.x),leadUsed:leadLoads}));
     system.clearRun(steps);
     test.succeed();

@@ -5,6 +5,7 @@ import {BetaCaves} from './caves.js';
 import {BetaPopulation,betaBiome} from './population.js';
 import {baseAndPatch,coalesce,EXPLICIT_AIR} from './volumes.js';
 import {completionKey,completed,mark,near} from './chunk-state.js';
+import {streamIntent,verticalBand} from './stream-policy.js';
 import {defaultBetaSeed,startMode} from './start-policy.js';
 
 const ID='goldenrock:beta_live', SEED='grlive:seed', RETURN='grlive:return', AUTO='grlive:starter', ARRIVED='grlive:arrived';
@@ -21,7 +22,8 @@ const say=(p,x)=>{if(p?.isValid)p.sendMessage('§6Goldenrock §r'+x);};
 const coord=v=>Math.floor(v/16);
 const time=()=>Date.now();
 const permutations=new Map();
-let generator,cooperative,active,bootstrap,writerMode='volumes',useCache=true, reusableTile;
+let generator,cooperative,active,bootstrap,writerMode='volumes',useCache=true;
+const reusableTiles=new Map(), generated=new Map();
 let built=0,retries=0,peakPlanStep=0,nativeBuilt=0;
 const anchors=new Map();
 const regionThisTick=new Map();
@@ -38,6 +40,17 @@ function done(x,z) {
   const {region,digit,mask}=completionKey(x,z);
   return completed(regionState(region),digit,mask);
 }
+function surfaceDone(x,z){
+  const {region,digit,mask}=completionKey(x,z);
+  return completed(regionState(region.replace('grlive:done:', 'grlive:surface:')),digit,mask);
+}
+function surfaceCommit(x,z){
+  const {region,digit,mask}=completionKey(x,z), key=region.replace('grlive:done:', 'grlive:surface:');
+  const state=mark(regionState(key),digit,mask);
+  world.setDynamicProperty(key,state);
+  regionThisTick.set(key,state);
+}
+function isVisible(x,z){return done(x,z)||surfaceDone(x,z);}
 function doneCommit(x,z) {
   const {region,digit,mask}=completionKey(x,z);
   const state=mark(regionState(region),digit,mask);
@@ -118,35 +131,50 @@ function* structurePlan(d,p){
     if(!savedFloor(d,p.x,p.z))throw Error('Benchmark structure placement was not synchronous');
   }finally{manager.delete(template);}
 }
-function clearReusableTile(){
-  const previous=reusableTile;
-  reusableTile=undefined;
-  if(previous)world.structureManager.delete(previous.template);
+function clearReusableTile(phase){
+  const keys=phase?[phase]:Array.from(reusableTiles.keys());
+  for(const key of keys){
+    const previous=reusableTiles.get(key);
+    reusableTiles.delete(key);
+    if(previous)world.structureManager.delete(previous.template);
+  }
 }
-function* reusedStructurePlan(d,p){
+function* getChunkData(p,phase){
+  const key=p.x+','+p.z,stored=generated.get(key);
+  if(stored)return stored;
   core();
-  const data=yield* cooperative(p.x,p.z), manager=world.structureManager;
-  if(!reusableTile)reusableTile={
-    template:manager.createEmpty('grlive:reuse_chunk',{x:16,y:128,z:16}),
-    shadow:new Uint8Array(32768),
-  };
-  const {template,shadow}=reusableTile;
+  const data=yield* cooperative(p.x,p.z);
+  if(phase==='surface'){
+    generated.set(key,data);
+    if(generated.size>48)generated.delete(generated.keys().next().value);
+  }
+  return data;
+}
+function* reusedStructurePlan(d,p,phase='full'){
+  const data=yield* getChunkData(p,phase), manager=world.structureManager;
+  const {from,to}=verticalBand(phase);
+  let tile=reusableTiles.get(phase);
+  if(!tile){
+    tile={template:manager.createEmpty('grlive:reuse_'+phase,{x:16,y:to-from,z:16}),shadow:new Uint8Array(32768)};
+    reusableTiles.set(phase,tile);
+  }
+  const {template,shadow}=tile;
   try{
     for(let x=0;x<16;x++)for(let z=0;z<16;z++){
       const start=blockIndex(x,0,z);
-      for(let y=0;y<128;y++){
+      for(let y=from;y<to;y++){
         const i=start+y,id=data[i];
         if(id===shadow[i])continue;
-        template.setBlockPermutation({x,y,z},permutationFor(id));
-        // Update the shadow after every successful change so cancellation can reuse a partially prepared tile.
+        template.setBlockPermutation({x,y:y-from,z},permutationFor(id));
         shadow[i]=id;
       }
       if((z&3)===3)yield;
     }
-    manager.place(template,d,point(p.x,p.z,0,0,0),{includeEntities:false});
-    if(!savedFloor(d,p.x,p.z))throw Error('Reusable structure placement was not synchronous');
+    manager.place(template,d,point(p.x,p.z,0,from,0),{includeEntities:false});
+    if(phase!=='surface'&&!savedFloor(d,p.x,p.z))throw Error('Reusable structure placement was not synchronous');
+    if(phase!=='surface')generated.delete(p.x+','+p.z);
   }catch(e){
-    clearReusableTile();
+    clearReusableTile(phase);
     throw e;
   }
 }
@@ -175,10 +203,12 @@ function step(d,candidates,budget=6) {
   try {
     while(time()-start<budget) {
       if(!active){
-        const next=candidates.find(p=>!done(p.x,p.z)&&loaded(d,p.x,p.z));
+        const next=candidates.find(p=>!(p.intent==='surface'?isVisible(p.x,p.z):done(p.x,p.z))&&loaded(d,p.x,p.z));
         if(!next)return;
         if(stampStarter(d,next))continue;
-        active={...next,work:writerMode==='reused'?reusedStructurePlan(d,next):writerMode==='structure'?structurePlan(d,next):plan(next),pending:undefined};
+        const phase=writerMode==='phased'?(next.intent==='surface'?'surface':surfaceDone(next.x,next.z)?'below':'full'):'full';
+        const work=writerMode==='reused'||writerMode==='phased'?reusedStructurePlan(d,next,phase):writerMode==='structure'?structurePlan(d,next):plan(next);
+        active={...next,phase,work,pending:undefined};
       }
       const p=active;
       if(checked!==p){
@@ -190,7 +220,12 @@ function step(d,candidates,budget=6) {
         p.pending=p.work.next();
         peakPlanStep=Math.max(peakPlanStep,time()-startPlan);
       }
-      if(p.pending.done){doneCommit(p.x,p.z);active=undefined;continue;}
+      if(p.pending.done){
+        if(p.phase==='surface')surfaceCommit(p.x,p.z);
+        else doneCommit(p.x,p.z);
+        active=undefined;
+        continue;
+      }
       if(p.pending.value!==undefined)write(d,p,p.pending.value);
       p.pending=undefined;
     }
@@ -229,9 +264,10 @@ function rollingLead(d,position){
 }
 function view(d) {
   const locations=new Map();
-  const offer=(p,score)=>{
+  const offer=(p,score,requested)=>{
+    const intent=writerMode==='phased'?requested:'full';
     const key=p.x+','+p.z, previous=locations.get(key);
-    if(!previous||previous.score>score)locations.set(key,{x:p.x,z:p.z,score});
+    if(!previous||(intent==='full'&&previous.intent!=='full')||(previous.intent===intent&&previous.score>score))locations.set(key,{x:p.x,z:p.z,score,intent});
   };
   let lead;
   const players=world.getAllPlayers();
@@ -270,11 +306,15 @@ function view(d) {
     for(const q of near(cx,cz,0,0,4)){
       const dx=q.x-cx,dz=q.z-cz,ring=Math.max(Math.abs(dx),Math.abs(dz));
       const front=vx*dx+vz*dz;
-      offer(q,128*ring+q.score-(ring>2&&front>0?90:0));
+      const priority=streamIntent(dx,dz,vx,vz);
+      offer(q,writerMode==='phased'?priority.rank:128*ring+q.score-(ring>2&&front>0?90:0),priority.intent);
     }
     if(vx||vz)for(const q of near(cx+vx*4,cz+vz*4,0,0,2)){
       const ring=Math.max(Math.abs(q.x-cx),Math.abs(q.z-cz));
-      if(ring>4)offer(q,128*ring+q.score-120);
+      if(ring>4){
+        const priority=streamIntent(q.x-cx,q.z-cz,vx,vz);
+        offer(q,writerMode==='phased'?priority.rank:128*ring+q.score-120,priority.intent);
+      }
     }
   }
   for(const id of anchors.keys())if(!ids.has(id))anchors.delete(id);
