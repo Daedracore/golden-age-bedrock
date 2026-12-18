@@ -23,3 +23,13 @@ export function streamIntent(dx: number,dz: number,vx: number,vz: number): Strea
     if(ring===2&&vx===0&&vz===0)return {intent:"full",rank:120+distance};
     return {intent:"surface",rank:168+ring*22+penalty+lateral*5-forward*3};
 }
+
+export function cameraPriorityRank(priority: StreamPriority,dx: number,dz: number,lookX: number,lookZ: number): number {
+    if(priority.intent==="full")return priority.rank;
+    const eyeLength=lookX*lookX+lookZ*lookZ;
+    if(eyeLength<.065)return priority.rank;
+    const forward=dx*lookX+dz*lookZ;
+    if(forward<=0)return priority.rank+135;
+    const aligned=forward*forward/((dx*dx+dz*dz)*eyeLength);
+    return Math.max(183,priority.rank+Math.round(88-177*aligned));
+}

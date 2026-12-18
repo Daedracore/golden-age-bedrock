@@ -5,7 +5,7 @@ import {BetaCaves} from './caves.js';
 import {BetaPopulation,betaBiome} from './population.js';
 import {baseAndPatch,coalesce,EXPLICIT_AIR} from './volumes.js';
 import {completionKey,completed,mark,near} from './chunk-state.js';
-import {streamIntent,verticalBand,SURFACE_Y} from './stream-policy.js';
+import {cameraPriorityRank,streamIntent,verticalBand,SURFACE_Y} from './stream-policy.js';
 import {hiddenRock} from './visible-faces.js';
 import {defaultBetaSeed,startMode} from './start-policy.js';
 
@@ -30,7 +30,7 @@ const reusableTiles=new Map(), generated=new Map();
 let built=0,retries=0,peakPlanStep=0,nativeBuilt=0;
 const anchors=new Map();
 const regionCache=new Map(), unloadedUntil=new Map(), queuedData=new Set();
-let future, futureBuilt=0, futureUsed=0, allowFuture=false, leadKey, leadPending=false, nextLeadTick=0, lastTickAt, smoothTick=50, leadLoads=0;
+let future, futureBuilt=0, futureUsed=0, allowFuture=false, useCameraCone=false, leadKey, leadPending=false, nextLeadTick=0, lastTickAt, smoothTick=50, leadLoads=0;
 const LEAD_ID='grlive:lead';
 
 
@@ -357,7 +357,7 @@ function view(d) {
       }
       continue;
     }
-    let vx=0,vz=0,viewX=0,viewZ=0;
+    let vx=0,vz=0,viewX=0,viewZ=0,facingX=0,facingZ=0;
     if(anchor) {
       const dx=pos.x-anchor.last.x,dz=pos.z-anchor.last.z;
       anchor.dx=(anchor.dx??0)*.88+dx*.12;
@@ -375,6 +375,14 @@ function view(d) {
           lead??={cx,cz,vx:viewX,vz:viewZ};
         }
       }
+      if(useCameraCone){
+        if(anchor.lookTick===undefined||system.currentTick-anchor.lookTick>=4){
+          const angle=p.getViewDirection();
+          anchor.lookTick=system.currentTick;
+          anchor.lookX=angle.x;anchor.lookZ=angle.z;
+        }
+        facingX=anchor.lookX;facingZ=anchor.lookZ;
+      }
       anchor.last=pos;
       if((p.isOnGround||p.isSwimming)&&pos.y>=1)anchor.safe=pos;
     }
@@ -383,7 +391,7 @@ function view(d) {
       const dx=q.x-cx,dz=q.z-cz,ring=Math.max(Math.abs(dx),Math.abs(dz));
       const front=vx*dx+vz*dz;
       const priority=streamIntent(dx,dz,vx,vz);
-      const rank=priority.rank-(priority.intent==='surface'&&(viewX*dx+viewZ*dz)>0?28:0);
+      const rank=useCameraCone?cameraPriorityRank(priority,dx,dz,facingX,facingZ):priority.rank-(priority.intent==='surface'&&(viewX*dx+viewZ*dz)>0?28:0);
       offer(q,stagedWriter()?rank:128*ring+q.score-(ring>2&&front>0?90:0),priority.intent);
     }
     const hx=vx||vz?vx:viewX, hz=vx||vz?vz:viewZ, reach=stagedWriter()?5:4;
@@ -391,7 +399,8 @@ function view(d) {
       const ring=Math.max(Math.abs(q.x-cx),Math.abs(q.z-cz));
       if(ring>4){
         const priority=streamIntent(q.x-cx,q.z-cz,hx,hz);
-        offer(q,stagedWriter()?priority.rank:128*ring+q.score-120,priority.intent);
+        const rank=useCameraCone?cameraPriorityRank(priority,q.x-cx,q.z-cz,facingX,facingZ):priority.rank;
+        offer(q,stagedWriter()?rank:128*ring+q.score-120,priority.intent);
       }
     }
   }

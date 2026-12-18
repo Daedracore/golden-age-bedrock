@@ -233,8 +233,8 @@ def main():
                 else:
                     bds(run,[(start_walk,"WALK COVERAGE")],match=True)
         if os.getenv("GOLDENROCK_LONG_WALK")=="1":
-            for ahead in (False,True):
-                label="GoldenrockLongWalk-"+("ahead" if ahead else "normal")
+            for camera in (False,True):
+                label="GoldenrockLongWalk-"+("camera" if camera else "normal")
                 walk_world=run/"worlds"/label
                 walk_world.mkdir(parents=True)
                 raw=metadata(918247736932172523,label)
@@ -244,7 +244,7 @@ def main():
                     raw=raw[:off]+bytes(8)+raw[off+8:]
                 (walk_world/"level.dat").write_bytes(raw)
                 pack_refs(BUILD/"packs",walk_world)
-                walk_probe_assets(walk_world/"behavior_packs"/"BP","phased",long_run=True,ahead=ahead)
+                walk_probe_assets(walk_world/"behavior_packs"/"BP","phased",long_run=True,camera=camera)
                 (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
                 bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","WALK COVERAGE")],match=True)
         (run/"server.properties").write_text(config)
