@@ -638,10 +638,7 @@ async function holdStartArea(d,center,work,radius=1) {
     const {from,to}=options;
     return area(d,'grlive_boot',`${from.x} 64 ${from.z} ${to.x} 64 ${to.z}`,()=>work(radius));
   }
-  if(radius>1&&!manager.hasCapacity(options)){
-    radius=1;
-    options=optionsFor(1);
-  }
+  while(radius>1&&!manager.hasCapacity(options))options=optionsFor(--radius);
   let timer;
   try {
     const timeout=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('Beta spawn area did not load.')),200);});
@@ -669,6 +666,30 @@ async function warmLanding(d,center,radius,progress){
   await waitForSavedLanding(d,200,x,z);
   return {coreTicks,ready:targets.filter(p=>done(p.x,p.z)).length,
     target:targets.length,ticks:system.currentTick-start};
+}
+// Diagnostic only: prototype an exact outer band under a fixed join budget.
+async function skylineWarmProbe(d,center,radius) {
+  const start=system.currentTick, {x,z}=center;
+  const ring=p=>Math.max(Math.abs(p.x-x),Math.abs(p.z-z));
+  const nearSafe=near(x,z,0,0,1);
+  const plan=near(x,z,0,0,radius).sort((a,b)=>ring(a)-ring(b)||a.score-b.score)
+    .map(p=>({...p,intent:ring(p)<=2?'full':'surface'}));
+  await construct(d,nearSafe,900,WARM_BUDGET);
+  const coreTicks=system.currentTick-start;
+  const needed=p=>p.intent==='full'?!done(p.x,p.z):!isVisible(p.x,p.z);
+  while(system.currentTick-start<430&&plan.some(needed)){
+    step(d,plan,WARM_BUDGET);
+    await wait();
+  }
+  await waitForSavedLanding(d,200,x,z);
+  const rims=[];
+  for(let r=0;r<=radius;r++){
+    const entries=plan.filter(p=>ring(p)===r);
+    rims.push({r,tally:entries.length,full:entries.filter(p=>done(p.x,p.z)).length,
+      placed:entries.filter(p=>isVisible(p.x,p.z)).length});
+  }
+  return {coreTicks,ready:plan.filter(p=>done(p.x,p.z)).length,target:plan.length,
+    visible:plan.filter(p=>isVisible(p.x,p.z)).length,rims,ticks:system.currentTick-start};
 }
 function oceanLanding(d,center){
   // Rare landless seed: build a small platform at sea level, but only in clear air.
@@ -924,17 +945,18 @@ async function warmProbe(input){
   if(bootstrap||savedSeed()!==undefined)throw Error('Warm probe needs a new test world');
   bootstrap=true;
   try{
-    const seed=selectSeed(input.trim()||'918247736932172523');
+    const [first,second]=input.trim().split(/\s+/,2), skyline=first==='skyline';
+    const seed=selectSeed((skyline?second:first)||'918247736932172523');
     const d=world.getDimension(ID), center=await chooseStartChunk(seed);
     const start=system.currentTick;
     await holdStartArea(d,center,async(radius)=>{
-      const stats=await warmLanding(d,center,radius);
+      const stats=skyline?await skylineWarmProbe(d,center,radius):await warmLanding(d,center,radius);
       if(!near(center.x,center.z,0,0,1).every(p=>done(p.x,p.z)))throw Error('Arrival core incomplete');
       if(seed===GARGAMEL&&(stats.ready!==49||nativeBuilt!==49))throw Error('Gargamel did not finish the bundled 7x7 area');
       const landing=(seed===GARGAMEL?landingForSeed(d,seed):scanLanding(d,center.x,center.z))??oceanLanding(d,center);
       if(!landing)throw Error('Warm test did not find safe ground');
-      log('WARM PASS '+JSON.stringify({seed,landing,...stats,allTicks:system.currentTick-start,nativeBuilt}));
-    },START_RADIUS);
+      log('WARM PASS '+JSON.stringify({seed,landing,skyline,radius,...stats,allTicks:system.currentTick-start,nativeBuilt}));
+    },skyline?4:START_RADIUS);
   }finally{bootstrap=false;}
 }
 async function writerBench(mode){
