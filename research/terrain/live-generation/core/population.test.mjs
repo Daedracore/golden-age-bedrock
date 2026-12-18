@@ -27,7 +27,7 @@ test('population is reproducible across exploration order and changes only eligi
       seen.add(id);
       if(oreIds.has(id))assert.equal(initial[i],1);
       else if(treeIds.has(id))assert.equal(initial[i],0);
-      else assert.deepEqual([initial[i],id],[2,3]);
+      else assert((id===3&&[1,2].includes(initial[i]))||(id===13&&initial[i]===1));
     }
     return [x+','+z,populated];
   }));

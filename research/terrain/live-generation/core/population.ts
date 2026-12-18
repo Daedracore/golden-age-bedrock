@@ -25,7 +25,7 @@ export const trees={oak:[17,18],birch:[130,131],spruce:[132,133]} as const;
 type Species=keyof typeof trees;
 type Tree={x:number,y:number,z:number,height:number,species:Species,pattern:number};
 type Vein={id:number,x:number,y:number,z:number,size:number,theta:number,dy1:number,dy2:number,shape:number[]};
-type Source={ores:Vein[],trees:Tree[]};
+type Source={pockets:Vein[],ores:Vein[],trees:Tree[]};
 const chunk=(v:number)=>Math.floor(v/16);
 const field=(x:number,y:number,z:number)=>(x*5+z)*17+y;
 const local=(v:number)=>v-chunk(v)*16;
@@ -74,18 +74,25 @@ export class BetaPopulation {
     const key=cx+','+cz;
     const prior=this.sources.get(key);
     if(prior)return prior;
-    const ores:Vein[]=[], grove:Tree[]=[];
+    const ores:Vein[]=[],pockets:Vein[]=[],grove:Tree[]=[];
     const ox=cx*16,oz=cz*16;
     // Isolate streams from population features we do not implement yet so
     // adding dungeons or lakes later cannot reshuffle already-saved chunks.
     const o=this.rng(cx,cz,0x726f636b6e6f6973n);
-    for(const rule of oreRules)for(let n=0;n<rule.attempts;n++){
-      const x=ox+8+o.nextInt(16);
-      const y=rule.height?o.nextInt(rule.height):o.nextInt(16)+o.nextInt(16);
-      const z=oz+8+o.nextInt(16), theta=o.nextDouble()*Math.PI, dy1=o.nextInt(3)-2,dy2=o.nextInt(3)-2;
-      const shape=Array.from({length:rule.size+1},()=>o.nextDouble());
-      ores.push({id:rule.id,size:rule.size,x,y,z,theta,dy1,dy2,shape});
-    }
+    const p=this.rng(cx,cz,0x6469727470617463n);
+    const vein=(random:JavaRandom,id:number,size:number,height:number):Vein=>{
+      const x=ox+8+random.nextInt(16);
+      const y=height?random.nextInt(height):random.nextInt(16)+random.nextInt(16);
+      const z=oz+8+random.nextInt(16),theta=random.nextDouble()*Math.PI;
+      // Original Beta's vein endpoints start 2–4 blocks above the attempted
+      // elevation, not below. Seed offsets stay independent of tree RNG.
+      const dy1=random.nextInt(3)+2,dy2=random.nextInt(3)+2;
+      const shape=Array.from({length:size+1},()=>random.nextDouble());
+      return {id,size,x,y,z,theta,dy1,dy2,shape};
+    };
+    for(let n=0;n<20;n++)pockets.push(vein(p,3,32,128));
+    for(let n=0;n<10;n++)pockets.push(vein(p,13,32,128));
+    for(const rule of oreRules)for(let n=0;n<rule.attempts;n++)ores.push(vein(o,rule.id,rule.size,rule.height));
 
     const rng=this.rng(cx,cz,0x6272616e63686573n);
     const cluster=rng.nextInt(5);
@@ -109,7 +116,7 @@ export class BetaPopulation {
       roots.add(x+','+z);
     }
 
-    const src={ores,trees:grove};
+    const src={pockets,ores,trees:grove};
     this.sources.set(key,src);
     if(this.sources.size>128)this.sources.delete(this.sources.keys().next().value!);
     return src;
@@ -124,12 +131,24 @@ export class BetaPopulation {
     const x0=cx*16,z0=cz*16;
     // Origin positions are offset +8 and no feature radius can reach behind
     // the origin chunk. A target is touched by four sources in fixed order.
+    const neighboring:Source[]=[];
     for(let x=cx-1;x<=cx;x++)for(let z=cz-1;z<=cz;z++){
-      const src=this.source(x,z);
+      neighboring.push(this.source(x,z));
       yield;
+    }
+    const intersects=(v:Vein)=>{
+      const reach=8+3*v.size/16;
+      return Math.abs(v.x-(x0+7.5))<reach&&Math.abs(v.z-(z0+7.5))<reach;
+    };
+    for(const src of neighboring)for(let i=0;i<src.pockets.length;i++){
+      const v=src.pockets[i];
+      if(intersects(v))this.applyVein(v,x0,z0,blocks);
+      if((i&7)===7)yield;
+    }
+    for(const src of neighboring){
       for(let i=0;i<src.ores.length;i++){
         const v=src.ores[i];
-        if(Math.abs(v.x-(x0+7.5))<13&&Math.abs(v.z-(z0+7.5))<13)this.applyVein(v,x0,z0,blocks);
+        if(intersects(v))this.applyVein(v,x0,z0,blocks);
         if((i&7)===7)yield;
       }
       for(const tree of src.trees)this.applyTree(tree,x0,z0,blocks);
