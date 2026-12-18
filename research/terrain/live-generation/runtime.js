@@ -5,7 +5,7 @@ import {BetaCaves} from './caves.js';
 import {coalesce} from './volumes.js';
 import {completionKey,completed,mark,near} from './chunk-state.js';
 
-const ID='goldenrock:beta_live', SEED='grlive:seed', RETURN='grlive:return';
+const ID='goldenrock:beta_live', SEED='grlive:seed', RETURN='grlive:return', AUTO='grlive:starter', ARRIVED='grlive:arrived';
 const names={
   1:'stone',2:'grass_block',3:'dirt',7:'bedrock',9:'water',10:'lava',
   12:'sand',13:'gravel',24:'sandstone',79:'ice'
@@ -19,6 +19,7 @@ const permutations=new Map();
 let generator,active,bootstrap;
 let built=0,retries=0;
 const anchors=new Map();
+const fogStates=new Map();
 
 function done(x,z) {
   const {region,digit,mask}=completionKey(x,z);
@@ -95,12 +96,33 @@ function step(d,candidates,budget=6) {
     throw e;
   }
 }
+const fogLevels=[['distant',8],['middle',5],['close',3],['frontier',1]];
+function setFog(p,cx,cz) {
+  const elapsed=system.currentTick, state=fogStates.get(p.id);
+  if(state && elapsed-state.checked<10) return;
+  const chosen=fogLevels.find(([_,radius])=>near(cx,cz,0,0,radius).every(q=>done(q.x,q.z)))?.[0]??'frontier';
+  if(state?.name===chosen){state.checked=elapsed;return;}
+  if(state && fogLevels.findIndex(x=>x[0]===chosen)<fogLevels.findIndex(x=>x[0]===state.name) && elapsed-state.changed<60){
+    state.checked=elapsed;
+    return;
+  }
+  try{
+    try{p.runCommand('fog @s remove grlive_distance');}catch{}
+    p.runCommand('fog @s push goldenrock:'+chosen+' grlive_distance');
+    fogStates.set(p.id,{name:chosen,checked:elapsed,changed:elapsed});
+  }catch{fogStates.set(p.id,{name:chosen,checked:elapsed,changed:elapsed});}
+}
+function clearFog(p){
+  if(!fogStates.has(p.id))return;
+  try{p.runCommand('fog @s remove grlive_distance');}catch{}
+  fogStates.delete(p.id);
+}
 function view(d) {
   const locations=[];
   const players=world.getAllPlayers();
   const ids=new Set();
   for(const p of players){
-    if(p.dimension.id!==ID)continue;
+    if(p.dimension.id!==ID){clearFog(p);continue;}
     ids.add(p.id);
     const pos=p.location, cx=coord(pos.x),cz=coord(pos.z);
     let anchor=anchors.get(p.id);
@@ -121,9 +143,14 @@ function view(d) {
       anchor.last=pos;
       if((p.isOnGround||p.isSwimming)&&pos.y>=1)anchor.safe=pos;
     }
-    locations.push(...near(cx,cz,vx,vz));
+    setFog(p,cx,cz);
+    locations.push(...near(cx,cz,vx,vz,4));
+    // Forward reach without making every simulation-loaded chunk equally urgent.
+    if(vx||vz)for(const q of near(cx+vx*3,cz+vz*3,0,0,2))
+      locations.push({...q,score:q.score+24});
   }
   for(const id of anchors.keys())if(!ids.has(id))anchors.delete(id);
+  for(const id of fogStates.keys())if(!ids.has(id))fogStates.delete(id);
   return locations.sort((a,b)=>a.score-b.score);
 }
 function scanLanding(d, cx,cz) {
@@ -147,11 +174,11 @@ async function area(d,name,box,work) {
   try{return await work();}
   finally{try{d.runCommand('tickingarea remove '+name);}catch{}}
 }
-async function construct(d,targets,maxTicks=900) {
+async function construct(d,targets,maxTicks=900,budget=6) {
   const start=system.currentTick;
   while(targets.some(p=>!done(p.x,p.z))){
-    if(system.currentTick-start>=maxTicks)throw Error('Terrain did not finish loading');
-    step(d,targets);
+    if(system.currentTick-start>=maxTicks)throw Error('Terrain did not finish loading: '+targets.filter(p=>!done(p.x,p.z)).map(p=>p.x+','+p.z+':'+loaded(d,p.x,p.z)).join(' '));
+    step(d,targets,budget);
     await wait();
   }
   return system.currentTick-start;
@@ -168,12 +195,17 @@ async function enter(p,input) {
     const candidates=near(0,0,0,0,1);
     await area(d,'grlive_boot','-16 64 -16 31 64 31',async()=>{
       await construct(d,candidates);
-      const landing=scanLanding(d,0,0);
+      const scenic={x:8.5,y:77,z:14.5};
+      const scenicOk=seed==='-1623774494'&&d.getBlock({x:8,y:76,z:14})?.typeId==='minecraft:grass_block'&&
+        d.getBlock(scenic)?.typeId==='minecraft:air'&&d.getBlock({...scenic,y:78})?.typeId==='minecraft:air';
+      const landing=scenicOk?scenic:scanLanding(d,0,0);
       if(!landing)throw Error('No safe dry spawn near the origin for this seed.');
       if(!p.isValid||p.dimension.id!==from.dimension)return;
       p.setDynamicProperty(RETURN,JSON.stringify(from));
       anchors.set(p.id,{safe:landing,last:landing});
-      p.teleport(landing,{dimension:d});
+      p.teleport(landing,{dimension:d,rotation:{x:5,y:30}});
+      p.setDynamicProperty(ARRIVED,true);
+      setFog(p,coord(landing.x),coord(landing.z));
       await wait();await wait();
       say(p,'Live Beta terrain. Caves are in; trees and ore population are not. Type /scriptevent grlive:exit to leave.');
     });
@@ -186,6 +218,7 @@ function exit(p) {
     const {x,y,z,dimension}=JSON.parse(saved);
     p.teleport({x,y,z},{dimension:world.getDimension(dimension)});
   } else p.teleport(world.getDefaultSpawnLocation(),{dimension:world.getDimension('overworld')});
+  clearFog(p);
   p.setDynamicProperty(RETURN,undefined);
   anchors.delete(p.id);
 }
@@ -245,6 +278,51 @@ async function walkProbe(input){
     });
   }finally{bootstrap=false;}
 }
+async function prefill(args){
+  if(bootstrap)throw Error('Writer is busy');
+  bootstrap=true;
+  try{
+    const [input='gargamel',limit='10',tileBudget='9']=args.trim().split(/\s+/);
+    const radius=Number(limit);
+    if(!Number.isInteger(radius)||radius<2||radius>16)throw Error('Radius must be 2 to 16');
+    const seed=selectSeed(input), d=world.getDimension(ID);
+    const start=system.currentTick, before=built;
+    let tiles=0;
+    for(let x=-radius;x<=radius;x+=7)for(let z=-radius;z<=radius;z+=7){
+      const xmax=Math.min(radius,x+6), zmax=Math.min(radius,z+6);
+      const targets=[];
+      for(let ax=x;ax<=xmax;ax++)for(let az=z;az<=zmax;az++)targets.push({x:ax,z:az});
+      if(targets.every(q=>done(q.x,q.z)))continue;
+      const box=`${x*16} 64 ${z*16} ${xmax*16+15} 64 ${zmax*16+15}`;
+      await area(d,'grlive_stage_'+(x+radius)+'_'+(z+radius),box,async()=>construct(d,targets,500,18));
+      log('PREFILL TILE '+x+','+z+' written='+ (built-before));
+      if(++tiles>=Number(tileBudget)&&!near(0,0,0,0,radius).every(q=>done(q.x,q.z))){
+        log('PREFILL CHECKPOINT '+(built-before));
+        return;
+      }
+    }
+    if(!near(0,0,0,0,radius).every(q=>done(q.x,q.z)))throw Error('Incomplete prefill');
+    await area(d,'grlive_verify','-16 64 -16 31 64 31',async()=>{
+      for(let waitCount=0;!loaded(d,0,0)&&waitCount<200;waitCount++)await wait();
+      if(!loaded(d,0,0)||!scanLanding(d,0,0))throw Error('Starter had no safe spawn');
+    });
+    world.getDimension('overworld').runCommand('gamerule showcoordinates true');
+    world.setDynamicProperty(AUTO,seed);
+    log('PREFILL READY '+JSON.stringify({seed,radius,total:(2*radius+1)**2,newChunks:built-before,ticks:system.currentTick-start}));
+  } finally {bootstrap=false;}
+}
+world.afterEvents.playerSpawn.subscribe(e=>{
+  if(!e.initialSpawn)return;
+  system.run(async()=>{
+    const p=e.player, seed=world.getDynamicProperty(AUTO);
+    if(typeof seed!=='string'||!p.isValid||p.dimension.id!== 'minecraft:overworld'||
+       p.getDynamicProperty(ARRIVED)===true)return;
+    try{
+      for(let i=0;bootstrap&&p.isValid&&i<200;i++)await wait();
+      if(p.isValid&&p.dimension.id==='minecraft:overworld')await enter(p,seed);
+    }catch(error){log('Auto arrival failed '+error);say(p,'Automatic arrival failed. Try /scriptevent grlive:enter gargamel.');}
+  });
+});
 async function nether(){
   const d=world.getDimension('nether');
   await area(d,'grlive_nether','0 64 0 15 64 15',async()=>{
@@ -275,6 +353,7 @@ system.afterEvents.scriptEventReceive.subscribe(e=>{
       else if(!e.sourceEntity&&e.id==='grlive:probe')await probe(e.message);
       else if(!e.sourceEntity&&e.id==='grlive:nether')await nether();
       else if(!e.sourceEntity&&e.id==='grlive:walkprobe')await walkProbe(e.message);
+      else if(!e.sourceEntity&&e.id==='grlive:prefill')await prefill(e.message);
     }catch(e){log('ERROR '+e+' '+e.stack);say(p,String(e));}
   });
 });

@@ -6,11 +6,11 @@ const out=process.argv[2];
 if(!out)throw Error('Supply a new empty build directory');
 mkdirSync(out);
 for(const name of ['scripts','dimensions'])mkdirSync(path.join(out,name));
-const header={name:'Goldenrock Live Terrain Prototype',description:'Experimental live Beta terrain for new disposable worlds only.',
-  min_engine_version:[1,26,70],uuid:'ae93bf43-cac6-4c52-a19d-38a202759177',version:[0,2,0]};
+const header={name:'Goldenrock Gargamel Horizon',description:'Experimental live Beta terrain for new disposable worlds only.',
+  min_engine_version:[1,26,70],uuid:'2a70de22-2dd2-44b4-8c2a-c9b8d12202e2',version:[0,3,0]};
 const manifest={format_version:2,header,modules:[
-  {type:'data',uuid:'e4d61dba-28d0-48ab-b0a6-c1fee625c163',version:[0,2,0]},
-  {type:'script',language:'javascript',entry:'scripts/main.js',uuid:'482e5940-3164-4173-82c6-c49419d8e9a0',version:[0,2,0]}
+  {type:'data',uuid:'0307ce19-3482-485e-a68b-8f72bdb0172d',version:[0,3,0]},
+  {type:'script',language:'javascript',entry:'scripts/main.js',uuid:'15c35ab1-64e2-41cd-96da-4bdcba36ccc9',version:[0,3,0]}
 ],dependencies:[{module_name:'@minecraft/server',version:'2.11.0'}]};
 const dimension={format_version:'1.26.50','minecraft:dimension':{description:{identifier:'goldenrock:beta_live'},components:{
   'minecraft:generation':{generator_type:'void'},
