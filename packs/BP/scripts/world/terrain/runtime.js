@@ -24,15 +24,25 @@ const permutations=new Map();
 let generator,cooperative,active,bootstrap,benchmarkStructure=false,useCache=true;
 let built=0,retries=0,peakPlanStep=0,nativeBuilt=0;
 const anchors=new Map();
+const regionThisTick=new Map();
+let regionTick=-1, leadKey, leadPending=false, nextLeadTick=0, lastTickAt, smoothTick=50, leadLoads=0;
+const LEAD_ID='grlive:lead';
 
 
+function regionState(region){
+  if(system.currentTick!==regionTick){regionThisTick.clear();regionTick=system.currentTick;}
+  if(!regionThisTick.has(region))regionThisTick.set(region,world.getDynamicProperty(region));
+  return regionThisTick.get(region);
+}
 function done(x,z) {
   const {region,digit,mask}=completionKey(x,z);
-  return completed(world.getDynamicProperty(region),digit,mask);
+  return completed(regionState(region),digit,mask);
 }
 function doneCommit(x,z) {
   const {region,digit,mask}=completionKey(x,z);
-  world.setDynamicProperty(region,mark(world.getDynamicProperty(region),digit,mask));
+  const state=mark(regionState(region),digit,mask);
+  world.setDynamicProperty(region,state);
+  regionThisTick.set(region,state);
   built++;
 }
 function selectSeed(input) {
@@ -159,8 +169,39 @@ function step(d,candidates,budget=6) {
     throw e;
   }
 }
+function rollingLead(d,position){
+  const now=system.currentTick;
+  if(leadPending||now<nextLeadTick)return;
+  try{
+    const manager=world.tickingAreaManager;
+    if(!manager)return;
+    const current=manager.hasTickingArea(LEAD_ID);
+    if(!position){
+      if(current)manager.removeTickingArea(LEAD_ID);
+      leadKey=undefined;
+      return;
+    }
+    const {cx,cz,vx,vz}=position;
+    const a=Math.floor((cx+vx*4)/2)*2, b=Math.floor((cz+vz*4)/2)*2, key=a+','+b;
+    if(leadKey===key&&current)return;
+    nextLeadTick=now+40;
+    // No need to pin an area the engine already loaded or the writer already filled.
+    if(near(a,b,0,0,1).every(q=>done(q.x,q.z)||loaded(d,q.x,q.z)))return;
+    if(current)manager.removeTickingArea(LEAD_ID);
+    leadKey=undefined;
+    const options={dimension:d,from:point(a,b,-32,64,-32),to:point(a,b,47,64,47)};
+    if(!manager.hasCapacity(options))return;
+    leadPending=true;
+    manager.createTickingArea(LEAD_ID,options).then(()=>{leadKey=key;leadLoads++;},()=>{}).finally(()=>{leadPending=false;});
+  }catch(e){leadPending=false;log('Ahead-of-player load skipped: '+e);}
+}
 function view(d) {
-  const locations=[];
+  const locations=new Map();
+  const offer=(p,score)=>{
+    const key=p.x+','+p.z, previous=locations.get(key);
+    if(!previous||previous.score>score)locations.set(key,{x:p.x,z:p.z,score});
+  };
+  let lead;
   const players=world.getAllPlayers();
   const ids=new Set();
   for(const p of players){
@@ -181,19 +222,32 @@ function view(d) {
     }
     let vx=0,vz=0;
     if(anchor) {
-      vx=Math.sign(pos.x-anchor.last.x);vz=Math.sign(pos.z-anchor.last.z);
+      const dx=pos.x-anchor.last.x,dz=pos.z-anchor.last.z;
+      anchor.dx=(anchor.dx??0)*.88+dx*.12;
+      anchor.dz=(anchor.dz??0)*.88+dz*.12;
+      const speed=Math.max(Math.abs(anchor.dx),Math.abs(anchor.dz));
+      if(speed>.035){
+        vx=Math.abs(anchor.dx)>.4*speed?Math.sign(anchor.dx):0;
+        vz=Math.abs(anchor.dz)>.4*speed?Math.sign(anchor.dz):0;
+        lead??={cx,cz,vx,vz};
+      }
       anchor.last=pos;
       if((p.isOnGround||p.isSwimming)&&pos.y>=1)anchor.safe=pos;
     }
-    // The immediate square always wins over any distant speculative work.
-    locations.push(...near(cx,cz,vx*3,vz*3,4).map(q=>({...q,score:q.score+128*Math.max(Math.abs(q.x-cx),Math.abs(q.z-cz))})));
+    // Keep the surroundings safe first; then favor the visible corridor ahead.
+    for(const q of near(cx,cz,0,0,4)){
+      const dx=q.x-cx,dz=q.z-cz,ring=Math.max(Math.abs(dx),Math.abs(dz));
+      const front=vx*dx+vz*dz;
+      offer(q,128*ring+q.score-(ring>2&&front>0?90:0));
+    }
     if(vx||vz)for(const q of near(cx+vx*4,cz+vz*4,0,0,2)){
       const ring=Math.max(Math.abs(q.x-cx),Math.abs(q.z-cz));
-      if(ring>4)locations.push({...q,score:128*ring+q.score});
+      if(ring>4)offer(q,128*ring+q.score-120);
     }
   }
   for(const id of anchors.keys())if(!ids.has(id))anchors.delete(id);
-  return locations.sort((a,b)=>a.score-b.score);
+  rollingLead(d,lead);
+  return Array.from(locations.values()).sort((a,b)=>a.score-b.score);
 }
 function scanLanding(d, cx,cz) {
   for(const {x:ax,z:az} of near(cx,cz,0,0,1)) {
@@ -662,10 +716,14 @@ async function nether(){
   });
 }
 system.runInterval(()=>{
+  const now=time();
+  if(lastTickAt!==undefined)smoothTick=.93*smoothTick+.07*Math.min(200,now-lastTickAt);
+  lastTickAt=now;
   if(bootstrap||typeof world.getDynamicProperty(SEED)!=='string')return;
   const d=world.getDimension(ID),queue=view(d);
   if(queue.length) {
-    try{step(d,queue,8);}
+    const budget=smoothTick>65?5:smoothTick>54?8:12;
+    try{step(d,queue,budget);}
     catch(e){log('Tick error '+e);}
   }
 },1);

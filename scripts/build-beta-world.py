@@ -5,6 +5,7 @@ from threading import Thread
 from urllib.request import Request, urlopen
 from zipfile import ZipFile, ZIP_DEFLATED
 from world_version import enable_test_settings
+from terrain_walk_check import walk_probe_assets
 import hashlib
 import json
 import os
@@ -195,6 +196,20 @@ def main():
             pack_refs(BUILD/"packs",probe_world)
             (run/"server.properties").write_text(config.replace("GoldenrockBake",site))
             bds(run,[(command,expected)],match=True)
+        if os.getenv("WORLD_RADIUS") == "3":
+            walk_world=run/"worlds/GoldenrockWalking"
+            walk_world.mkdir(parents=True)
+            raw=metadata(918247736932172523,"Goldenrock Walking")
+            # Fresh pack-only saves start at tick zero; the fixture has a saved clock.
+            for key in ("Time","currentTick"):
+                value=b"\x04"+text(key)
+                off=raw.index(value)+len(value)
+                raw=raw[:off]+bytes(8)+raw[off+8:]
+            (walk_world/"level.dat").write_bytes(raw)
+            pack_refs(BUILD/"packs",walk_world)
+            walk_probe_assets(walk_world/"behavior_packs"/"BP")
+            (run/"server.properties").write_text(config.replace("GoldenrockBake","GoldenrockWalking"))
+            bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","WALK COVERAGE")],match=True)
         (run/"server.properties").write_text(config)
         world = run/"worlds/GoldenrockBake"
         world.mkdir(parents=True)
