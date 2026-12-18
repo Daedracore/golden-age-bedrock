@@ -31,7 +31,7 @@ def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False):
 import { register } from '@minecraft/server-gametest';
 register('grwalk','stream',test=>{
   const player=test.spawnSimulatedPlayer({x:0,y:1,z:0},'GoldenrockWalker');
-  let origin,seen=0,visible=0,wanted=0,blocked=0,commands=0,late=0,elapsed=0,leftStarter=false,tailSeen=0,tailWanted=0,lookReady=0,lookWanted=0;
+  let origin,seen=0,visible=0,wanted=0,blocked=0,commands=0,late=0,elapsed=0,leftStarter=false,tailSeen=0,tailWanted=0,lookReady=0,lookWanted=0,blockedRun=0,firstStall;
   const steps=system.runInterval(()=>{
     if(!player.isValid){system.clearRun(steps);return;}
     if(player.dimension.id!==ID)return;
@@ -41,8 +41,21 @@ register('grwalk','stream',test=>{
     commands++;
     const dx=.86, before=player.location, next={x:before.x+dx,y:150,z:origin.z};
     const cx=coord(next.x),cz=coord(next.z);
-    if(done(cx,cz)) player.teleport(next,{dimension:player.dimension,rotation:{x:5,y:-55}});
-    else blocked++;
+    if(done(cx,cz)){
+      player.teleport(next,{dimension:player.dimension,rotation:{x:5,y:-55}});
+      blockedRun=0;
+    }else{
+      blocked++;
+      blockedRun++;
+      if(blockedRun===25&&!firstStall){
+        const owner=anchors.get(player.id), d=player.dimension;
+        const state=(x,z)=>({x,z,loaded:loaded(d,x,z),visible:isVisible(x,z),full:done(x,z)});
+        firstStall={elapsed,position:{x:before.x,y:before.y,z:before.z},target:state(cx,cz),
+          next:state(cx+1,cz),leadKey,leadPending,active:active&&{x:active.x,z:active.z,phase:active.phase},
+          speed:owner?.dx,retries};
+        log('WALK STALL '+JSON.stringify(firstStall));
+      }
+    }
     if(Math.abs(cx)>3)leftStarter=true;
     if(elapsed%20===0){
       for(let x=1;x<=4;x++)for(let z=-1;z<=1;z++){
@@ -64,7 +77,7 @@ register('grwalk','stream',test=>{
     if(elapsed%400===0)log('WALK CHECKPOINT '+JSON.stringify({elapsed,visible,wanted,blocked,futureBuilt,futureUsed}));
     if(elapsed<WALK_TICKS)return;
     log('WALK COVERAGE '+JSON.stringify({mode:writerMode,seed:world.getDynamicProperty(SEED),commands,blocked,seen,visible,wanted,tailSeen,tailWanted,lookReady,lookWanted,useCameraCone,late,futureBuilt,futureUsed,allowFuture,
-      leftStarter,distance:Math.round(player.location.x-origin.x),leadUsed:leadLoads}));
+      leftStarter,firstStall,distance:Math.round(player.location.x-origin.x),leadUsed:leadLoads}));
     system.clearRun(steps);
     test.succeed();
   },1);

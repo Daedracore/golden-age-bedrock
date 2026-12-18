@@ -174,6 +174,54 @@ def package_world(world, filename):
             raise ValueError("World archive integrity check failed")
 
 
+
+def queue_probe_assets(bp):
+    """Append only to a disposable test world's private pack copy."""
+    with (bp/"scripts"/"world"/"terrain"/"runtime.js").open("a") as script:
+        script.write(r"""
+system.afterEvents.scriptEventReceive.subscribe(event=>{
+  if(event.id!=='grlive:queueprobe')return;
+  void(async()=>{
+    const result={};
+    const d=world.getDimension(ID), mgr=world.structureManager, areaMgr=world.tickingAreaManager;
+    const first={x:8192,y:64,z:8192}, second={x:8224,y:64,z:8192}, id='grprobe:queue_area';
+    const names=['grprobe:kept','grprobe:changed'], structures=[];
+    const loc={x:0,y:0,z:0}, stone=BlockPermutation.resolve('minecraft:stone'), gold=BlockPermutation.resolve('minecraft:gold_block');
+    const isLoaded=pos=>d.isChunkLoaded(pos);
+    try{
+      result.loadedBefore=[isLoaded(first),isLoaded(second)];
+      if(result.loadedBefore.some(Boolean)){result.invalid='probe locations already writable';return;}
+      for(const name of names)structures.push(mgr.createEmpty(name,{x:1,y:1,z:1}));
+      for(const tile of structures)tile.setBlockPermutation(loc,stone);
+      try{
+        mgr.place(structures[0],d,first,{includeEntities:false});
+        mgr.place(structures[1],d,second,{includeEntities:false});
+        result.submitted=true;
+      }catch(e){result.submitError=String(e);return;}
+      structures[1].setBlockPermutation(loc,gold);
+      for(let i=0;i<20;i++)await wait();
+      result.loadedWithoutTicket=[isLoaded(first),isLoaded(second)];
+      let timer;
+      try{
+        const timeout=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('queued test ticket timed out')),150);});
+        await Promise.race([areaMgr.createTickingArea(id,{dimension:d,from:first,to:{...second,x:second.x+15,z:second.z+15}}),timeout]);
+      }finally{system.clearRun(timer);}
+      result.loadedAfterTicket=[isLoaded(first),isLoaded(second)];
+      const read=pos=>d.getBlock(pos)?.typeId??null;
+      result.atTicket=[read(first),read(second)];
+      for(let i=0;i<20;i++)await wait();
+      result.after20=[read(first),read(second)];
+    }catch(e){result.error=String(e);}
+    finally{
+      if(areaMgr?.hasTickingArea(id))areaMgr.removeTickingArea(id);
+      for(const tile of structures)mgr.delete(tile);
+      log('QUEUE PROBE '+JSON.stringify(result));
+    }
+  })();
+});
+""")
+
+
 def main():
     seed = seed_number(os.getenv("WORLD_SEED") or "gargamel")
     radius = int(os.getenv("WORLD_RADIUS", "24"))
@@ -233,6 +281,13 @@ def main():
                 else:
                     bds(run,[(start_walk,"WALK COVERAGE")],match=True)
         if os.getenv("GOLDENROCK_LONG_WALK")=="1":
+            queue_world=run/"worlds"/"GoldenrockQueueProbe"
+            queue_world.mkdir(parents=True)
+            (queue_world/"level.dat").write_bytes(metadata(seed,"Goldenrock Queue Probe"))
+            pack_refs(BUILD/"packs",queue_world)
+            queue_probe_assets(queue_world/"behavior_packs"/"BP")
+            (run/"server.properties").write_text(config.replace("GoldenrockBake","GoldenrockQueueProbe"))
+            bds(run,[("scriptevent grlive:queueprobe","QUEUE PROBE")],match=True)
             for camera in (False,True):
                 label="GoldenrockLongWalk-"+("camera" if camera else "normal")
                 walk_world=run/"worlds"/label
