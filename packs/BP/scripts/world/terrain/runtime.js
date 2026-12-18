@@ -388,18 +388,22 @@ function planStreamWindows(d,focus,safety){
       key:a.cx+','+a.cz,options:box(a.cx-1,a.cz-1,a.cx+1,a.cz+1),cooldown:12,
       needed:()=>near(a.cx,a.cz,0,0,1).some(q=>!done(q.x,q.z)&&!loaded(d,q.x,q.z))
     });
-    const camera=cameraStripEnabled&&Math.abs(focus.lookX??0)+Math.abs(focus.lookZ??0)>.2;
+    const lookLength=Math.hypot(focus.lookX??0,focus.lookZ??0);
+    const travelLength=Math.hypot(focus.hx,focus.hz);
+    const alignment=(focus.hx*(focus.lookX??0)+focus.hz*(focus.lookZ??0))/Math.max(.01,lookLength*travelLength);
+    const camera=cameraStripEnabled&&lookLength>.2&&(!focus.moving||alignment<.88);
     const hx=camera?focus.lookX:focus.hx, hz=camera?focus.lookZ:focus.hz;
     if(Math.abs(hx)+Math.abs(hz)<.2){releaseWindow(manager,horizonWindow);return;}
     const alongX=Math.abs(hx)>=Math.abs(hz), principal=alongX?hx:hz, transverse=alongX?hz:hx;
     const sign=principal>0?1:-1;
-    const side=camera?2*Math.round(3.5*transverse/Math.abs(principal)):0;
-    // Keep one small strip and shift it sideways for oblique views.
-    const x=2*Math.round(cx/2),z=2*Math.round(cz/2);
-    const f=Math.min(sign*6,sign*8), g=Math.max(sign*6,sign*8);
+    const side=camera?Math.round(4*transverse/Math.abs(principal)):0;
+    // Turn recovery uses the nearer horizon; normal travel keeps its deeper strip.
+    const x=camera?cx:2*Math.round(cx/2),z=camera?cz:2*Math.round(cz/2);
+    const inner=camera?3:6,outer=inner+2;
+    const f=Math.min(sign*inner,sign*outer), g=Math.max(sign*inner,sign*outer);
     const x0=x+(alongX?f:side-2),z0=z+(alongX?side-2:f),x1=x+(alongX?g:side+2),z1=z+(alongX?side+2:g);
     streamWindow(d,manager,horizonWindow,{
-      key:[x0,z0,x1,z1].join(','),rect:{x0,z0,x1,z1},options:box(x0,z0,x1,z1),cooldown:camera?12:32,
+      key:[x0,z0,x1,z1].join(','),rect:{x0,z0,x1,z1,camera},options:box(x0,z0,x1,z1),cooldown:camera?12:32,
       needed:()=>{
         for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)
           if((camera||!isVisible(x,z))&&!loaded(d,x,z))return true;
@@ -478,11 +482,11 @@ function view(d) {
       anchor.farLook=p.getViewDirection();anchor.farLookTick=system.currentTick;
     }
     const heading=anchor?.farLook??{x:0,z:0};
-    if(shouldAim)focus??={cx,cz,hx:vx||vz?vx:heading.x,hz:vx||vz?vz:heading.z,lookX:heading.x,lookZ:heading.z};
+    if(shouldAim)focus??={cx,cz,hx:vx||vz?vx:heading.x,hz:vx||vz?vz:heading.z,lookX:heading.x,lookZ:heading.z,moving:!!(vx||vz)};
     const rect=streamWindowsEnabled?horizonWindow.held?.rect:undefined;
     if(rect)for(let x=rect.x0;x<=rect.x1;x++)for(let z=rect.z0;z<=rect.z1;z++){
       const r=Math.max(Math.abs(x-cx),Math.abs(z-cz));
-      if(r>=5&&r<=9&&!isVisible(x,z))offer({x,z},1000+r*24,'surface');
+      if(r>=(rect.camera?2:5)&&r<=9&&!isVisible(x,z))offer({x,z},rect.camera?150+r*5:1000+r*24,'surface');
     }
     if(stagedWriter()&&testHorizonRadius>4){
       const look=heading;

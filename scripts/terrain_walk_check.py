@@ -130,11 +130,12 @@ register('grwalk','stream',test=>{
       }else log('HORIZON CHECKPOINT '+result);
       return;
     }
-    if(WALK_TICKS>=2400&&streamWindowsEnabled&&elapsed<=40){
+    if(WALK_TICKS>=2400&&streamWindowsEnabled&&elapsed<=80){
       const cx=coord(origin.x),cz=coord(origin.z);
       if(elapsed===10)sampleCone(cx,cz,'initialView');
       if(elapsed===20)player.teleport(origin,{dimension:player.dimension,rotation:{x:5,y:-55}});
       if(elapsed===40)sampleCone(cx,cz,'afterTurn');
+      if(elapsed===80)sampleCone(cx,cz,'afterTurnThreeSeconds');
       return;
     }
     if(elapsed%4!==0)return;
@@ -176,7 +177,7 @@ register('grwalk','stream',test=>{
       if(!done(cx+1,cz))late++;
     }
     if(elapsed%400===0)log('WALK CHECKPOINT '+JSON.stringify({elapsed,visible,wanted,blocked,futureBuilt,futureUsed}));
-    if(elapsed<WALK_TICKS+(WALK_TICKS>=2400&&streamWindowsEnabled?40:0))return;
+    if(elapsed<WALK_TICKS+(WALK_TICKS>=2400&&streamWindowsEnabled?80:0))return;
     if(WALK_TICKS>=2400&&streamWindowsEnabled)
       log('WALK CONTROL '+JSON.stringify({replayControl,cameraStripEnabled,seed:savedSeed(),origin,warmAt,phases,horizonLoads:horizonWindow.loads??0,horizonFailures:horizonWindow.failures??0,distance:Math.round(player.location.x-origin.x),blocked}));
     log('WALK COVERAGE '+JSON.stringify({mode:writerMode,seed:world.getDynamicProperty(SEED),commands,blocked,seen,visible,wanted,tailSeen,tailWanted,lookReady,lookWanted,useCameraCone,late,futureBuilt,futureUsed,allowFuture,
