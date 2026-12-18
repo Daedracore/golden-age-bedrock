@@ -2,10 +2,12 @@
 from io import BytesIO
 from pathlib import Path
 import argparse
+import hashlib
 import json
 import shutil
 import struct
 from zipfile import ZipFile, ZIP_DEFLATED
+from uuid import UUID, uuid5
 
 
 def nbt_name(value):
@@ -79,12 +81,17 @@ def package(addon,ready,destination,preview=False):
     template_version=[version[0],version[1],max(version[2],1)]
     template_label=".".join(map(str,template_version))
     title=f"Goldenrock {template_label} - New World"
+    # Windows can reject a newer version of a template sharing the same import UUID.
+    # Salt the template only; existing worlds continue to use the same BP/RP IDs.
+    fingerprint=hashlib.sha256(addon.read_bytes()).hexdigest()
+    header_id=str(uuid5(UUID("5ed877ef-a4be-4391-b29f-50675f7d3b1e"),template_label+":"+fingerprint))
+    module_id=str(uuid5(UUID("efc22f5d-fc91-4daa-922c-e83c30b875b9"),template_label+":"+fingerprint))
     manifest={
         "format_version":2,
         "header":{"name":title,"description":"Set up a new world with both Goldenrock packs and Beta APIs.",
                   "version":template_version,"base_game_version":[1,26,70],"lock_template_options":False,
-                  "uuid":"5ed877ef-a4be-4391-b29f-50675f7d3b1e","allow_random_seed":True},
-        "modules":[{"type":"world_template","version":template_version,"uuid":"efc22f5d-fc91-4daa-922c-e83c30b875b9"}],
+                  "uuid":header_id,"allow_random_seed":True},
+        "modules":[{"type":"world_template","version":template_version,"uuid":module_id}],
     }
     shutil.copyfile(addon,destination/f"{base}.mcaddon")
     if preview:

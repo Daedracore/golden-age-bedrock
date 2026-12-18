@@ -1,6 +1,7 @@
 import {JavaRandom} from './java-random.js';
 import {BetaTerrain,blockIndex} from './terrain.js';
 import {mix} from './noise.js';
+import { spruceProfile, type SpruceProfile } from './spruce.js';
 
 export function betaBiome(temperature:number, humidity:number) {
   const t=Math.fround(Math.trunc(temperature*63)/63);
@@ -23,7 +24,7 @@ export const oreRules=[
 ] as const;
 export const trees={oak:[17,18],birch:[130,131],spruce:[132,133]} as const;
 type Species=keyof typeof trees;
-type Tree={x:number,y:number,z:number,height:number,species:Species,pattern:number};
+type Tree={x:number,y:number,z:number,height:number,species:Species,pattern:number,spruce?:SpruceProfile};
 type Vein={id:number,x:number,y:number,z:number,size:number,theta:number,dy1:number,dy2:number,shape:number[]};
 type Source={pockets:Vein[],ores:Vein[],stoneVariants:Vein[],trees:Tree[]};
 const chunk=(v:number)=>Math.floor(v/16);
@@ -116,8 +117,10 @@ export class BetaPopulation {
       const y=top(data,lx,lz)+1;
       if(y<65||y>=120)continue;
       const species:Species=biome==='taiga'?'spruce':biome==='forest'&&choice<20?'birch':'oak';
-      const height=(species==='spruce'?6:species==='birch'?5:choice>=90?6:4)+stretch;
-      grove.push({x,y,z,species,height,pattern});
+      const spruce=species==='spruce'?spruceProfile(new JavaRandom(BigInt(pattern))):undefined;
+      const height=spruce?.height??((species==='birch'?5:choice>=90?6:4)+stretch);
+      if(y+height>=128)continue;
+      grove.push({x,y,z,species,height,pattern,spruce});
       roots.add(x+','+z);
     }
 
@@ -185,17 +188,18 @@ export class BetaPopulation {
   }
 
   private applyTree(t:Tree,x0:number,z0:number,blocks:Uint8Array){
-    if(t.x+3<x0||t.x-3>x0+15||t.z+3<z0||t.z-3>z0+15)return;
+    const reach=t.spruce?.radius??3;
+    if(t.x+reach<x0||t.x-reach>x0+15||t.z+reach<z0||t.z-reach>z0+15)return;
     const [log,leaves]=trees[t.species];
     const bounds=(x:number,z:number)=>x>=x0&&x<x0+16&&z>=z0&&z<z0+16;
     const apex=t.y+t.height;
-    const leafStart=t.species==='spruce'?t.y+2:apex-3;
+    const leafStart=t.spruce?apex-t.spruce.layers.length+1:apex-3;
     for(let y=leafStart;y<=apex;y++){
       const above=apex-y;
-      const radius=t.species==='spruce'?(above===0?0:Math.min(3,1+(above>>1)-(above%2))):above<=1?1:2;
+      const radius=t.spruce?t.spruce.layers[above]:above<=1?1:2;
       for(let x=t.x-radius;x<=t.x+radius;x++)for(let z=t.z-radius;z<=t.z+radius;z++){
         if(!bounds(x,z))continue;
-        if(radius>0&&Math.abs(x-t.x)===radius&&Math.abs(z-t.z)===radius&&(above===0||hash(x,y,z,t.pattern)%3===0))continue;
+        if(radius>0&&Math.abs(x-t.x)===radius&&Math.abs(z-t.z)===radius&&(t.spruce!==undefined||above===0||hash(x,y,z,t.pattern)%3===0))continue;
         const i=blockIndex(x-x0,y,z-z0);
         if(blocks[i]===0)blocks[i]=leaves;
       }
@@ -207,7 +211,8 @@ export class BetaPopulation {
       while(rootY>t.y-6 && [0,18,131,133].includes(blocks[rootCell(rootY)]))rootY--;
       if(blocks[rootCell(rootY)]===2)blocks[rootCell(rootY)]=3;
       const trunkStart=[0,9,10,18,131,133].includes(blocks[rootCell(rootY)])?t.y:rootY+1;
-      for(let y=trunkStart;y<apex;y++){
+      const trunkTop=t.spruce?t.y+t.spruce.trunk:apex;
+      for(let y=trunkStart;y<trunkTop;y++){
         const i=blockIndex(t.x-x0,y,t.z-z0);
         if([0,18,131,133].includes(blocks[i]))blocks[i]=log;
       }
