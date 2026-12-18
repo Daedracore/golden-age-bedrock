@@ -12,7 +12,8 @@ import {defaultBetaSeed,startMode} from './start-policy.js';
 const ID='goldenrock:beta_live', SEED='grlive:seed', RETURN='grlive:return', AUTO='grlive:starter', ARRIVED='grlive:arrived';
 const START_MODE='grlive:start-mode', START_CHUNK='grlive:start-chunk';
 const dryGround=new Set(['grass_block','dirt','stone','sand','gravel','sandstone'].map(x=>'minecraft:'+x));
-const GARGAMEL='-1623774494', STARTER_RADIUS=3, WARM_TICKS=180, WARM_BUDGET=10;
+const GARGAMEL='-1623774494', STARTER_RADIUS=3, START_RADIUS=3, WARM_TICKS=620, WARM_BUDGET=10;
+const WAIT_TEXT='Please wait while your beta world loads...';
 const names={
   1:'stone',2:'grass_block',3:'dirt',7:'bedrock',9:'water',10:'lava',
   12:'sand',13:'gravel',14:'gold_ore',15:'iron_ore',16:'coal_ore',17:'oak_log',18:'oak_leaves',21:'lapis_ore',24:'sandstone',56:'diamond_ore',73:'redstone_ore',79:'ice',130:'birch_log',131:'birch_leaves',132:'spruce_log',133:'spruce_leaves',134:'ga:granite',135:'ga:diorite'
@@ -519,15 +520,19 @@ async function enter(p,input) {
   const seed=selectSeed(input||world.getDynamicProperty(SEED)||worldSeed());
   const d=world.getDimension(ID);
   const from={...p.location,dimension:p.dimension.id};
-  let showing=false, timer;
-  const status=(text)=>{
-    try{if(p.isValid)p.onScreenDisplay.setActionBar(text);}catch{}
+  let showing=false, timer, refresh;
+  let progressLabel='Preparing spawn';
+  const renderProgress=()=>{
+    if(p.isValid&&p.dimension.id===from.dimension){
+      try{p.onScreenDisplay.setActionBar(WAIT_TEXT+' §7'+progressLabel);}catch{}
+    }
   };
   const begin=()=>{
     if(showing||!p.isValid||p.dimension.id!==from.dimension)return;
     showing=true;
-    status('Loading Beta terrain…');
-    try{p.onScreenDisplay.setTitle('Goldenrock',{subtitle:'Preparing Beta terrain',fadeInDuration:0,stayDuration:40,fadeOutDuration:8});}catch{}
+    renderProgress();
+    refresh=system.runInterval(renderProgress,10);
+    try{p.onScreenDisplay.setTitle('Goldenrock',{subtitle:WAIT_TEXT,fadeInDuration:0,stayDuration:1800,fadeOutDuration:0});}catch{}
   };
   bootstrap=true;
   try {
@@ -537,9 +542,11 @@ async function enter(p,input) {
     await holdStartArea(d,center,async(radius)=>{
       const {x,z}=center;
       const warm=await warmLanding(d,center,radius,(count,total)=>{
-        if(showing)status('Preparing Beta terrain… '+count+' / '+total+' chunks');
+        progressLabel=count+' / '+total+' chunks';
+        if(showing)renderProgress();
       });
-      if(showing)status('Entering Beta…');
+      progressLabel='Entering Beta';
+      if(showing)renderProgress();
       const landing=(x===0&&z===0?landingForSeed(d,seed):scanLanding(d,x,z))??oceanLanding(d,center);
       if(!landing)throw Error('No safe Beta landing was found.');
       if(!p.isValid||p.dimension.id!==from.dimension)return;
@@ -549,11 +556,12 @@ async function enter(p,input) {
       p.setDynamicProperty(ARRIVED,true);
       log('PLAYER ARRIVED '+JSON.stringify({seed,landing,...warm}));
       await wait();await wait();
-    },seed===GARGAMEL?3:2);
+    },START_RADIUS);
   } finally {
     if(timer!==undefined)system.clearRun(timer);
+    if(refresh!==undefined)system.clearRun(refresh);
     if(showing&&p.isValid){
-      status(' ');
+      try{p.onScreenDisplay.setActionBar(' ');}catch{}
       try{p.onScreenDisplay.setTitle('',{fadeInDuration:0,stayDuration:0,fadeOutDuration:0});}catch{}
     }
     bootstrap=false;
@@ -761,7 +769,7 @@ async function warmProbe(input){
       const landing=(seed===GARGAMEL?landingForSeed(d,seed):scanLanding(d,center.x,center.z))??oceanLanding(d,center);
       if(!landing)throw Error('Warm test did not find safe ground');
       log('WARM PASS '+JSON.stringify({seed,landing,...stats,allTicks:system.currentTick-start,nativeBuilt}));
-    },seed===GARGAMEL?3:2);
+    },START_RADIUS);
   }finally{bootstrap=false;}
 }
 async function writerBench(mode){
