@@ -154,7 +154,7 @@ def package_world(world, filename):
     for label in ("behavior", "resource"):
         for path in (world/f"{label}_packs").rglob("*"):
             if path.is_file():
-                if path.suffix == ".mcstructure":
+                if path.suffix == ".mcstructure" and path.parent.name != "grstarter":
                     raise ValueError("Build-only terrain structures must not ship")
                 files[path.relative_to(world).as_posix()] = path
     for path in db.iterdir():
@@ -180,6 +180,13 @@ def main():
         config = (f"level-name=GoldenrockBake\nlevel-seed={seed}\nallow-cheats=true\nonline-mode=false\n"
                   "server-port=19420\nserver-portv6=19421\ncontent-log-file-enabled=true\n"
                   "emit-server-telemetry=false\nview-distance=24\n")
+        (run/"server.properties").write_text(config)
+        starter = run/"worlds/GoldenrockStarterTest"
+        starter.mkdir(parents=True)
+        (starter/"level.dat").write_bytes(metadata(seed,"Goldenrock Starter Test"))
+        pack_refs(BUILD/"packs",starter)
+        (run/"server.properties").write_text(config.replace("GoldenrockBake","GoldenrockStarterTest"))
+        bds(run,[("scriptevent grlive:starterprobe","STARTER PASS")],match=True)
         (run/"server.properties").write_text(config)
         world = run/"worlds/GoldenrockBake"
         world.mkdir(parents=True)

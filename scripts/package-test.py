@@ -10,7 +10,8 @@ import io, json, os, posixpath, re, zipfile
 root = Path(__file__).resolve().parents[1]
 out = root / "build"
 revision = int(os.getenv("GITHUB_RUN_NUMBER", "0"))
-version = [5, 18, revision]
+version = [5, 19, revision]
+label = ".".join(map(str, version))
 assert 0 <= revision < 65536
 
 
@@ -49,6 +50,11 @@ def pack(kind):
         files[rel] = data
     if kind == "BP":
         prepare_book(files)
+        starter = out / "starter" / "structures" / "grstarter"
+        tiles = list(starter.glob("chunk_*.mcstructure"))
+        assert len(tiles) == 49, "Run the starter tile build before packaging"
+        for path in tiles:
+            files["structures/grstarter/" + path.name] = path.read_bytes()
     else:
         # Use the retail Classic inventory and crafting layouts.
         files.pop("ui/inventory_screen.json", None)
@@ -57,6 +63,7 @@ def pack(kind):
     manifest = json.loads(files["manifest.json"])
     if kind == "RP":
         add_atmosphere(files, manifest)
+    manifest["header"]["name"] = f"Goldenrock {label} {kind}"
     for entry in [manifest["header"], *manifest["modules"]]:
         entry["version"] = version
     if kind == "BP":

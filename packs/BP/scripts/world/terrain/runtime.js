@@ -10,6 +10,7 @@ import {defaultBetaSeed,startMode} from './start-policy.js';
 const ID='goldenrock:beta_live', SEED='grlive:seed', RETURN='grlive:return', AUTO='grlive:starter', ARRIVED='grlive:arrived';
 const START_MODE='grlive:start-mode', START_CHUNK='grlive:start-chunk';
 const dryGround=new Set(['grass_block','dirt','stone','sand','gravel','sandstone'].map(x=>'minecraft:'+x));
+const GARGAMEL='-1623774494', STARTER_RADIUS=3;
 const names={
   1:'stone',2:'grass_block',3:'dirt',7:'bedrock',9:'water',10:'lava',
   12:'sand',13:'gravel',14:'gold_ore',15:'iron_ore',16:'coal_ore',17:'oak_log',18:'oak_leaves',21:'lapis_ore',24:'sandstone',56:'diamond_ore',73:'redstone_ore',79:'ice',130:'birch_log',131:'birch_leaves',132:'spruce_log',133:'spruce_leaves',134:'ga:granite',135:'ga:diorite'
@@ -21,7 +22,7 @@ const coord=v=>Math.floor(v/16);
 const time=()=>Date.now();
 const permutations=new Map();
 let generator,cooperative,active,bootstrap;
-let built=0,retries=0,peakPlanStep=0;
+let built=0,retries=0,peakPlanStep=0,nativeBuilt=0;
 const anchors=new Map();
 
 
@@ -88,6 +89,20 @@ function write(d,p,box) {
   const a=point(p.x,p.z,x,y,z),b=point(p.x,p.z,x1,y1,z1);
   d.fillBlocks(new BlockVolume(a,b),permutation);
 }
+function stampStarter(d,p){
+  if(world.getDynamicProperty(SEED)!==GARGAMEL||
+     Math.abs(p.x)>STARTER_RADIUS||Math.abs(p.z)>STARTER_RADIUS)return false;
+  const key='grstarter:chunk_'+(p.x+32)+'_'+(p.z+32);
+  try{
+    const tile=world.structureManager.get(key);
+    if(!tile)return false;
+    world.structureManager.place(tile,d,point(p.x,p.z,0,0,0),{includeEntities:false});
+    if(!savedFloor(d,p.x,p.z))return false;
+    doneCommit(p.x,p.z);
+    nativeBuilt++;
+    return true;
+  }catch(e){log('Starter tile not usable '+key+': '+e);return false;}
+}
 function step(d,candidates,budget=6) {
   const start=time();
   try {
@@ -95,6 +110,7 @@ function step(d,candidates,budget=6) {
       if(!active){
         const next=candidates.find(p=>!done(p.x,p.z)&&loaded(d,p.x,p.z));
         if(!next)return;
+        if(stampStarter(d,next))continue;
         active={...next,work:plan(next),pending:undefined};
       }
       const p=active;
@@ -169,11 +185,12 @@ async function area(d,name,box,work) {
   try{return await work();}
   finally{try{d.runCommand('tickingarea remove '+name);}catch{}}
 }
-async function construct(d,targets,maxTicks=900,budget=6) {
+async function construct(d,targets,maxTicks=900,budget=6,onProgress) {
   const start=system.currentTick;
   while(targets.some(p=>!done(p.x,p.z))){
     if(system.currentTick-start>=maxTicks)throw Error('Terrain did not finish loading: '+targets.filter(p=>!done(p.x,p.z)).map(p=>p.x+','+p.z+':'+loaded(d,p.x,p.z)).join(' '));
     step(d,targets,budget);
+    if(onProgress&&system.currentTick%8===0)onProgress(targets.filter(p=>done(p.x,p.z)).length,targets.length);
     await wait();
   }
   return system.currentTick-start;
@@ -196,7 +213,7 @@ async function waitForSavedLanding(d,ticks=200,cx=0,cz=0) {
   throw Error('Saved Beta spawn chunk did not load. No teleport attempted.');
 }
 function landingForSeed(d,seed) {
-  if(seed==='-1623774494'&&d.getBlock({x:8,y:76,z:14})?.typeId==='minecraft:grass_block'&&
+  if(seed===GARGAMEL&&d.getBlock({x:8,y:76,z:14})?.typeId==='minecraft:grass_block'&&
       d.getBlock({x:8,y:77,z:14})?.typeId==='minecraft:air'&&
       d.getBlock({x:8,y:78,z:14})?.typeId==='minecraft:air')return {x:8.5,y:77,z:14.5};
   return scanLanding(d,0,0);
@@ -229,6 +246,9 @@ function rememberStartMode(){
   return mode;
 }
 function worldSeed(){
+  try{
+    if(world.getPackSettings?.()['goldenrock:beta_seed']==='gargamel')return GARGAMEL;
+  }catch{}
   let value;
   try{value=world.seed;}catch(e){log('Bedrock seed unavailable: '+e);}
   return defaultBetaSeed(value);
@@ -236,7 +256,7 @@ function worldSeed(){
 async function chooseStartChunk(seed) {
   const previous=world.getDynamicProperty(START_CHUNK);
   if(typeof previous==='string')return JSON.parse(previous);
-  if(world.getDynamicProperty(AUTO)!==undefined||seed==='-1623774494')return {x:0,z:0};
+  if(world.getDynamicProperty(AUTO)!==undefined||seed===GARGAMEL)return {x:0,z:0};
   const terrain=new BetaTerrain(BigInt(seed));
   const offsets=near(0,0,0,0,15);
   for(const {x:ax,z:az} of offsets){
@@ -295,13 +315,27 @@ async function enter(p,input) {
   const seed=selectSeed(input||world.getDynamicProperty(SEED)||worldSeed());
   const d=world.getDimension(ID);
   const from={...p.location,dimension:p.dimension.id};
-  say(p,'Loading Beta terrain (seed '+seed+'). First spawn may take a moment.');
+  let showing=false, timer;
+  const status=(text)=>{
+    try{if(p.isValid)p.onScreenDisplay.setActionBar(text);}catch{}
+  };
+  const begin=()=>{
+    if(showing||!p.isValid||p.dimension.id!==from.dimension)return;
+    showing=true;
+    status('Loading Beta terrain…');
+    try{p.onScreenDisplay.setTitle('Goldenrock',{subtitle:'Preparing Beta terrain',fadeInDuration:0,stayDuration:40,fadeOutDuration:8});}catch{}
+  };
   bootstrap=true;
   try {
+    if(seed===GARGAMEL||typeof world.getDynamicProperty(AUTO)==='string')timer=system.runTimeout(begin,24);
+    else begin();
     const center=await chooseStartChunk(seed);
     await holdStartArea(d,center,async()=>{
       const {x,z}=center;
-      await construct(d,near(x,z,0,0,1));
+      await construct(d,near(x,z,0,0,1),900,6,(count,total)=>{
+        if(showing)status('Preparing Beta terrain… '+count+' / '+total+' chunks');
+      });
+      if(showing)status('Entering Beta…');
       await waitForSavedLanding(d,200,x,z);
       const landing=(x===0&&z===0?landingForSeed(d,seed):scanLanding(d,x,z))??oceanLanding(d,center);
       if(!landing)throw Error('No safe Beta landing was found.');
@@ -312,9 +346,15 @@ async function enter(p,input) {
       p.setDynamicProperty(ARRIVED,true);
       log('PLAYER ARRIVED '+JSON.stringify({seed,landing}));
       await wait();await wait();
-      say(p,'Welcome to Beta terrain.');
     });
-  } finally {bootstrap=false;}
+  } finally {
+    if(timer!==undefined)system.clearRun(timer);
+    if(showing&&p.isValid){
+      status(' ');
+      try{p.onScreenDisplay.setTitle('',{fadeInDuration:0,stayDuration:0,fadeOutDuration:0});}catch{}
+    }
+    bootstrap=false;
+  }
 }
 function exit(p) {
   if(p.dimension.id!==ID)return;
@@ -490,6 +530,20 @@ async function populationProbe(){
     });
   }finally {bootstrap=false;}
 }
+async function starterProbe(){
+  if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Starter probe needs a disposable blank world');
+  bootstrap=true;
+  try{
+    selectSeed(GARGAMEL);
+    const d=world.getDimension(ID), first=near(0,0,0,0,1), start=system.currentTick;
+    await holdStartArea(d,{x:0,z:0},async()=>{
+      await construct(d,first);
+      await waitForSavedLanding(d);
+      if(nativeBuilt!==9||!landingForSeed(d,GARGAMEL))throw Error('Bundled native starter did not load all nine chunks');
+      log('STARTER PASS '+JSON.stringify({nativeBuilt,ticks:system.currentTick-start}));
+    });
+  }finally{bootstrap=false;}
+}
 async function nether(){
   const d=world.getDimension('nether');
   await area(d,'grlive_nether','0 64 0 15 64 15',async()=>{
@@ -521,6 +575,7 @@ system.afterEvents.scriptEventReceive.subscribe(e=>{
       else if(!e.sourceEntity&&e.id==='grlive:populationprobe') await populationProbe();
       else if(!e.sourceEntity&&e.id==='grlive:probe')await probe(e.message);
       else if(!e.sourceEntity&&e.id==='grlive:nether')await nether();
+      else if(!e.sourceEntity&&e.id==='grlive:starterprobe')await starterProbe();
       else if(!e.sourceEntity&&e.id==='grlive:walkprobe')await walkProbe(e.message);
       else if(!e.sourceEntity&&e.id==='grlive:prefill')await prefill(e.message);
       else if(!e.sourceEntity&&e.id==='grlive:arrivalprobe')await arrivalProbe();
