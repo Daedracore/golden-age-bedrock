@@ -130,7 +130,11 @@ def bds(run, commands, match=None):
         expect("[Goldenrock terrain] LOADED")
         if match:
             for cmd, result in commands:
-                process.stdin.write(cmd+"\n"); process.stdin.flush(); expect(result)
+                if cmd:
+                    process.stdin.write(cmd+"\n")
+                    process.stdin.flush()
+                if result:
+                    expect(result)
         else:
             process.stdin.write(commands+"\n"); process.stdin.flush()
             outcome = expect("PREFILL READY", "PREFILL CHECKPOINT", "Native bake tiles did not finish loading")
@@ -213,7 +217,18 @@ def main():
                 pack_refs(BUILD/"packs",walk_world)
                 walk_probe_assets(walk_world/"behavior_packs"/"BP",mode)
                 (run/"server.properties").write_text(config.replace("GoldenrockBake","GoldenrockWalking-"+mode))
-                bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","WALK COVERAGE")],match=True)
+                start_walk="execute in overworld positioned 0 150 0 run gametest run grwalk:stream"
+                if mode=="phased" and os.getenv("GOLDENROCK_PROFILE")=="1":
+                    before=set(run.rglob("*.cpuprofile"))
+                    bds(run,[(start_walk,"PLAYER ARRIVED"),("script profiler start",None),
+                             ("","WALK COVERAGE"),("script profiler stop",None)],match=True)
+                    profiles=sorted(set(run.rglob("*.cpuprofile"))-before)
+                    if profiles:
+                        subprocess.run(["node","scripts/analyze-profile.mjs",str(profiles[-1]),"12"],cwd=ROOT,check=True)
+                    else:
+                        print("PROFILE UNAVAILABLE: server did not export a CPU profile",flush=True)
+                else:
+                    bds(run,[(start_walk,"WALK COVERAGE")],match=True)
         (run/"server.properties").write_text(config)
         world = run/"worlds/GoldenrockBake"
         world.mkdir(parents=True)
