@@ -3,7 +3,7 @@ import json
 import struct
 
 
-def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=None,stream_windows=True,horizon_pin=False,expect_skyline=False,camera_strip=False):
+def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=None,stream_windows=True,horizon_pin=False,expect_skyline=False,camera_strip=False,profile_stages=False):
     manifest=bp/"manifest.json"
     pack=json.loads(manifest.read_text())
     pack["dependencies"].append({"module_name":"@minecraft/server-gametest","version":"1.0.0-beta"})
@@ -27,7 +27,7 @@ def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=No
                                    tag(10,"structure",structure),tag(9,"structure_world_origin",tags(3,[int32(0)]*3)))))
     runtime=bp/"scripts"/"world"/"terrain"/"runtime.js"
     with runtime.open("a") as script:
-        script.write("\nconst HORIZON_PROBE="+json.dumps(horizon)+";\nconst HORIZON_PIN="+json.dumps(horizon_pin)+";\nconst EXPECT_SKYLINE="+json.dumps(expect_skyline)+";\ncameraStripEnabled="+json.dumps(camera_strip)+";\nstartupSkylineEnabled=(HORIZON_PROBE===null);\nstreamWindowsEnabled="+json.dumps(stream_windows)+";\nif(HORIZON_PROBE===8)testHorizonRadius=8;\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+"; useCameraCone="+json.dumps(camera)+";\n")
+        script.write("\nconst HORIZON_PROBE="+json.dumps(horizon)+";\nconst HORIZON_PIN="+json.dumps(horizon_pin)+";\nconst EXPECT_SKYLINE="+json.dumps(expect_skyline)+";\nprofileTerrainStages="+json.dumps(profile_stages)+";\ncameraStripEnabled="+json.dumps(camera_strip)+";\nstartupSkylineEnabled=(HORIZON_PROBE===null);\nstreamWindowsEnabled="+json.dumps(stream_windows)+";\nif(HORIZON_PROBE===8)testHorizonRadius=8;\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+"; useCameraCone="+json.dumps(camera)+";\n")
         script.write("""
 import { register } from '@minecraft/server-gametest';
 let replayControl=false;
@@ -180,6 +180,7 @@ register('grwalk','stream',test=>{
     if(elapsed<WALK_TICKS+(WALK_TICKS>=2400&&streamWindowsEnabled?80:0))return;
     if(WALK_TICKS>=2400&&streamWindowsEnabled)
       log('WALK CONTROL '+JSON.stringify({replayControl,cameraStripEnabled,seed:savedSeed(),origin,warmAt,phases,horizonLoads:horizonWindow.loads??0,horizonFailures:horizonWindow.failures??0,distance:Math.round(player.location.x-origin.x),blocked}));
+    if(profileTerrainStages)log('TERRAIN STAGES '+JSON.stringify(terrainStageReport()));
     log('WALK COVERAGE '+JSON.stringify({mode:writerMode,seed:world.getDynamicProperty(SEED),commands,blocked,seen,visible,wanted,tailSeen,tailWanted,lookReady,lookWanted,useCameraCone,late,futureBuilt,futureUsed,allowFuture,
       leftStarter,firstStall,streamWindowsEnabled,nearLoads:nearWindow.loads??0,horizonLoads:horizonWindow.loads??0,nearFailures:nearWindow.failures??0,horizonFailures:horizonWindow.failures??0,distance:Math.round(player.location.x-origin.x),leadUsed:leadLoads}));
     system.clearRun(steps);

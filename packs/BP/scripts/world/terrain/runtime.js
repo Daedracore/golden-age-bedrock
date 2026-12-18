@@ -35,6 +35,41 @@ const LEAD_ID='grlive:lead';
 // Non-default reach is enabled only in the disposable benchmark pack.
 let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, uniformDensityCells=true, cameraStripEnabled=false;
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
+let profileTerrainStages=false;
+const stageHistory=new Map(), stageTotals={};
+function markStage(x,z,stage){
+  if(!profileTerrainStages)return;
+  const key=x+','+z;
+  let entry=stageHistory.get(key);
+  if(!entry){
+    entry={};stageHistory.set(key,entry);
+    if(stageHistory.size>512)stageHistory.delete(stageHistory.keys().next().value);
+  }
+  entry[stage]??=system.currentTick;
+}
+function phaseProfile(phase){
+  if(!profileTerrainStages)return;
+  return stageTotals[phase]??={computeMs:0,prepareMs:0,placeMs:0,writes:0,placements:0};
+}
+function* timedTerrain(work,bucket){
+  for(;;){
+    const start=time(), part=work.next();
+    bucket.computeMs+=time()-start;
+    if(part.done)return part.value;
+    yield part.value;
+  }
+}
+function terrainStageReport(){
+  const quantiles=(from,to)=>{
+    const intervals=[];
+    for(const e of stageHistory.values())if(e[from]!==undefined&&e[to]!==undefined&&e[to]>=e[from])intervals.push(e[to]-e[from]);
+    intervals.sort((a,b)=>a-b);
+    return {n:intervals.length,p50:intervals[Math.floor(intervals.length*.5)],p90:intervals[Math.floor(intervals.length*.9)]};
+  };
+  return {tracked:stageHistory.size,counts:Object.fromEntries(['requested','writable','start','placed'].map(k=>
+    [k,[...stageHistory.values()].filter(e=>e[k]!==undefined).length])),firstWritable:quantiles('requested','writable'),
+    waitForStart:quantiles('writable','start'),writePath:quantiles('start','placed'),totals:stageTotals};
+}
 
 
 function regionState(region){
@@ -119,6 +154,7 @@ function writerReady(d,p){
   if((unloadedUntil.get(key)??0)>tick)return false;
   if(loaded(d,p.x,p.z)){
     unloadedUntil.delete(key);
+    if(profileTerrainStages)markStage(p.x,p.z,'writable');
     return true;
   }
   unloadedUntil.set(key,tick+3);
@@ -176,7 +212,8 @@ function* getChunkData(p,phase){
     return stored;
   }
   core();
-  const data=yield* cooperative(p.x,p.z);
+  const work=cooperative(p.x,p.z), profile=phaseProfile(phase);
+  const data=yield* (profile?timedTerrain(work,profile):work);
   if(phase==='surface'||phase==='faces'){
     generated.set(key,data);
     if(generated.size>48){
@@ -194,11 +231,12 @@ function* reusedStructurePlan(d,p,phase='full'){
     tile={template:manager.createEmpty('grlive:reuse_'+phase,{x:16,y:to-from,z:16}),shadow:new Uint8Array(32768)};
     reusableTiles.set(phase,tile);
   }
-  const {template,shadow}=tile;
+  const {template,shadow}=tile, profile=phaseProfile(phase);
   const unchanged=phase==='faces'||phase==='infill'?hiddenRock(data):undefined;
   try{
     for(let x=0;x<16;x++)for(let z=0;z<16;z++){
-      const start=blockIndex(x,0,z);
+      const start=blockIndex(x,0,z), started=profile?time():0;
+      let writes=0;
       for(let y=from;y<to;y++){
         const i=start+y;
         const id=phase==='faces'&&unchanged?.[i]?0:phase==='infill'?(y<SURFACE_Y?data[i]||EXPLICIT_AIR:unchanged?.[i]?data[i]:0):data[i];
@@ -206,10 +244,14 @@ function* reusedStructurePlan(d,p,phase='full'){
         const permutation=phase==='infill'&&id===0?undefined:permutationFor(id);
         template.setBlockPermutation({x,y:y-from,z},permutation);
         shadow[i]=id;
+        if(profile)writes++;
       }
+      if(profile){profile.prepareMs+=time()-started;profile.writes+=writes;}
       if((z&3)===3)yield;
     }
+    const placing=profile?time():0;
     manager.place(template,d,point(p.x,p.z,0,from,0),{includeEntities:false});
+    if(profile){profile.placeMs+=time()-placing;profile.placements++;}
     if(phase!=='surface'&&phase!=='faces'&&!savedFloor(d,p.x,p.z))throw Error('Reusable structure placement was not synchronous');
     if(phase!=='surface'&&phase!=='faces')generated.delete(p.x+','+p.z);
   }catch(e){
@@ -262,6 +304,7 @@ function prepareFuture(d,queue,deadline){
 }
 function step(d,candidates,budget=6) {
   const start=time();
+  if(profileTerrainStages)for(const p of candidates)if(!isVisible(p.x,p.z))markStage(p.x,p.z,'requested');
   let checked;
   try {
     while(time()-start<budget) {
@@ -272,6 +315,7 @@ function step(d,candidates,budget=6) {
         if(future&&future.x===next.x&&future.z===next.z)future=undefined;
         const phase=stagedWriter()?(next.intent==='surface'?(writerMode==='faces'?'faces':'surface'):surfaceDone(next.x,next.z)?'below':surfaceDone(next.x,next.z,'faces')?'infill':'full'):'full';
         const work=writerMode==='reused'||stagedWriter()?reusedStructurePlan(d,next,phase):writerMode==='structure'?structurePlan(d,next):plan(next);
+        if(profileTerrainStages)markStage(next.x,next.z,'start');
         active={...next,phase,work,pending:undefined};
       }
       const p=active;
@@ -287,6 +331,7 @@ function step(d,candidates,budget=6) {
       if(p.pending.done){
         if(p.phase==='surface'||p.phase==='faces')surfaceCommit(p.x,p.z,p.phase);
         else doneCommit(p.x,p.z);
+        if(profileTerrainStages)markStage(p.x,p.z,'placed');
         active=undefined;
         continue;
       }
