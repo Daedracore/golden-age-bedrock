@@ -29,9 +29,23 @@ class Permutation {
 }
 
 class Improved extends Permutation {
+  private axis?:{start:number,count:number,step:number,lattice:Uint8Array,fraction:Float64Array,weight:Float64Array};
+
+  private verticalAxis(start:number,count:number,step:number){
+    const old=this.axis;
+    if(old&&Object.is(old.start,start)&&old.count===count&&Object.is(old.step,step))return old;
+    const lattice=new Uint8Array(count), fraction=new Float64Array(count), weight=new Float64Array(count);
+    for(let y=0;y<count;y++){
+      const yy=(start+y)*step+this.y, floor=Math.floor(yy);
+      const f=yy-floor;
+      lattice[y]=floor&255;fraction[y]=f;weight[y]=fade(f);
+    }
+    return this.axis={start,count,step,lattice,fraction,weight};
+  }
+
   accumulate(out:Float64Array,x:number,y:number,z:number,nx:number,ny:number,nz:number,
-             dx:number,dy:number,dz:number, amplitude:number) {
-    const p=this.p;
+             dx:number,dy:number,dz:number, amplitude:number, hoistY=false) {
+    const p=this.p, axis=hoistY&&ny>1?this.verticalAxis(y,ny,dy):undefined;
     let i=0;
     for(let ix=0;ix<nx;ix++){
       const xx=(x+ix)*dx+this.x, fx=Math.floor(xx), X=fx&255, x0=xx-fx, tx=fade(x0);
@@ -46,7 +60,12 @@ class Improved extends Permutation {
         }
         let previous=-1, z00=0,z10=0,z01=0,z11=0;
         for(let iy=0;iy<ny;iy++){
-          const yy=(y+iy)*dy+this.y, fy=Math.floor(yy), Y=fy&255, y0=yy-fy, ty=fade(y0);
+          let Y:number,y0:number,ty:number;
+          if(axis){Y=axis.lattice[iy];y0=axis.fraction[iy];ty=axis.weight[iy];}
+          else{
+            const yy=(y+iy)*dy+this.y, fy=Math.floor(yy);
+            Y=fy&255;y0=yy-fy;ty=fade(y0);
+          }
           // The classic bulk sampler only recalculates gradient pairs at a new
           if(iy===0||Y!==previous){
             previous=Y;
@@ -66,14 +85,16 @@ class Improved extends Permutation {
 
 export class PerlinOctaves {
   layers:Improved[];
-  constructor(rng:JavaRandom,n:number){
+  private readonly hoistY:boolean;
+  constructor(rng:JavaRandom,n:number,hoistY=false){
+    this.hoistY=hoistY;
     this.layers=Array.from({length:n},()=>new Improved(rng));
   }
   grid(x:number,y:number,z:number,nx:number,ny:number,nz:number,dx:number,dy:number,dz:number){
     const result=new Float64Array(nx*ny*nz);
     let scale=1;
     for(const layer of this.layers){
-      layer.accumulate(result,x,y,z,nx,ny,nz,dx*scale,dy*scale,dz*scale,1/scale);
+      layer.accumulate(result,x,y,z,nx,ny,nz,dx*scale,dy*scale,dz*scale,1/scale,this.hoistY);
       scale/=2;
     }
     return result;

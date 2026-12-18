@@ -26,13 +26,13 @@ export class BetaTerrain {
 
   private readonly uniformCells:boolean;
 
-  constructor(seed:bigint,reuse=false,uniformCells=false) {
+  constructor(seed:bigint,reuse=false,uniformCells=false,hoistY=false) {
     this.reuse=reuse;
     this.uniformCells=uniformCells;
     const rng=new JavaRandom(seed);
-    this.low=new PerlinOctaves(rng,16);
-    this.high=new PerlinOctaves(rng,16);
-    this.selector=new PerlinOctaves(rng,8);
+    this.low=new PerlinOctaves(rng,16,hoistY);
+    this.high=new PerlinOctaves(rng,16,hoistY);
+    this.selector=new PerlinOctaves(rng,8,hoistY);
     this.beaches=new PerlinOctaves(rng,4);
     this.soil=new PerlinOctaves(rng,4);
     this.rough=new PerlinOctaves(rng,10);
