@@ -26,25 +26,6 @@ def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=No
     tile.write_bytes(tag(10,"",group(tag(3,"format_version",int32(1)),tag(9,"size",tags(3,[int32(3)]*3)),
                                    tag(10,"structure",structure),tag(9,"structure_world_origin",tags(3,[int32(0)]*3)))))
     runtime=bp/"scripts"/"world"/"terrain"/"runtime.js"
-    if horizon==8:
-        source=runtime.read_text()
-        anchor="    const hx=vx||vz?vx:viewX, hz=vx||vz?vz:viewZ, reach=stagedWriter()?5:4;"
-        if source.count(anchor)!=1:
-            raise RuntimeError("Cannot locate horizon insertion point")
-        source=source.replace(anchor,r"""    // Probe only: outer surface work never outranks the original near queue.
-    const look=p.getViewDirection();
-    for(let r=5;r<=8;r++){
-      for(let dx=-r;dx<=r;dx++)for(const dz of [-r,r])wide(dx,dz,r);
-      for(let dz=-r+1;dz<r;dz++)for(const dx of [-r,r])wide(dx,dz,r);
-    }
-    function wide(dx,dz,r){
-      const x=cx+dx,z=cz+dz;
-      if(isVisible(x,z))return;
-      const alignment=(dx*look.x+dz*look.z)/Math.hypot(dx,dz);
-      offer({x,z},1000+r*24-10*alignment,'surface');
-    }
-"""+anchor)
-        runtime.write_text(source)
     if near_lease:
         with runtime.open("a") as script:
             script.write(r"""
@@ -83,7 +64,7 @@ system.runInterval(()=>{
 },4);
 """)
     with runtime.open("a") as script:
-        script.write("\nconst HORIZON_PROBE="+json.dumps(horizon)+";\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+"; useCameraCone="+json.dumps(camera)+";\n")
+        script.write("\nconst HORIZON_PROBE="+json.dumps(horizon)+";\nif(HORIZON_PROBE===8)testHorizonRadius=8;\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+"; useCameraCone="+json.dumps(camera)+";\n")
         script.write("""
 import { register } from '@minecraft/server-gametest';
 register('grwalk','stream',test=>{

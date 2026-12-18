@@ -32,6 +32,8 @@ const anchors=new Map();
 const regionCache=new Map(), unloadedUntil=new Map(), queuedData=new Set();
 let future, futureBuilt=0, futureUsed=0, allowFuture=false, useCameraCone=false, leadKey, leadPending=false, nextLeadTick=0, lastTickAt, smoothTick=50, leadLoads=0;
 const LEAD_ID='grlive:lead';
+// Non-default reach is enabled only in the disposable benchmark pack.
+let testHorizonRadius=4;
 
 
 function regionState(region){
@@ -393,6 +395,19 @@ function view(d) {
       const priority=streamIntent(dx,dz,vx,vz);
       const rank=useCameraCone?cameraPriorityRank(priority,dx,dz,facingX,facingZ):priority.rank-(priority.intent==='surface'&&(viewX*dx+viewZ*dz)>0?28:0);
       offer(q,stagedWriter()?rank:128*ring+q.score-(ring>2&&front>0?90:0),priority.intent);
+    }
+    if(stagedWriter()&&testHorizonRadius>4){
+      const look=p.getViewDirection();
+      const offerOuter=(dx,dz,r)=>{
+        const x=cx+dx,z=cz+dz;
+        if(isVisible(x,z))return;
+        const alignment=(dx*look.x+dz*look.z)/Math.hypot(dx,dz);
+        offer({x,z},1000+r*24-10*alignment,'surface');
+      };
+      for(let r=5;r<=testHorizonRadius;r++){
+        for(let dx=-r;dx<=r;dx++){offerOuter(dx,-r,r);offerOuter(dx,r,r);}
+        for(let dz=-r+1;dz<r;dz++){offerOuter(-r,dz,r);offerOuter(r,dz,r);}
+      }
     }
     const hx=vx||vz?vx:viewX, hz=vx||vz?vz:viewZ, reach=stagedWriter()?5:4;
     if(hx||hz)for(const q of near(cx+hx*reach,cz+hz*reach,0,0,2)){
