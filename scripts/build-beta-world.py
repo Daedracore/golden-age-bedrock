@@ -232,6 +232,21 @@ def main():
                         print("PROFILE UNAVAILABLE: server did not export a CPU profile",flush=True)
                 else:
                     bds(run,[(start_walk,"WALK COVERAGE")],match=True)
+        if os.getenv("GOLDENROCK_LONG_WALK")=="1":
+            for ahead in (False,True):
+                label="GoldenrockLongWalk-"+("ahead" if ahead else "normal")
+                walk_world=run/"worlds"/label
+                walk_world.mkdir(parents=True)
+                raw=metadata(918247736932172523,label)
+                for key in ("Time","currentTick"):
+                    value=b"\x04"+text(key)
+                    off=raw.index(value)+len(value)
+                    raw=raw[:off]+bytes(8)+raw[off+8:]
+                (walk_world/"level.dat").write_bytes(raw)
+                pack_refs(BUILD/"packs",walk_world)
+                walk_probe_assets(walk_world/"behavior_packs"/"BP","phased",long_run=True,ahead=ahead)
+                (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
+                bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","WALK COVERAGE")],match=True)
         (run/"server.properties").write_text(config)
         world = run/"worlds/GoldenrockBake"
         world.mkdir(parents=True)

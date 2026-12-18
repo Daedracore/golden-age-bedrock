@@ -3,7 +3,7 @@ import json
 import struct
 
 
-def walk_probe_assets(bp,mode):
+def walk_probe_assets(bp,mode,long_run=False,ahead=False):
     manifest=bp/"manifest.json"
     pack=json.loads(manifest.read_text())
     pack["dependencies"].append({"module_name":"@minecraft/server-gametest","version":"1.0.0-beta"})
@@ -26,12 +26,12 @@ def walk_probe_assets(bp,mode):
     tile.write_bytes(tag(10,"",group(tag(3,"format_version",int32(1)),tag(9,"size",tags(3,[int32(3)]*3)),
                                    tag(10,"structure",structure),tag(9,"structure_world_origin",tags(3,[int32(0)]*3)))))
     with (bp/"scripts"/"world"/"terrain"/"runtime.js").open("a") as script:
-        script.write("\nwriterMode="+json.dumps(mode)+";\n")
+        script.write("\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+";\n")
         script.write("""
 import { register } from '@minecraft/server-gametest';
 register('grwalk','stream',test=>{
   const player=test.spawnSimulatedPlayer({x:0,y:1,z:0},'GoldenrockWalker');
-  let origin,seen=0,visible=0,wanted=0,blocked=0,commands=0,late=0,elapsed=0,leftStarter=false;
+  let origin,seen=0,visible=0,wanted=0,blocked=0,commands=0,late=0,elapsed=0,leftStarter=false,tailSeen=0,tailWanted=0;
   const steps=system.runInterval(()=>{
     if(!player.isValid){system.clearRun(steps);return;}
     if(player.dimension.id!==ID)return;
@@ -48,15 +48,21 @@ register('grwalk','stream',test=>{
       for(let x=1;x<=4;x++)for(let z=-1;z<=1;z++){
         wanted++;
         if(done(cx+x,cz+z))seen++;
-        if(isVisible(cx+x,cz+z))visible++;
+        const ready=isVisible(cx+x,cz+z);
+        if(ready)visible++;
+        if(elapsed>800){
+          tailWanted++;
+          if(ready)tailSeen++;
+        }
       }
       if(!done(cx+1,cz))late++;
     }
-    if(elapsed<500)return;
-    log('WALK COVERAGE '+JSON.stringify({mode:writerMode,seed:world.getDynamicProperty(SEED),commands,blocked,seen,visible,wanted,late,
+    if(elapsed%400===0)log('WALK CHECKPOINT '+JSON.stringify({elapsed,visible,wanted,blocked,futureBuilt,futureUsed}));
+    if(elapsed<WALK_TICKS)return;
+    log('WALK COVERAGE '+JSON.stringify({mode:writerMode,seed:world.getDynamicProperty(SEED),commands,blocked,seen,visible,wanted,tailSeen,tailWanted,late,futureBuilt,futureUsed,allowFuture,
       leftStarter,distance:Math.round(player.location.x-origin.x),leadUsed:leadLoads}));
     system.clearRun(steps);
     test.succeed();
   },1);
-}).structureName('grwalk:marker').maxTicks(1300);
-""")
+}).structureName('grwalk:marker').maxTicks(GAMETEST_TICKS);
+""".replace("WALK_TICKS","2400" if long_run else "500").replace("GAMETEST_TICKS","3200" if long_run else "1300"))

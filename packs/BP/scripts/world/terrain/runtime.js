@@ -29,15 +29,17 @@ let seedRead=false, seedSnapshot;
 const reusableTiles=new Map(), generated=new Map();
 let built=0,retries=0,peakPlanStep=0,nativeBuilt=0;
 const anchors=new Map();
-const regionThisTick=new Map();
-let regionTick=-1, leadKey, leadPending=false, nextLeadTick=0, lastTickAt, smoothTick=50, leadLoads=0;
+const regionCache=new Map(), unloadedUntil=new Map(), queuedData=new Set();
+let future, futureBuilt=0, futureUsed=0, allowFuture=false, leadKey, leadPending=false, nextLeadTick=0, lastTickAt, smoothTick=50, leadLoads=0;
 const LEAD_ID='grlive:lead';
 
 
 function regionState(region){
-  if(system.currentTick!==regionTick){regionThisTick.clear();regionTick=system.currentTick;}
-  if(!regionThisTick.has(region))regionThisTick.set(region,world.getDynamicProperty(region));
-  return regionThisTick.get(region);
+  if(!regionCache.has(region)){
+    regionCache.set(region,world.getDynamicProperty(region));
+    if(regionCache.size>192)regionCache.delete(regionCache.keys().next().value);
+  }
+  return regionCache.get(region);
 }
 function done(x,z) {
   const {region,digit,mask}=completionKey(x,z);
@@ -51,7 +53,7 @@ function surfaceCommit(x,z,layer='surface'){
   const {region,digit,mask}=completionKey(x,z), key=region.replace('grlive:done:', 'grlive:'+layer+':');
   const state=mark(regionState(key),digit,mask);
   world.setDynamicProperty(key,state);
-  regionThisTick.set(key,state);
+  regionCache.set(key,state);
 }
 function isVisible(x,z){return done(x,z)||surfaceDone(x,z)||surfaceDone(x,z,'faces');}
 function stagedWriter(){return writerMode==='phased'||writerMode==='faces';}
@@ -59,7 +61,7 @@ function doneCommit(x,z) {
   const {region,digit,mask}=completionKey(x,z);
   const state=mark(regionState(region),digit,mask);
   world.setDynamicProperty(region,state);
-  regionThisTick.set(region,state);
+  regionCache.set(region,state);
   built++;
 }
 function savedSeed(){
@@ -109,6 +111,17 @@ function loaded(d,x,z) {
   try{return d.isChunkLoaded({x:x*16+8,y:64,z:z*16+8});}
   catch{return false;}
 }
+function writerReady(d,p){
+  const key=p.x+','+p.z, tick=system.currentTick;
+  if((unloadedUntil.get(key)??0)>tick)return false;
+  if(loaded(d,p.x,p.z)){
+    unloadedUntil.delete(key);
+    return true;
+  }
+  unloadedUntil.set(key,tick+3);
+  if(unloadedUntil.size>384)unloadedUntil.delete(unloadedUntil.keys().next().value);
+  return false;
+}
 function point(cx,cz,x,y,z){return{x:cx*16+x,y,z:cz*16+z};}
 function* plan(p) {
   const data=yield* writerData(p.x,p.z);
@@ -155,12 +168,18 @@ function clearReusableTile(phase){
 }
 function* getChunkData(p,phase){
   const key=p.x+','+p.z,stored=generated.get(key);
-  if(stored)return stored;
+  if(stored){
+    if(queuedData.delete(key))futureUsed++;
+    return stored;
+  }
   core();
   const data=yield* cooperative(p.x,p.z);
   if(phase==='surface'||phase==='faces'){
     generated.set(key,data);
-    if(generated.size>48)generated.delete(generated.keys().next().value);
+    if(generated.size>48){
+      const first=generated.keys().next().value;
+      generated.delete(first);queuedData.delete(first);
+    }
   }
   return data;
 }
@@ -214,15 +233,40 @@ function stampStarter(d,p){
     return true;
   }catch(e){log('Starter tile not usable '+key+': '+e);return false;}
 }
+function prepareFuture(d,queue,deadline){
+  if(!allowFuture||!stagedWriter()||queuedData.size>=5||time()>=deadline)return;
+  if(future){
+    const p=future;
+    if(done(p.x,p.z)||generated.has(p.key)||!queue.some(q=>q.x===p.x&&q.z===p.z)){
+      future=undefined;
+    }
+  }
+  if(!future){
+    const p=queue.find(q=>!isVisible(q.x,q.z)&&!generated.has(q.x+','+q.z)&&!writerReady(d,q));
+    if(!p)return;
+    core();
+    future={x:p.x,z:p.z,key:p.x+','+p.z,work:cooperative(p.x,p.z)};
+  }
+  while(time()<deadline){
+    const p=future,it=p.work.next();
+    if(it.done){
+      generated.set(p.key,it.value);queuedData.add(p.key);futureBuilt++;
+      if(generated.size>48){const first=generated.keys().next().value;generated.delete(first);queuedData.delete(first);}
+      future=undefined;
+      return;
+    }
+  }
+}
 function step(d,candidates,budget=6) {
   const start=time();
   let checked;
   try {
     while(time()-start<budget) {
       if(!active){
-        const next=candidates.find(p=>!(p.intent==='surface'?isVisible(p.x,p.z):done(p.x,p.z))&&loaded(d,p.x,p.z));
+        const next=candidates.find(p=>!(p.intent==='surface'?isVisible(p.x,p.z):done(p.x,p.z))&&writerReady(d,p));
         if(!next)return;
         if(stampStarter(d,next))continue;
+        if(future&&future.x===next.x&&future.z===next.z)future=undefined;
         const phase=stagedWriter()?(next.intent==='surface'?(writerMode==='faces'?'faces':'surface'):surfaceDone(next.x,next.z)?'below':surfaceDone(next.x,next.z,'faces')?'infill':'full'):'full';
         const work=writerMode==='reused'||stagedWriter()?reusedStructurePlan(d,next,phase):writerMode==='structure'?structurePlan(d,next):plan(next);
         active={...next,phase,work,pending:undefined};
@@ -893,7 +937,11 @@ system.runInterval(()=>{
   const d=world.getDimension(ID),queue=view(d);
   if(queue.length) {
     const budget=smoothTick>65?5:smoothTick>54?8:12;
-    try{step(d,queue,budget);}
+    try{
+      const deadline=time()+budget;
+      step(d,queue,budget);
+      if(!active)prepareFuture(d,queue,deadline);
+    }
     catch(e){log('Tick error '+e);}
   }
 },1);
