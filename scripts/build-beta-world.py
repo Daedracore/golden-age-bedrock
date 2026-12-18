@@ -205,7 +205,9 @@ def main():
             (run/"server.properties").write_text(config.replace("GoldenrockBake",site))
             bds(run,[(command,expected)],match=True)
         if os.getenv("WORLD_RADIUS") == "3":
-            for mode in ("phased","faces"):
+            for mode in ("phased","faces","profile"):
+                if mode=="profile" and os.getenv("GOLDENROCK_PROFILE")!="1":
+                    continue
                 walk_world=run/"worlds"/("GoldenrockWalking-"+mode)
                 walk_world.mkdir(parents=True)
                 raw=metadata(918247736932172523,"Goldenrock Walking")
@@ -216,10 +218,10 @@ def main():
                     raw=raw[:off]+bytes(8)+raw[off+8:]
                 (walk_world/"level.dat").write_bytes(raw)
                 pack_refs(BUILD/"packs",walk_world)
-                walk_probe_assets(walk_world/"behavior_packs"/"BP",mode)
+                walk_probe_assets(walk_world/"behavior_packs"/"BP","phased" if mode=="profile" else mode)
                 (run/"server.properties").write_text(config.replace("GoldenrockBake","GoldenrockWalking-"+mode))
                 start_walk="execute in overworld positioned 0 150 0 run gametest run grwalk:stream"
-                if mode=="phased" and os.getenv("GOLDENROCK_PROFILE")=="1":
+                if mode=="profile":
                     before=set(run.rglob("*.cpuprofile"))
                     bds(run,[(start_walk,"PLAYER ARRIVED"),("script profiler start",None),
                              ("","WALK COVERAGE"),("script profiler stop",None)],match=True)
