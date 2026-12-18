@@ -156,7 +156,7 @@ function view(d) {
 function scanLanding(d, cx,cz) {
   const avoid=new Set(['minecraft:air','minecraft:water','minecraft:flowing_water','minecraft:lava','minecraft:flowing_lava','minecraft:ice']);
   for(const {x:ax,z:az} of near(cx,cz,0,0,1)) {
-    if(!done(ax,az))continue;
+    if(!done(ax,az)||!savedFloor(d,ax,az))continue;
     for(let x=3;x<14;x+=2)for(let z=3;z<14;z+=2)for(let y=125;y>55;y--){
       const pos=point(ax,az,x,y,z);
       const type=d.getBlock(pos)?.typeId;
@@ -183,6 +183,50 @@ async function construct(d,targets,maxTicks=900,budget=6) {
   }
   return system.currentTick-start;
 }
+function savedFloor(d,cx,cz) {
+  try{return d.getBlock(point(cx,cz,8,0,8))?.typeId==='minecraft:bedrock';}
+  catch{return false;}
+}
+async function waitForSavedLanding(d,ticks=200) {
+  let readyStreak=0;
+  let i=0;
+  for(;i<ticks;i++){
+    // Finishing the dimension's generation job, and reloading its saved
+    // target chunk, are different operations. A saved completion bit does
+    // not imply that getBlock can read this chunk on the current tick.
+    if(savedFloor(d,0,0)){ if(++readyStreak===2)return i; }
+    else readyStreak=0;
+    await wait();
+  }
+  throw Error('Saved Beta spawn chunk did not load. No teleport attempted.');
+}
+function landingForSeed(d,seed) {
+  if(seed==='-1623774494'&&d.getBlock({x:8,y:76,z:14})?.typeId==='minecraft:grass_block'&&
+      d.getBlock({x:8,y:77,z:14})?.typeId==='minecraft:air'&&
+      d.getBlock({x:8,y:78,z:14})?.typeId==='minecraft:air')return {x:8.5,y:77,z:14.5};
+  return scanLanding(d,0,0);
+}
+async function prepareLanding(d,seed) {
+  await construct(d,near(0,0,0,0,1));
+  const immediate=savedFloor(d,0,0);
+  const waited=await waitForSavedLanding(d);
+  const landing=landingForSeed(d,seed);
+  if(!landing)throw Error('Loaded Beta terrain has no dry landing near the origin.');
+  return {landing,waited,immediate};
+}
+async function arrivalProbe() {
+  if(bootstrap)throw Error('Writer is busy');
+  const seed=world.getDynamicProperty(AUTO);
+  if(typeof seed!=='string')throw Error('This is not a prepared world.');
+  bootstrap=true;
+  try {
+    const d=world.getDimension(ID), before=built;
+    await area(d,'grlive_boot','-16 64 -16 31 64 31',async()=>{
+      const arrival=await prepareLanding(d,seed);
+      log('ARRIVAL PASS '+JSON.stringify({...arrival,newChunks:built-before}));
+    });
+  } finally {bootstrap=false;}
+}
 async function enter(p,input) {
   if(p.dimension.id===ID||bootstrap)return;
   const seed=selectSeed(input||'gargamel');
@@ -191,15 +235,8 @@ async function enter(p,input) {
   say(p,'Generating seed '+seed+'. This first load may take a moment.');
   bootstrap=true;
   try {
-    // Keep the first chunk coordinates predictable for comparing beta landmarks.
-    const candidates=near(0,0,0,0,1);
     await area(d,'grlive_boot','-16 64 -16 31 64 31',async()=>{
-      await construct(d,candidates);
-      const scenic={x:8.5,y:77,z:14.5};
-      const scenicOk=seed==='-1623774494'&&d.getBlock({x:8,y:76,z:14})?.typeId==='minecraft:grass_block'&&
-        d.getBlock(scenic)?.typeId==='minecraft:air'&&d.getBlock({...scenic,y:78})?.typeId==='minecraft:air';
-      const landing=scenicOk?scenic:scanLanding(d,0,0);
-      if(!landing)throw Error('No safe dry spawn near the origin for this seed.');
+      const {landing}=await prepareLanding(d,seed);
       if(!p.isValid||p.dimension.id!==from.dimension)return;
       p.setDynamicProperty(RETURN,JSON.stringify(from));
       anchors.set(p.id,{safe:landing,last:landing});
@@ -354,6 +391,7 @@ system.afterEvents.scriptEventReceive.subscribe(e=>{
       else if(!e.sourceEntity&&e.id==='grlive:nether')await nether();
       else if(!e.sourceEntity&&e.id==='grlive:walkprobe')await walkProbe(e.message);
       else if(!e.sourceEntity&&e.id==='grlive:prefill')await prefill(e.message);
+      else if(!e.sourceEntity&&e.id==='grlive:arrivalprobe')await arrivalProbe();
     }catch(e){log('ERROR '+e+' '+e.stack);say(p,String(e));}
   });
 });

@@ -61,3 +61,16 @@ missing neighboring chunks across the saved boundary and checked 1,419
 stable blocks in the previously completed edge chunk without mismatches.
 Native Nether checks passed and no ticking areas were left active. First
 join, fog appearance and frame time remain to be tested on a retail client.
+
+### 0.3.1 cold-arrival fix
+
+The .3.0 arrival path could skip chunk generation (correct for saved terrain)
+and immediately sample the destination before the cold chunk finished loading.
+Both the first-join and manual-entry routes now follow the same preparation
+function: wait until the saved floor is readable on consecutive ticks, then
+test the landing blocks. No writes are needed for the prepared terrain. On a
+fresh restore of the fixed archive, console test
+scriptevent grlive:arrivalprobe found the known ledge (8.5, 77, 14.5) after
+four ticks; the floor had been unavailable at the old immediate read point.
+Zero chunks were rewritten, and the temporary ticking area was removed.
+This was a headless destination test, not a retail client teleport test.
