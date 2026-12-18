@@ -1,0 +1,64 @@
+{
+  "blocks": 819200,
+  "columns": 6400,
+  "blockMismatches": 22259,
+  "occupancyMismatches": 6086,
+  "heightMismatches": 10,
+  "meanAbsoluteSurfaceYError": 0.0016,
+  "maxHeightError": 1,
+  "waterPresenceMismatches": 41,
+  "extents": {
+    "reference": [
+      60,
+      120
+    ],
+    "candidate": [
+      60,
+      120
+    ]
+  },
+  "referenceSha256": "2a90d8cb7766582c0e8512aa1b8bd20adb4de96de320d8eee88c108f9d16a9b1",
+  "candidateSha256": "69742fb9633f27acb875ea145aa84108f0512ca52ef83458ea9a9beb15016732",
+  "topBlockIdDifferences": [
+    [
+      "7 → 1",
+      4446
+    ],
+    [
+      "1 → 7",
+      4368
+    ],
+    [
+      "1 → 3",
+      1925
+    ],
+    [
+      "0 → 18",
+      1836
+    ],
+    [
+      "3 → 1",
+      1591
+    ],
+    [
+      "0 → 1",
+      1193
+    ],
+    [
+      "18 → 0",
+      1156
+    ],
+    [
+      "1 → 0",
+      750
+    ],
+    [
+      "1 → 13",
+      521
+    ],
+    [
+      "13 → 1",
+      493
+    ]
+  ]
+}
