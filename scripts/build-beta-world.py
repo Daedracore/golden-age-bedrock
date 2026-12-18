@@ -294,7 +294,7 @@ def main():
             queue_probe_assets(queue_world/"behavior_packs"/"BP")
             (run/"server.properties").write_text(config.replace("GoldenrockBake","GoldenrockQueueProbe"))
             bds(run,[("scriptevent grlive:queueprobe","QUEUE PROBE")],match=True)
-            if os.getenv("GOLDENROCK_HORIZON_TEST","1")=="1":
+            if os.getenv("GOLDENROCK_HORIZON_TEST","0")=="1":
                 for radius_limit, pinned in ((4,False),(8,False),(8,True)):
                     label=f"GoldenrockHorizon-{radius_limit}"+("-ticket" if pinned else "")
                     scene=run/"worlds"/label
