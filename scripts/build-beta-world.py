@@ -288,6 +288,21 @@ def main():
             queue_probe_assets(queue_world/"behavior_packs"/"BP")
             (run/"server.properties").write_text(config.replace("GoldenrockBake","GoldenrockQueueProbe"))
             bds(run,[("scriptevent grlive:queueprobe","QUEUE PROBE")],match=True)
+            if os.getenv("GOLDENROCK_HORIZON_TEST","1")=="1":
+                for radius_limit in (4,8):
+                    label=f"GoldenrockHorizon-{radius_limit}"
+                    scene=run/"worlds"/label
+                    scene.mkdir(parents=True)
+                    raw=metadata(918247736932172523,label)
+                    for key in ("Time","currentTick"):
+                        value=b"\x04"+text(key)
+                        off=raw.index(value)+len(value)
+                        raw=raw[:off]+bytes(8)+raw[off+8:]
+                    (scene/"level.dat").write_bytes(raw)
+                    pack_refs(BUILD/"packs",scene)
+                    walk_probe_assets(scene/"behavior_packs"/"BP","phased",long_run=True,horizon=radius_limit)
+                    (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
+                    bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","HORIZON RESULT")],match=True)
             for camera in (False,True):
                 label="GoldenrockLongWalk-"+("camera" if camera else "normal")
                 walk_world=run/"worlds"/label

@@ -3,7 +3,7 @@ import json
 import struct
 
 
-def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False):
+def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=None):
     manifest=bp/"manifest.json"
     pack=json.loads(manifest.read_text())
     pack["dependencies"].append({"module_name":"@minecraft/server-gametest","version":"1.0.0-beta"})
@@ -25,8 +25,28 @@ def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False):
     structure=group(tag(9,"block_indices",block_indices),tag(9,"entities",tags(10,[])),tag(10,"palette",palette))
     tile.write_bytes(tag(10,"",group(tag(3,"format_version",int32(1)),tag(9,"size",tags(3,[int32(3)]*3)),
                                    tag(10,"structure",structure),tag(9,"structure_world_origin",tags(3,[int32(0)]*3)))))
-    with (bp/"scripts"/"world"/"terrain"/"runtime.js").open("a") as script:
-        script.write("\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+"; useCameraCone="+json.dumps(camera)+";\n")
+    runtime=bp/"scripts"/"world"/"terrain"/"runtime.js"
+    if horizon==8:
+        source=runtime.read_text()
+        anchor="    const hx=vx||vz?vx:viewX, hz=vx||vz?vz:viewZ, reach=stagedWriter()?5:4;"
+        if source.count(anchor)!=1:
+            raise RuntimeError("Cannot locate horizon insertion point")
+        source=source.replace(anchor,r"""    // Probe only: outer surface work never outranks the original near queue.
+    const look=p.getViewDirection();
+    for(let r=5;r<=8;r++){
+      for(let dx=-r;dx<=r;dx++)for(const dz of [-r,r])wide(dx,dz,r);
+      for(let dz=-r+1;dz<r;dz++)for(const dx of [-r,r])wide(dx,dz,r);
+    }
+    function wide(dx,dz,r){
+      const x=cx+dx,z=cz+dz;
+      if(isVisible(x,z))return;
+      const alignment=(dx*look.x+dz*look.z)/Math.hypot(dx,dz);
+      offer({x,z},1000+r*24-10*alignment,'surface');
+    }
+"""+anchor)
+        runtime.write_text(source)
+    with runtime.open("a") as script:
+        script.write("\nconst HORIZON_PROBE="+json.dumps(horizon)+";\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+"; useCameraCone="+json.dumps(camera)+";\n")
         script.write("""
 import { register } from '@minecraft/server-gametest';
 register('grwalk','stream',test=>{
@@ -37,6 +57,30 @@ register('grwalk','stream',test=>{
     if(player.dimension.id!==ID)return;
     if(!origin)origin={...player.location};
     elapsed++;
+    if(HORIZON_PROBE!==null){
+      if(![20,200,400,600].includes(elapsed))return;
+      const d=player.dimension, cx=coord(origin.x),cz=coord(origin.z);
+      const rims=[];
+      for(let r=4;r<=8;r++){
+        let readable=0,visible=0,full=0,tally=0;
+        for(let dx=-r;dx<=r;dx++)for(let dz=-r;dz<=r;dz++){
+          if(Math.max(Math.abs(dx),Math.abs(dz))!==r)continue;
+          const x=cx+dx,z=cz+dz;
+          tally++;
+          if(loaded(d,x,z))readable++;
+          if(isVisible(x,z))visible++;
+          if(done(x,z))full++;
+        }
+        rims.push({r,readable,visible,full,tally});
+      }
+      const result=JSON.stringify({radius:HORIZON_PROBE,elapsed,rims,smoothTick,built,retries});
+      if(elapsed===600){
+        log('HORIZON RESULT '+result);
+        system.clearRun(steps);
+        test.succeed();
+      }else log('HORIZON CHECKPOINT '+result);
+      return;
+    }
     if(elapsed%4!==0)return;
     commands++;
     const dx=.86, before=player.location, next={x:before.x+dx,y:150,z:origin.z};
