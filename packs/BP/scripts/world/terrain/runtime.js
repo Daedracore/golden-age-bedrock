@@ -670,7 +670,7 @@ function startupSample(points,elapsed){
   return {elapsed,forward,placed:points.filter(p=>isVisible(p.x,p.z)).length,
     full:points.filter(p=>done(p.x,p.z)).length};
 }
-async function frontWarmProbe(d,center){
+async function frontWarmProbe(d,center,balanced=false){
   const manager=world.tickingAreaManager,id='grlive:front_probe',start=system.currentTick;
   const {x,z}=center, points=startupFootprint(x,z);
   const bounds={dimension:d,from:point(x,z,-80,64,-32),to:point(x,z,63,64,111)};
@@ -691,16 +691,41 @@ async function frontWarmProbe(d,center){
     const plan=points.map(p=>({...p,intent:p.r<=1||(p.r===2&&p.front&&p.side<=1.4)?'full':'surface'}))
       .sort((a,b)=>rank(a)-rank(b)||a.x-b.x||a.z-b.z);
     const needed=p=>p.intent==='full'?!done(p.x,p.z):!isVisible(p.x,p.z);
-    while(system.currentTick-start<760&&plan.some(needed)){
-      if(!at430&&system.currentTick-start>=430)at430=startupSample(points,system.currentTick-start);
-      step(d,plan,WARM_BUDGET);
-      await wait();
+    let frontTicks,playableTicks;
+    if (balanced){
+      const forward=plan.filter(p=>p.front&&p.r>=4);
+      const playable=points.filter(p=>p.r<=2).sort((a,b)=>a.r-b.r||b.f-a.f);
+      const rankBacklog=plan.filter(p=>p.r>2&&p.front);
+      const fullBand=playable.every(p=>done(p.x,p.z));
+      const safePlan=playable.map(p=>({...p,intent:'full'}));
+      const workForFront=plan.filter(p=>p.intent==='full'||p.front);
+      const getFront=()=>forward.filter(p=>isVisible(p.x,p.z)).length;
+      let switchToNear=fullBand;
+      while(system.currentTick-start<760){
+        const elapsed=system.currentTick-start, delivered=getFront();
+        if(!at430&&elapsed>=430)at430=startupSample(points,elapsed);
+        if(frontTicks===undefined&&delivered>=13)frontTicks=elapsed;
+        if(delivered>=13||elapsed>=340)switchToNear=true;
+        const nearReady=safePlan.every(p=>done(p.x,p.z));
+        if(playableTicks===undefined&&nearReady)playableTicks=elapsed;
+        if(nearReady&&delivered>=13)break;
+        if(!switchToNear)step(d,workForFront,WARM_BUDGET);
+        else if(!nearReady)step(d,safePlan,WARM_BUDGET);
+        else step(d,rankBacklog,WARM_BUDGET);
+        await wait();
+      }
+    }else{
+      while(system.currentTick-start<760&&plan.some(needed)){
+        if(!at430&&system.currentTick-start>=430)at430=startupSample(points,system.currentTick-start);
+        step(d,plan,WARM_BUDGET);
+        await wait();
+      }
     }
     at430??=startupSample(points,Math.min(430,system.currentTick-start));
     const landing=scanLanding(d,x,z)??oceanLanding(d,center);
     if(!landing||!core.every(p=>done(p.x,p.z)))throw Error('Directional probe missing safe landing');
     const elapsed=system.currentTick-start;
-    return {coreTicks,at430,final:startupSample(points,elapsed),allTicks:elapsed,landing};
+    return {coreTicks,frontTicks,playableTicks,at430,final:startupSample(points,elapsed),allTicks:elapsed,landing};
   }finally{
     system.clearRun(timer);
     if(manager.hasTickingArea(id))manager.removeTickingArea(id);
@@ -1005,11 +1030,11 @@ async function warmProbe(input){
   if(bootstrap||savedSeed()!==undefined)throw Error('Warm probe needs a new test world');
   bootstrap=true;
   try{
-    const [first,second]=input.trim().split(/\s+/,2), skyline=first==='skyline', front=first==='front';
+    const [first,second]=input.trim().split(/\s+/,2), skyline=first==='skyline', balanced=first==='balanced', front=first==='front'||balanced;
     const seed=selectSeed((skyline||front?second:first)||'918247736932172523');
     const d=world.getDimension(ID), center=await chooseStartChunk(seed);
     if(front){
-      log('WARM PASS '+JSON.stringify({seed,front,...await frontWarmProbe(d,center)}));
+      log('WARM PASS '+JSON.stringify({seed,front,balanced,...await frontWarmProbe(d,center,balanced)}));
       return;
     }
     const start=system.currentTick, footprint=startupFootprint(center.x,center.z);
