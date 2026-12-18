@@ -129,8 +129,7 @@ export class BetaTerrain {
       const c0=a[ba0],c1=a[ba0+1],d0=a[bb0],d1=a[bb0+1];
       if(this.uniformCells){
         const low=Math.min(a0,a1,b0,b1,c0,c1,d0,d1), high=Math.max(a0,a1,b0,b1,c0,c1,d0,d1);
-        // Trilinear interpolation is a convex combination. Stay well clear of
-        // zero and of overflow so alternate rounding cannot change a block.
+        // Uniform corner sign survives interpolation; the margin protects rounding.
         const scale=Math.max(1,Math.abs(low),Math.abs(high));
         const margin=1e-10*scale;
         if(scale<1e300&&(low>margin||high< -margin)){
