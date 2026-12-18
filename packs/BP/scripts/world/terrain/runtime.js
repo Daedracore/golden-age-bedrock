@@ -35,7 +35,7 @@ const LEAD_ID='grlive:lead';
 // Non-default reach is enabled only in the disposable benchmark pack.
 let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, uniformDensityCells=true, cameraStripEnabled=false;
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
-let profileTerrainStages=false, hoistedNoiseAxis=false;
+let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=false;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -126,7 +126,7 @@ function core() {
   if(typeof seed!=='string') return;
   if(!generator){
     const value=BigInt(seed), terrain=new BetaTerrain(value,useCache,uniformDensityCells,hoistedNoiseAxis), caves=new BetaCaves(value,useCache);
-    const population=new BetaPopulation(value,terrain);
+    const population=new BetaPopulation(value,terrain,true,fastVeins);
     generator=(x,z)=>population.populate(x,z,caves.carve(x,z,terrain.surface(x,z)));
     cooperative=function*(x,z,profile){
       const ground=terrain.surfaceSteps(x,z);
@@ -1143,6 +1143,8 @@ async function writerBench(mode){
   useCache=mode.startsWith('cached-');
   uniformDensityCells=mode.includes('-uniform-');
   hoistedNoiseAxis=mode.includes('-axis-');
+  const previousVeins=fastVeins;
+  fastVeins=mode.includes('-vein-');
   try{
     const seed=selectSeed('918247736932172523');
     const d=world.getDimension(ID);
@@ -1170,7 +1172,7 @@ async function writerBench(mode){
   }catch(e){
     if(writerMode==='volumes')throw e;
     log('WRITER BENCH '+JSON.stringify({mode,error:String(e)}));
-  }finally{abandonActive();clearReusableTile();writerMode=previous;strictWriter=false;useCache=true;uniformDensityCells=previousUniform;hoistedNoiseAxis=previousAxis;bootstrap=false;}
+  }finally{abandonActive();clearReusableTile();writerMode=previous;strictWriter=false;useCache=true;uniformDensityCells=previousUniform;hoistedNoiseAxis=previousAxis;fastVeins=previousVeins;bootstrap=false;}
 }
 async function mountainProbe(mode){
   if(bootstrap||savedSeed()!==undefined)throw Error('Mountain test must use a new test world');

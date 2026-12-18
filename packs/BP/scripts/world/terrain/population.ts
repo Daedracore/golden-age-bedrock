@@ -58,14 +58,27 @@ function top(fieldData:Float64Array,x:number,z:number){
   return 63;
 }
 
+const veinSizes=new Map<number,Float64Array>();
+function veinSines(size:number){
+  let data=veinSizes.get(size);
+  if(!data){
+    data=Float64Array.from({length:size+1},(_,i)=>Math.sin(Math.PI*(i/size))+1);
+    veinSizes.set(size,data);
+  }
+  return data;
+}
 export class BetaPopulation {
   private seed:bigint;
   private terrain:BetaTerrain;
   private addStoneVariants:boolean;
+  private readonly fastVeins:boolean;
+  private readonly zSquares=new Float64Array(16);
   private gridded=new Map<string,{climate:ReturnType<BetaTerrain['climate']>,field?:Float64Array}>();
   private sources=new Map<string,Source>();
 
-  constructor(seed:bigint,terrain=new BetaTerrain(seed),addStoneVariants=true){this.seed=seed;this.terrain=terrain;this.addStoneVariants=addStoneVariants;}
+  constructor(seed:bigint,terrain=new BetaTerrain(seed),addStoneVariants=true,fastVeins=false){
+    this.seed=seed;this.terrain=terrain;this.addStoneVariants=addStoneVariants;this.fastVeins=fastVeins;
+  }
 
   private grid(cx:number,cz:number,wantField=false){
     const key=cx+','+cz;
@@ -179,6 +192,7 @@ export class BetaPopulation {
   }
 
   private applyVein(v:Vein,x0:number,z0:number,blocks:Uint8Array){
+    if(this.fastVeins){this.applyVeinRows(v,x0,z0,blocks);return;}
     const wx=Math.sin(v.theta)*v.size/8,wz=Math.cos(v.theta)*v.size/8;
     for(let i=0;i<=v.size;i++){
       const f=i/v.size,x=v.x+mix(wx,-wx,f),y=v.y+mix(v.dy1,v.dy2,f),z=v.z+mix(wz,-wz,f);
@@ -191,6 +205,32 @@ export class BetaPopulation {
           for(let c=Math.max(z0,Math.floor(z-r));c<=Math.min(z0+15,Math.floor(z+r));c++){
             const p=blockIndex(a-x0,b,c-z0);
             if(blocks[p]===1&&dxy+((c+.5-z)/r)**2<1)blocks[p]=v.id;
+          }
+        }
+      }
+    }
+  }
+
+  private applyVeinRows(v:Vein,x0:number,z0:number,blocks:Uint8Array){
+    const wx=Math.sin(v.theta)*v.size/8,wz=Math.cos(v.theta)*v.size/8;
+    const sine=veinSines(v.size),zSquares=this.zSquares;
+    for(let i=0;i<=v.size;i++){
+      const f=i/v.size,x=v.x+mix(wx,-wx,f),y=v.y+mix(v.dy1,v.dy2,f),z=v.z+mix(wz,-wz,f);
+      const r=(1+sine[i]*v.shape[i]*v.size/16)/2;
+      const xa=Math.max(x0,Math.floor(x-r)),xb=Math.min(x0+15,Math.floor(x+r));
+      const za=Math.max(z0,Math.floor(z-r)),zb=Math.min(z0+15,Math.floor(z+r));
+      const ya=Math.max(1,Math.floor(y-r)),yb=Math.min(127,Math.floor(y+r));
+      if(xa>xb||za>zb||ya>yb)continue;
+      for(let c=za;c<=zb;c++)zSquares[c-za]=((c+.5-z)/r)**2;
+      for(let a=xa;a<=xb;a++){
+        const dx=((a+.5-x)/r)**2;
+        if(dx>=1)continue;
+        for(let b=ya;b<=yb;b++){
+          const dxy=dx+((b+.5-y)/r)**2;
+          if(dxy>=1)continue;
+          for(let c=za;c<=zb;c++){
+            const p=blockIndex(a-x0,b,c-z0);
+            if(blocks[p]===1&&dxy+zSquares[c-za]<1)blocks[p]=v.id;
           }
         }
       }

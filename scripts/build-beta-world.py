@@ -249,8 +249,8 @@ def main():
             ("GoldenrockWriterSlabs", "scriptevent grlive:writerbench cached-slabs", "WRITER BENCH"),
             ("GoldenrockWriterReuse", "scriptevent grlive:writerbench cached-reused", "WRITER BENCH"),
             ("GoldenrockWriterUniform", "scriptevent grlive:writerbench cached-uniform-reused", "WRITER BENCH"),
-            ("GoldenrockWriterAxis", "scriptevent grlive:writerbench cached-uniform-axis-reused", "WRITER BENCH"),
-            ("GoldenrockWriterAxisAgain", "scriptevent grlive:writerbench cached-uniform-axis-reused", "WRITER BENCH"),
+            ("GoldenrockWriterVein", "scriptevent grlive:writerbench cached-uniform-vein-reused", "WRITER BENCH"),
+            ("GoldenrockWriterVeinAgain", "scriptevent grlive:writerbench cached-uniform-vein-reused", "WRITER BENCH"),
             ("GoldenrockWriterUniformAgain", "scriptevent grlive:writerbench cached-uniform-reused", "WRITER BENCH"),
         ):
             probe_world = run/"worlds"/site
