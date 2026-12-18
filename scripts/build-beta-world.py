@@ -186,6 +186,8 @@ def main():
             ("GoldenrockWarmRandom", "scriptevent grlive:warmprobe 918247736932172523", "WARM PASS"),
             ("GoldenrockWriterVolumes", "scriptevent grlive:writerbench volumes", "WRITER BENCH"),
             ("GoldenrockWriterStructure", "scriptevent grlive:writerbench structure", "WRITER BENCH"),
+            ("GoldenrockWriterCached", "scriptevent grlive:writerbench cached-volumes", "WRITER BENCH"),
+            ("GoldenrockWriterCachedNative", "scriptevent grlive:writerbench cached-structure", "WRITER BENCH"),
         ):
             probe_world = run/"worlds"/site
             probe_world.mkdir(parents=True)

@@ -20,7 +20,12 @@ export class BetaTerrain {
   private humidity:ClimateOctaves;
   private variation:ClimateOctaves;
 
-  constructor(seed:bigint) {
+  private readonly reuse:boolean;
+  private readonly climates=new Map<string,{temperature:Float64Array,humidity:Float64Array}>();
+  private readonly fields=new WeakMap<object,Float64Array>();
+
+  constructor(seed:bigint,reuse=false) {
+    this.reuse=reuse;
     const rng=new JavaRandom(seed);
     this.low=new PerlinOctaves(rng,16);
     this.high=new PerlinOctaves(rng,16);
@@ -35,6 +40,8 @@ export class BetaTerrain {
   }
 
   climate(cx:number,cz:number) {
+    const key=cx+','+cz, cached=this.reuse?this.climates.get(key):undefined;
+    if(cached)return cached;
     const x=cx*16,z=cz*16;
     const temperature=this.temp.grid(x,z,16,Math.fround(.025),.25);
     const humidity=this.humidity.grid(x,z,16,Math.fround(.05),1/3);
@@ -45,7 +52,12 @@ export class BetaTerrain {
       temperature[i]=clamp(1-(1-t)*(1-t));
       humidity[i]=clamp((humidity[i]*.15+.5)*.998+moisture*.002);
     }
-    return {temperature,humidity};
+    const climate={temperature,humidity};
+    if(this.reuse){
+      this.climates.set(key,climate);
+      if(this.climates.size>128)this.climates.delete(this.climates.keys().next().value!);
+    }
+    return climate;
   }
 
   densityFieldForPopulation(cx:number,cz:number,climate=this.climate(cx,cz)){
@@ -53,6 +65,9 @@ export class BetaTerrain {
   }
 
   *densitySteps(cx:number,cz:number,climate=this.climate(cx,cz)){
+    const canonical=this.reuse&&this.climates.get(cx+','+cz)===climate;
+    const cached=canonical?this.fields.get(climate):undefined;
+    if(cached)return cached;
     const x=cx*4,z=cz*4, d=684.412;
     const scaleField=this.rough.grid(x,10,z,5,1,5,1.121,1,1.121);
     yield;
@@ -93,6 +108,7 @@ export class BetaTerrain {
         field[i]=density;
       }
     }
+    if(canonical)this.fields.set(climate,field);
     return field;
   }
 

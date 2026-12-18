@@ -45,3 +45,27 @@ test("keeps Bedrock's precise signed 64-bit seed and falls back to random", () =
     assert.equal(defaultBetaSeed(undefined, () => 0.5), "-9223372034707292160");
     assert.notEqual(defaultBetaSeed(undefined, () => 0.5), defaultBetaSeed(undefined, () => 0.25));
 });
+
+test("cached terrain, caves and population match fresh calculations across seeds and travel order", () => {
+    for (const value of ["gargamel", "918247736932172523", "-1221973469114418261"]) {
+        const seed = betaSeed(value);
+        const make = (cache: boolean) => {
+            const terrain = new BetaTerrain(seed, cache);
+            const caves = new BetaCaves(seed, cache);
+            const population = new BetaPopulation(seed, terrain);
+            return (x: number, z: number) => {
+                const surface = terrain.surface(x, z);
+                const carved = caves.carve(x, z, surface.slice());
+                return [surface, carved.slice(), population.populate(x, z, carved)];
+            };
+        };
+        const baseline = make(false);
+        const optimized = make(true);
+        const coords = [...Array.from({length:20}, (_, i) => [i % 5 - 2, Math.floor(i / 5) - 2]), [80, -82], [-73, 90]];
+        const expected = coords.map(([x, z]) => baseline(x, z));
+        for (let i=coords.length-1;i>=0;i--) {
+            const [x,z]=coords[i];
+            assert.deepEqual(optimized(x,z),expected[i],value + " chunk " + x + "," + z);
+        }
+    }
+});

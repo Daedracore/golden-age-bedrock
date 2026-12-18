@@ -21,7 +21,7 @@ const say=(p,x)=>{if(p?.isValid)p.sendMessage('§6Goldenrock §r'+x);};
 const coord=v=>Math.floor(v/16);
 const time=()=>Date.now();
 const permutations=new Map();
-let generator,cooperative,active,bootstrap,benchmarkStructure=false;
+let generator,cooperative,active,bootstrap,benchmarkStructure=false,useCache=true;
 let built=0,retries=0,peakPlanStep=0,nativeBuilt=0;
 const anchors=new Map();
 
@@ -46,7 +46,7 @@ function core() {
   const seed=world.getDynamicProperty(SEED);
   if(typeof seed!=='string') return;
   if(!generator){
-    const value=BigInt(seed), terrain=new BetaTerrain(value), caves=new BetaCaves(value);
+    const value=BigInt(seed), terrain=new BetaTerrain(value,useCache), caves=new BetaCaves(value,useCache);
     const population=new BetaPopulation(value,terrain);
     generator=(x,z)=>population.populate(x,z,caves.carve(x,z,terrain.surface(x,z)));
     cooperative=function*(x,z){
@@ -619,7 +619,8 @@ async function warmProbe(input){
 async function writerBench(mode){
   if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Writer test needs a new test world');
   bootstrap=true;
-  benchmarkStructure=mode==='structure';
+  benchmarkStructure=mode==='structure'||mode==='cached-structure';
+  useCache=mode.startsWith('cached-');
   try{
     const seed=selectSeed('918247736932172523');
     const d=world.getDimension(ID);
@@ -646,7 +647,7 @@ async function writerBench(mode){
   }catch(e){
     if(!benchmarkStructure)throw e;
     log('WRITER BENCH '+JSON.stringify({mode,error:String(e)}));
-  }finally{abandonActive();benchmarkStructure=false;bootstrap=false;}
+  }finally{abandonActive();benchmarkStructure=false;useCache=true;bootstrap=false;}
 }
 async function nether(){
   const d=world.getDimension('nether');
