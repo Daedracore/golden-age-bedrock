@@ -21,7 +21,7 @@ const say=(p,x)=>{if(p?.isValid)p.sendMessage('§6Goldenrock §r'+x);};
 const coord=v=>Math.floor(v/16);
 const time=()=>Date.now();
 const permutations=new Map();
-let generator,cooperative,active,bootstrap,writerMode='volumes',useCache=true;
+let generator,cooperative,active,bootstrap,writerMode='volumes',useCache=true, reusableTile;
 let built=0,retries=0,peakPlanStep=0,nativeBuilt=0;
 const anchors=new Map();
 const regionThisTick=new Map();
@@ -90,7 +90,7 @@ function* plan(p) {
 function permutationFor(id){
   let permutation=permutations.get(id);
   if(!permutation){
-    const name=id===EXPLICIT_AIR?'air':names[id];
+    const name=id===0||id===EXPLICIT_AIR?'air':names[id];
     const states=name.endsWith('_leaves')?{persistent_bit:false,update_bit:false}:name.endsWith('_log')?{pillar_axis:'y'}:undefined;
     permutation=BlockPermutation.resolve(name.includes(':')?name:'minecraft:'+name,states);
     permutations.set(id,permutation);
@@ -117,6 +117,38 @@ function* structurePlan(d,p){
     manager.place(template,d,point(p.x,p.z,0,0,0),{includeEntities:false});
     if(!savedFloor(d,p.x,p.z))throw Error('Benchmark structure placement was not synchronous');
   }finally{manager.delete(template);}
+}
+function clearReusableTile(){
+  const previous=reusableTile;
+  reusableTile=undefined;
+  if(previous)world.structureManager.delete(previous.template);
+}
+function* reusedStructurePlan(d,p){
+  core();
+  const data=yield* cooperative(p.x,p.z), manager=world.structureManager;
+  if(!reusableTile)reusableTile={
+    template:manager.createEmpty('grlive:reuse_chunk',{x:16,y:128,z:16}),
+    shadow:new Uint8Array(32768),
+  };
+  const {template,shadow}=reusableTile;
+  try{
+    for(let x=0;x<16;x++)for(let z=0;z<16;z++){
+      const start=blockIndex(x,0,z);
+      for(let y=0;y<128;y++){
+        const i=start+y,id=data[i];
+        if(id===shadow[i])continue;
+        template.setBlockPermutation({x,y,z},permutationFor(id));
+        // Update the shadow after every successful change so cancellation can reuse a partially prepared tile.
+        shadow[i]=id;
+      }
+      if((z&3)===3)yield;
+    }
+    manager.place(template,d,point(p.x,p.z,0,0,0),{includeEntities:false});
+    if(!savedFloor(d,p.x,p.z))throw Error('Reusable structure placement was not synchronous');
+  }catch(e){
+    clearReusableTile();
+    throw e;
+  }
 }
 function abandonActive(){
   const job=active;
@@ -146,7 +178,7 @@ function step(d,candidates,budget=6) {
         const next=candidates.find(p=>!done(p.x,p.z)&&loaded(d,p.x,p.z));
         if(!next)return;
         if(stampStarter(d,next))continue;
-        active={...next,work:writerMode==='structure'?structurePlan(d,next):plan(next),pending:undefined};
+        active={...next,work:writerMode==='reused'?reusedStructurePlan(d,next):writerMode==='structure'?structurePlan(d,next):plan(next),pending:undefined};
       }
       const p=active;
       if(checked!==p){
@@ -673,7 +705,7 @@ async function warmProbe(input){
 async function writerBench(mode){
   if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Writer test needs a new test world');
   bootstrap=true;
-  writerMode=mode.endsWith('structure')?'structure':mode.endsWith('slabs')?'slabs':'volumes';
+  writerMode=mode.endsWith('reused')?'reused':mode.endsWith('structure')?'structure':mode.endsWith('slabs')?'slabs':'volumes';
   useCache=mode.startsWith('cached-');
   try{
     const seed=selectSeed('918247736932172523');
@@ -688,9 +720,10 @@ async function writerBench(mode){
       for(let x=0;x<16;x++){
         for(let z=0;z<16;z++)for(let y=0;y<128;y+=2){
           const id=expected[blockIndex(x,y,z)];
-          if(![1,2,3,7,14,15,16,21,24,56,73,134,135].includes(id))continue;
-          const want=names[id];
+          if(![0,1,2,3,7,14,15,16,21,24,56,73,134,135].includes(id))continue;
+          const want=names[id]??'air';
           const actual=d.getBlock(point(1,1,x,y,z))?.typeId;
+          if(id===0&&actual?.match(/:(?:flowing_)?(?:water|lava)$/))continue;
           if(actual!==(want.includes(':')?want:'minecraft:'+want))throw Error('Writer parity failure: '+[x,y,z,want,actual].join(' '));
           checked++;
         }
@@ -701,7 +734,7 @@ async function writerBench(mode){
   }catch(e){
     if(writerMode==='volumes')throw e;
     log('WRITER BENCH '+JSON.stringify({mode,error:String(e)}));
-  }finally{abandonActive();writerMode='volumes';useCache=true;bootstrap=false;}
+  }finally{abandonActive();clearReusableTile();writerMode='volumes';useCache=true;bootstrap=false;}
 }
 async function nether(){
   const d=world.getDimension('nether');

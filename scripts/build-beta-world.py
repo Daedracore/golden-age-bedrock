@@ -190,6 +190,7 @@ def main():
             ("GoldenrockWriterCached", "scriptevent grlive:writerbench cached-volumes", "WRITER BENCH"),
             ("GoldenrockWriterCachedNative", "scriptevent grlive:writerbench cached-structure", "WRITER BENCH"),
             ("GoldenrockWriterSlabs", "scriptevent grlive:writerbench cached-slabs", "WRITER BENCH"),
+            ("GoldenrockWriterReuse", "scriptevent grlive:writerbench cached-reused", "WRITER BENCH"),
         ):
             probe_world = run/"worlds"/site
             probe_world.mkdir(parents=True)
@@ -198,7 +199,7 @@ def main():
             (run/"server.properties").write_text(config.replace("GoldenrockBake",site))
             bds(run,[(command,expected)],match=True)
         if os.getenv("WORLD_RADIUS") == "3":
-            for mode in ("structure","slabs"):
+            for mode in ("slabs","reused"):
                 walk_world=run/"worlds"/("GoldenrockWalking-"+mode)
                 walk_world.mkdir(parents=True)
                 raw=metadata(918247736932172523,"Goldenrock Walking")
