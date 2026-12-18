@@ -48,6 +48,10 @@ export class BetaTerrain {
     return {temperature,humidity};
   }
 
+  densityFieldForPopulation(cx:number,cz:number,climate=this.climate(cx,cz)){
+    return drain(this.densitySteps(cx,cz,climate));
+  }
+
   *densitySteps(cx:number,cz:number,climate=this.climate(cx,cz)){
     const x=cx*4,z=cz*4, d=684.412;
     const scaleField=this.rough.grid(x,10,z,5,1,5,1.121,1,1.121);

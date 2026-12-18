@@ -1,0 +1,190 @@
+import {JavaRandom} from '../../java-parity/java-random.ts';
+import {BetaTerrain,blockIndex} from './terrain.ts';
+import {mix} from './noise.ts';
+
+export function betaBiome(temperature:number, humidity:number) {
+  const t=Math.fround(Math.trunc(temperature*63)/63);
+  const rain=Math.fround(t*Math.fround(Math.trunc(humidity*63)/63));
+  if(t<Math.fround(.1))return 'tundra';
+  if(rain<Math.fround(.2))return t<.5?'tundra':t<Math.fround(.95)?'savanna':'desert';
+  if(rain>.5&&t<Math.fround(.7))return 'swampland';
+  if(t<.5)return 'taiga';
+  if(t<Math.fround(.97))return rain<Math.fround(.35)?'shrubland':'forest';
+  return rain<Math.fround(.45)?'plains':rain<Math.fround(.9)?'seasonal forest':'rainforest';
+}
+
+export const oreRules=[
+  {id:16,attempts:20,size:16,height:128},
+  {id:15,attempts:20,size:8,height:64},
+  {id:14,attempts:2,size:8,height:32},
+  {id:73,attempts:8,size:7,height:16},
+  {id:56,attempts:1,size:7,height:16},
+  {id:21,attempts:1,size:6,height:0},
+] as const;
+export const trees={oak:[17,18],birch:[130,131],spruce:[132,133]} as const;
+type Species=keyof typeof trees;
+type Tree={x:number,y:number,z:number,height:number,species:Species,pattern:number};
+type Vein={id:number,x:number,y:number,z:number,size:number,theta:number,dy1:number,dy2:number,shape:number[]};
+type Source={ores:Vein[],trees:Tree[]};
+const chunk=(v:number)=>Math.floor(v/16);
+const field=(x:number,y:number,z:number)=>(x*5+z)*17+y;
+const local=(v:number)=>v-chunk(v)*16;
+const hash=(x:number,y:number,z:number,seed:number)=>(Math.imul(x+seed,374761393)^Math.imul(y,668265263)^Math.imul(z,1274126177))>>>0;
+
+function top(fieldData:Float64Array,x:number,z:number){
+  const ix=x>>2,iz=z>>2,u=(x&3)/4,v=(z&3)/4;
+  const edge=(y:number)=>mix(
+    mix(fieldData[field(ix,y,iz)],fieldData[field(ix+1,y,iz)],u),
+    mix(fieldData[field(ix,y,iz+1)],fieldData[field(ix+1,y,iz+1)],u),v);
+  let hi=edge(16);
+  for(let cell=15;cell>=8;cell--){
+    const lo=edge(cell);
+    if(Math.max(hi,lo)>0)for(let step=7;step>=0;step--)
+      if(mix(lo,hi,step/8)>0)return cell*8+step;
+    hi=lo;
+  }
+  return 63;
+}
+
+export class BetaPopulation {
+  private seed:bigint;
+  private terrain:BetaTerrain;
+  private gridded=new Map<string,{climate:ReturnType<BetaTerrain['climate']>,field?:Float64Array}>();
+  private sources=new Map<string,Source>();
+
+  constructor(seed:bigint,terrain=new BetaTerrain(seed)){this.seed=seed;this.terrain=terrain;}
+
+  private grid(cx:number,cz:number,wantField=false){
+    const key=cx+','+cz;
+    let grid=this.gridded.get(key);
+    if(!grid){
+      grid={climate:this.terrain.climate(cx,cz)};
+      this.gridded.set(key,grid);
+      if(this.gridded.size>128)this.gridded.delete(this.gridded.keys().next().value!);
+    }
+    if(wantField&&!grid.field)grid.field=this.terrain.densityFieldForPopulation(cx,cz,grid.climate);
+    return grid;
+  }
+
+  private rng(x:number,z:number,channel:bigint){
+    return new JavaRandom(this.seed^(BigInt(x)*341873128712n+BigInt(z)*132897987541n)^channel);
+  }
+
+  private source(cx:number,cz:number):Source {
+    const key=cx+','+cz;
+    const prior=this.sources.get(key);
+    if(prior)return prior;
+    const ores:Vein[]=[], grove:Tree[]=[];
+    const ox=cx*16,oz=cz*16;
+    // Isolate streams from population features we do not implement yet so
+    // adding dungeons or lakes later cannot reshuffle already-saved chunks.
+    const o=this.rng(cx,cz,0x726f636b6e6f6973n);
+    for(const rule of oreRules)for(let n=0;n<rule.attempts;n++){
+      const x=ox+8+o.nextInt(16);
+      const y=rule.height?o.nextInt(rule.height):o.nextInt(16)+o.nextInt(16);
+      const z=oz+8+o.nextInt(16), theta=o.nextDouble()*Math.PI, dy1=o.nextInt(3)-2,dy2=o.nextInt(3)-2;
+      const shape=Array.from({length:rule.size+1},()=>o.nextDouble());
+      ores.push({id:rule.id,size:rule.size,x,y,z,theta,dy1,dy2,shape});
+    }
+
+    const rng=this.rng(cx,cz,0x6272616e63686573n);
+    const cluster=rng.nextInt(5);
+    const roots=new Set<string>();
+    for(let i=0;i<11;i++){
+      const x=ox+8+rng.nextInt(16),z=oz+8+rng.nextInt(16);
+      const tcx=chunk(x),tcz=chunk(z),lx=local(x),lz=local(z);
+      const climate=this.grid(tcx,tcz).climate,p=lx*16+lz;
+      const biome=betaBiome(climate.temperature[p],climate.humidity[p]);
+      const roll=rng.nextInt(100),choice=rng.nextInt(100),stretch=rng.nextInt(3),pattern=rng.nextInt();
+      const rate=biome==='forest'?62:biome==='taiga'?48:biome==='rainforest'?83:
+        biome==='seasonal forest'?49:biome==='swampland'?34:biome==='shrubland'?9:biome==='plains'?3:0;
+      if(!rate||roll>=rate+(rate>10?cluster*5-10:0))continue;
+      if(Array.from(roots).some(key=>{const [a,b]=key.split(',').map(Number);return Math.abs(a-x)<=2&&Math.abs(b-z)<=2;}))continue;
+      const data=this.grid(tcx,tcz,true).field!;
+      const y=top(data,lx,lz)+1;
+      if(y<65||y>=120)continue;
+      const species:Species=biome==='taiga'?'spruce':biome==='forest'&&choice<20?'birch':'oak';
+      const height=(species==='spruce'?6:species==='birch'?5:choice>=90?6:4)+stretch;
+      grove.push({x,y,z,species,height,pattern});
+      roots.add(x+','+z);
+    }
+
+    const src={ores,trees:grove};
+    this.sources.set(key,src);
+    if(this.sources.size>128)this.sources.delete(this.sources.keys().next().value!);
+    return src;
+  }
+
+  populate(cx:number,cz:number,blocks:Uint8Array){
+    const job=this.steps(cx,cz,blocks);
+    for(let n=job.next();;n=job.next())if(n.done)return n.value;
+  }
+
+  *steps(cx:number,cz:number,blocks:Uint8Array){
+    const x0=cx*16,z0=cz*16;
+    // Origin positions are offset +8 and no feature radius can reach behind
+    // the origin chunk. A target is touched by four sources in fixed order.
+    for(let x=cx-1;x<=cx;x++)for(let z=cz-1;z<=cz;z++){
+      const src=this.source(x,z);
+      yield;
+      for(let i=0;i<src.ores.length;i++){
+        const v=src.ores[i];
+        if(Math.abs(v.x-(x0+7.5))<13&&Math.abs(v.z-(z0+7.5))<13)this.applyVein(v,x0,z0,blocks);
+        if((i&7)===7)yield;
+      }
+      for(const tree of src.trees)this.applyTree(tree,x0,z0,blocks);
+      yield;
+    }
+    return blocks;
+  }
+
+  private applyVein(v:Vein,x0:number,z0:number,blocks:Uint8Array){
+    const wx=Math.sin(v.theta)*v.size/8,wz=Math.cos(v.theta)*v.size/8;
+    for(let i=0;i<=v.size;i++){
+      const f=i/v.size,x=v.x+mix(wx,-wx,f),y=v.y+mix(v.dy1,v.dy2,f),z=v.z+mix(wz,-wz,f);
+      const r=(1+(Math.sin(Math.PI*f)+1)*v.shape[i]*v.size/16)/2;
+      for(let a=Math.max(x0,Math.floor(x-r));a<=Math.min(x0+15,Math.floor(x+r));a++){
+        const dx=((a+.5-x)/r)**2;
+        for(let b=Math.max(1,Math.floor(y-r));b<=Math.min(127,Math.floor(y+r));b++){
+          const dxy=dx+((b+.5-y)/r)**2;
+          if(dxy>=1)continue;
+          for(let c=Math.max(z0,Math.floor(z-r));c<=Math.min(z0+15,Math.floor(z+r));c++){
+            const p=blockIndex(a-x0,b,c-z0);
+            if(blocks[p]===1&&dxy+((c+.5-z)/r)**2<1)blocks[p]=v.id;
+          }
+        }
+      }
+    }
+  }
+
+  private applyTree(t:Tree,x0:number,z0:number,blocks:Uint8Array){
+    if(t.x+3<x0||t.x-3>x0+15||t.z+3<z0||t.z-3>z0+15)return;
+    const [log,leaves]=trees[t.species];
+    const bounds=(x:number,z:number)=>x>=x0&&x<x0+16&&z>=z0&&z<z0+16;
+    const apex=t.y+t.height;
+    const leafStart=t.species==='spruce'?t.y+2:apex-3;
+    for(let y=leafStart;y<=apex;y++){
+      const above=apex-y;
+      const radius=t.species==='spruce'?(above===0?0:Math.min(3,1+(above>>1)-(above%2))):above<=1?1:2;
+      for(let x=t.x-radius;x<=t.x+radius;x++)for(let z=t.z-radius;z<=t.z+radius;z++){
+        if(!bounds(x,z))continue;
+        if(radius>0&&Math.abs(x-t.x)===radius&&Math.abs(z-t.z)===radius&&(above===0||hash(x,y,z,t.pattern)%3===0))continue;
+        const i=blockIndex(x-x0,y,z-z0);
+        if(blocks[i]===0)blocks[i]=leaves;
+      }
+    }
+    if(bounds(t.x,t.z)){
+      // A surface cave can lower a column below its coarse density surface.
+      // Extend roots across a shallow air pocket instead of leaving floating trunks.
+      let rootY=t.y-1;
+      const rootCell=(y:number)=>blockIndex(t.x-x0,y,t.z-z0);
+      while(rootY>t.y-6 && [0,18,131,133].includes(blocks[rootCell(rootY)]))rootY--;
+      if(blocks[rootCell(rootY)]===2)blocks[rootCell(rootY)]=3;
+      const trunkStart=[0,9,10,18,131,133].includes(blocks[rootCell(rootY)])?t.y:rootY+1;
+      for(let y=trunkStart;y<apex;y++){
+        const i=blockIndex(t.x-x0,y,t.z-z0);
+        if([0,18,131,133].includes(blocks[i]))blocks[i]=log;
+      }
+    }
+  }
+}

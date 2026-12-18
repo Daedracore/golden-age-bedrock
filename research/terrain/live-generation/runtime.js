@@ -2,13 +2,14 @@ import {BlockPermutation,BlockVolume,system,world} from '@minecraft/server';
 import {betaSeed} from './java-random.js';
 import {BetaTerrain,blockIndex} from './terrain.js';
 import {BetaCaves} from './caves.js';
+import {BetaPopulation,betaBiome} from './population.js';
 import {coalesce} from './volumes.js';
 import {completionKey,completed,mark,near} from './chunk-state.js';
 
 const ID='goldenrock:beta_live', SEED='grlive:seed', RETURN='grlive:return', AUTO='grlive:starter', ARRIVED='grlive:arrived';
 const names={
   1:'stone',2:'grass_block',3:'dirt',7:'bedrock',9:'water',10:'lava',
-  12:'sand',13:'gravel',24:'sandstone',79:'ice'
+  12:'sand',13:'gravel',14:'gold_ore',15:'iron_ore',16:'coal_ore',17:'oak_log',18:'oak_leaves',21:'lapis_ore',24:'sandstone',56:'diamond_ore',73:'redstone_ore',79:'ice',130:'birch_log',131:'birch_leaves',132:'spruce_log',133:'spruce_leaves'
 };
 const wait=()=>new Promise(resolve=>system.runTimeout(resolve,1));
 const log=(x)=>console.warn('[Goldenrock live] '+x);
@@ -42,10 +43,12 @@ function core() {
   if(typeof seed!=='string') return;
   if(!generator){
     const value=BigInt(seed), terrain=new BetaTerrain(value), caves=new BetaCaves(value);
-    generator=(x,z)=>caves.carve(x,z,terrain.surface(x,z));
+    const population=new BetaPopulation(value,terrain);
+    generator=(x,z)=>population.populate(x,z,caves.carve(x,z,terrain.surface(x,z)));
     cooperative=function*(x,z){
       const surface=yield* terrain.surfaceSteps(x,z);
-      return yield* caves.carveSteps(x,z,surface);
+      const carved=yield* caves.carveSteps(x,z,surface);
+      return yield* population.steps(x,z,carved);
     };
   }
   return generator;
@@ -74,7 +77,9 @@ function write(d,p,box) {
   const {x,y,z,x1,y1,z1,id}=box;
   let permutation=permutations.get(id);
   if(!permutation){
-    permutation=BlockPermutation.resolve('minecraft:'+names[id]);
+    const name=names[id];
+    const states=name.endsWith('_leaves')?{persistent_bit:false,update_bit:false}:name.endsWith('_log')?{pillar_axis:'y'}:undefined;
+    permutation=BlockPermutation.resolve('minecraft:'+name,states);
     permutations.set(id,permutation);
   }
   const a=point(p.x,p.z,x,y,z),b=point(p.x,p.z,x1,y1,z1);
@@ -247,7 +252,7 @@ async function enter(p,input) {
       p.setDynamicProperty(ARRIVED,true);
       setFog(p);
       await wait();await wait();
-      say(p,'Live Beta terrain. Caves are in; trees and ore population are not. Type /scriptevent grlive:exit to leave.');
+      say(p,'Beta terrain, trees and ore. /scriptevent grlive:biome shows your Beta biome. Type /scriptevent grlive:exit to leave.');
     });
   } finally {bootstrap=false;}
 }
@@ -387,6 +392,42 @@ world.afterEvents.playerSpawn.subscribe(e=>{
     }catch(error){log('Auto arrival failed '+error);say(p,'Automatic arrival failed. Try /scriptevent grlive:enter gargamel.');}
   });
 });
+function announceBiome(p){
+  if(p.dimension.id!==ID)return;
+  const saved=world.getDynamicProperty(SEED);
+  const terrain=new BetaTerrain(BigInt(saved));
+  const {x,z}=p.location,cx=coord(x),cz=coord(z),i=(Math.floor(x)-cx*16)*16+(Math.floor(z)-cz*16);
+  const climate=terrain.climate(cx,cz);
+  say(p,'Beta biome: '+betaBiome(climate.temperature[i],climate.humidity[i]));
+}
+async function populationProbe(){
+  if(bootstrap)throw Error('Writer is busy.');
+  bootstrap=true;
+  try{
+    const d=world.getDimension(ID), seed=world.getDynamicProperty(SEED);
+    await area(d,'grpop_probe','-32 64 -32 47 64 47',async()=>{
+      const checks=near(0,0,0,0,2);
+      for(let i=0;i<200&&!checks.every(p=>loaded(d,p.x,p.z));i++)await wait();
+      if(!checks.every(p=>loaded(d,p.x,p.z)))throw Error('Population probe chunks not loaded.');
+      const allowed=new Set([14,15,16,17,18,21,56,73,130,131,132,133]);
+      const verified={}; let sample=0;
+      for(const p of checks){
+        const b=core()(p.x,p.z);
+        for(let a=0;a<16;a++)for(let c=0;c<16;c++)for(let y=0;y<128;y++){
+          const id=b[blockIndex(a,y,c)];
+          if(!allowed.has(id))continue;
+          if((verified[id]??0)>=36)continue;
+          const actual=d.getBlock(point(p.x,p.z,a,y,c))?.typeId;
+          if(actual!=='minecraft:'+names[id])throw Error('Population type mismatch '+id+' at '+p.x+','+p.z+': '+actual);
+          verified[id]=(verified[id]??0)+1; sample++;
+        }
+        await wait();
+      }
+      if(![14,15,16,17,18,21,56,73].every(k=>verified[k]>0))throw Error('Population sample missing a feature '+JSON.stringify(verified));
+      log('POPULATION PASS '+JSON.stringify({seed,sample,verified}));
+    });
+  }finally {bootstrap=false;}
+}
 async function nether(){
   const d=world.getDimension('nether');
   await area(d,'grlive_nether','0 64 0 15 64 15',async()=>{
@@ -414,6 +455,8 @@ system.afterEvents.scriptEventReceive.subscribe(e=>{
     try {
       if(p&&e.id==='grlive:enter') await enter(p,e.message.trim());
       else if(p&&e.id==='grlive:exit') exit(p);
+      else if(p&&e.id==='grlive:biome') announceBiome(p);
+      else if(!e.sourceEntity&&e.id==='grlive:populationprobe') await populationProbe();
       else if(!e.sourceEntity&&e.id==='grlive:probe')await probe(e.message);
       else if(!e.sourceEntity&&e.id==='grlive:nether')await nether();
       else if(!e.sourceEntity&&e.id==='grlive:walkprobe')await walkProbe(e.message);

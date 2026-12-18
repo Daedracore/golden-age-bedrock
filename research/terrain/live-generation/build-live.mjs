@@ -7,10 +7,10 @@ if(!out)throw Error('Supply a new empty build directory');
 mkdirSync(out);
 for(const name of ['scripts','dimensions'])mkdirSync(path.join(out,name));
 const header={name:'Goldenrock Gargamel Horizon',description:'Experimental live Beta terrain for new disposable worlds only.',
-  min_engine_version:[1,26,70],uuid:'2a70de22-2dd2-44b4-8c2a-c9b8d12202e2',version:[0,4,0]};
+  min_engine_version:[1,26,70],uuid:'2a70de22-2dd2-44b4-8c2a-c9b8d12202e2',version:[0,5,0]};
 const manifest={format_version:2,header,modules:[
-  {type:'data',uuid:'0307ce19-3482-485e-a68b-8f72bdb0172d',version:[0,4,0]},
-  {type:'script',language:'javascript',entry:'scripts/main.js',uuid:'15c35ab1-64e2-41cd-96da-4bdcba36ccc9',version:[0,4,0]}
+  {type:'data',uuid:'0307ce19-3482-485e-a68b-8f72bdb0172d',version:[0,5,0]},
+  {type:'script',language:'javascript',entry:'scripts/main.js',uuid:'15c35ab1-64e2-41cd-96da-4bdcba36ccc9',version:[0,5,0]}
 ],dependencies:[{module_name:'@minecraft/server',version:'2.11.0'}]};
 const dimension={format_version:'1.26.50','minecraft:dimension':{description:{identifier:'goldenrock:beta_live'},components:{
   'minecraft:generation':{generator_type:'void'},
@@ -21,7 +21,7 @@ const save=(name,obj)=>writeFileSync(path.join(out,name),JSON.stringify(obj,null
 save('manifest.json',manifest);save('dimensions/beta_live.json',dimension);
 for(const [input,output] of [
   ['../java-parity/java-random.ts','java-random.js'],
-  ['core/noise.ts','noise.js'],['core/terrain.ts','terrain.js'],['core/caves.ts','caves.js']
+  ['core/noise.ts','noise.js'],['core/terrain.ts','terrain.js'],['core/caves.ts','caves.js'],['core/population.ts','population.js']
 ]){
   const transformed=stripTypeScriptTypes(readFileSync(new URL(input,import.meta.url),'utf8'),{mode:'transform'})
     .replace(/from ['"](?:\.\.\/\.\.\/java-parity\/)?(?:\.\/)?([\w-]+)\.ts['"]/g,"from './$1.js'");
