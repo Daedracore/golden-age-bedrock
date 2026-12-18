@@ -3,7 +3,7 @@ import json
 import struct
 
 
-def walk_probe_assets(bp):
+def walk_probe_assets(bp,mode):
     manifest=bp/"manifest.json"
     pack=json.loads(manifest.read_text())
     pack["dependencies"].append({"module_name":"@minecraft/server-gametest","version":"1.0.0-beta"})
@@ -26,6 +26,7 @@ def walk_probe_assets(bp):
     tile.write_bytes(tag(10,"",group(tag(3,"format_version",int32(1)),tag(9,"size",tags(3,[int32(3)]*3)),
                                    tag(10,"structure",structure),tag(9,"structure_world_origin",tags(3,[int32(0)]*3)))))
     with (bp/"scripts"/"world"/"terrain"/"runtime.js").open("a") as script:
+        script.write("\nwriterMode="+json.dumps(mode)+";\n")
         script.write("""
 import { register } from '@minecraft/server-gametest';
 register('grwalk','stream',test=>{
@@ -51,7 +52,7 @@ register('grwalk','stream',test=>{
       if(!done(cx+1,cz))late++;
     }
     if(elapsed<500)return;
-    log('WALK COVERAGE '+JSON.stringify({seed:world.getDynamicProperty(SEED),commands,blocked,seen,wanted,late,
+    log('WALK COVERAGE '+JSON.stringify({mode:writerMode,seed:world.getDynamicProperty(SEED),commands,blocked,seen,wanted,late,
       leftStarter,distance:Math.round(player.location.x-origin.x),leadUsed:leadLoads}));
     system.clearRun(steps);
     test.succeed();

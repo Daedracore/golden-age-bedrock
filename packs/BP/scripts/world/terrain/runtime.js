@@ -3,7 +3,7 @@ import {betaSeed} from './java-random.js';
 import {BetaTerrain,blockIndex} from './terrain.js';
 import {BetaCaves} from './caves.js';
 import {BetaPopulation,betaBiome} from './population.js';
-import {coalesce} from './volumes.js';
+import {baseAndPatch,coalesce,EXPLICIT_AIR} from './volumes.js';
 import {completionKey,completed,mark,near} from './chunk-state.js';
 import {defaultBetaSeed,startMode} from './start-policy.js';
 
@@ -21,7 +21,7 @@ const say=(p,x)=>{if(p?.isValid)p.sendMessage('§6Goldenrock §r'+x);};
 const coord=v=>Math.floor(v/16);
 const time=()=>Date.now();
 const permutations=new Map();
-let generator,cooperative,active,bootstrap,benchmarkStructure=false,useCache=true;
+let generator,cooperative,active,bootstrap,writerMode='volumes',useCache=true;
 let built=0,retries=0,peakPlanStep=0,nativeBuilt=0;
 const anchors=new Map();
 const regionThisTick=new Map();
@@ -85,12 +85,12 @@ function loaded(d,x,z) {
 function point(cx,cz,x,y,z){return{x:cx*16+x,y,z:cz*16+z};}
 function* plan(p) {
   const data=yield* writerData(p.x,p.z);
-  yield* coalesce(data);
+  yield* (writerMode==='slabs'?baseAndPatch(data):coalesce(data));
 }
 function permutationFor(id){
   let permutation=permutations.get(id);
   if(!permutation){
-    const name=names[id];
+    const name=id===EXPLICIT_AIR?'air':names[id];
     const states=name.endsWith('_leaves')?{persistent_bit:false,update_bit:false}:name.endsWith('_log')?{pillar_axis:'y'}:undefined;
     permutation=BlockPermutation.resolve(name.includes(':')?name:'minecraft:'+name,states);
     permutations.set(id,permutation);
@@ -146,7 +146,7 @@ function step(d,candidates,budget=6) {
         const next=candidates.find(p=>!done(p.x,p.z)&&loaded(d,p.x,p.z));
         if(!next)return;
         if(stampStarter(d,next))continue;
-        active={...next,work:benchmarkStructure?structurePlan(d,next):plan(next),pending:undefined};
+        active={...next,work:writerMode==='structure'?structurePlan(d,next):plan(next),pending:undefined};
       }
       const p=active;
       if(checked!==p){
@@ -673,7 +673,7 @@ async function warmProbe(input){
 async function writerBench(mode){
   if(bootstrap||world.getDynamicProperty(SEED)!==undefined)throw Error('Writer test needs a new test world');
   bootstrap=true;
-  benchmarkStructure=mode==='structure'||mode==='cached-structure';
+  writerMode=mode.endsWith('structure')?'structure':mode.endsWith('slabs')?'slabs':'volumes';
   useCache=mode.startsWith('cached-');
   try{
     const seed=selectSeed('918247736932172523');
@@ -699,9 +699,9 @@ async function writerBench(mode){
       log('WRITER BENCH '+JSON.stringify({mode,seed,ticks,chunks:targets.length,checked}));
     });
   }catch(e){
-    if(!benchmarkStructure)throw e;
+    if(writerMode==='volumes')throw e;
     log('WRITER BENCH '+JSON.stringify({mode,error:String(e)}));
-  }finally{abandonActive();benchmarkStructure=false;useCache=true;bootstrap=false;}
+  }finally{abandonActive();writerMode='volumes';useCache=true;bootstrap=false;}
 }
 async function nether(){
   const d=world.getDimension('nether');
