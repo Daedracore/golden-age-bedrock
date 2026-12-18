@@ -1,0 +1,15 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Goldenrock Gargamel Survival Pilot",
+    "description": "Standalone private test of an isolated Beta survival valley. Fresh worlds only.",
+    "min_engine_version": [1, 26, 70],
+    "uuid": "9352a117-63eb-4e36-99b1-a6c793647ef2",
+    "version": [0, 1, 0]
+  },
+  "modules": [
+    { "type": "data", "uuid": "d81e119f-3c4f-4dad-920b-341ab5934fbb", "version": [0, 1, 0] },
+    { "type": "script", "language": "javascript", "entry": "scripts/main.js", "uuid": "d32d719c-6a9f-428b-b66d-513268a6aced", "version": [0, 1, 0] }
+  ],
+  "dependencies": [{ "module_name": "@minecraft/server", "version": "2.11.0" }]
+}
