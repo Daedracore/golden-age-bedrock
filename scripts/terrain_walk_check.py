@@ -3,7 +3,7 @@ import json
 import struct
 
 
-def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=None):
+def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=None,near_lease=False):
     manifest=bp/"manifest.json"
     pack=json.loads(manifest.read_text())
     pack["dependencies"].append({"module_name":"@minecraft/server-gametest","version":"1.0.0-beta"})
@@ -45,6 +45,43 @@ def walk_probe_assets(bp,mode,long_run=False,ahead=False,camera=False,horizon=No
     }
 """+anchor)
         runtime.write_text(source)
+    if near_lease:
+        with runtime.open("a") as script:
+            script.write(r"""
+// Diagnostic copy only: independently pin the 3×3 step-ahead safety band.
+let safetyLease, safetyPending=false, safetyDue=0, safetyAccepted=0, safetyTimeouts=0;
+system.runInterval(()=>{
+  if(bootstrap||system.currentTick<safetyDue||safetyPending)return;
+  const p=world.getAllPlayers().find(p=>p.dimension.id===ID);
+  const manager=world.tickingAreaManager;
+  if(!p||!manager)return;
+  const d=p.dimension,cx=coord(p.location.x),cz=coord(p.location.z),key=cx+','+cz;
+  if(safetyLease?.key===key&&manager.hasTickingArea(safetyLease.id))return;
+  const missing=near(cx,cz,0,0,1).filter(q=>!done(q.x,q.z)&&!loaded(d,q.x,q.z));
+  if(!missing.length)return;
+  const id=safetyLease?.id==='grprobe:safety_1'?'grprobe:safety_0':'grprobe:safety_1';
+  const opts={dimension:d,from:point(cx,cz,-16,64,-16),to:point(cx,cz,31,64,31)};
+  if(manager.hasTickingArea(id))manager.removeTickingArea(id);
+  if(!manager.hasCapacity(opts)){safetyDue=system.currentTick+20;return;}
+  safetyPending=true;
+  let timer;
+  void(async()=>{
+    try{
+      const timeout=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('safety lease timeout')),80);});
+      await Promise.race([manager.createTickingArea(id,opts),timeout]);
+      if(safetyLease&&manager.hasTickingArea(safetyLease.id))manager.removeTickingArea(safetyLease.id);
+      safetyLease={id,key};safetyAccepted++;
+      log('SAFETY LEASE '+JSON.stringify({key,accepted:safetyAccepted,missing:missing.map(q=>[q.x,q.z]),nowWritable:missing.filter(q=>loaded(d,q.x,q.z)).length}));
+    }catch(e){
+      safetyTimeouts++;
+      if(manager.hasTickingArea(id))manager.removeTickingArea(id);
+      log('SAFETY RETRY '+JSON.stringify({key,timeouts:safetyTimeouts,error:String(e)}));
+    }finally{
+      system.clearRun(timer);safetyPending=false;safetyDue=system.currentTick+12;
+    }
+  })();
+},4);
+""")
     with runtime.open("a") as script:
         script.write("\nconst HORIZON_PROBE="+json.dumps(horizon)+";\nwriterMode="+json.dumps(mode)+"; allowFuture="+json.dumps(ahead)+"; useCameraCone="+json.dumps(camera)+";\n")
         script.write("""
