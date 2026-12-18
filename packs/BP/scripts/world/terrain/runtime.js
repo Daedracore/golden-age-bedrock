@@ -33,7 +33,7 @@ const regionCache=new Map(), unloadedUntil=new Map(), queuedData=new Set();
 let future, futureBuilt=0, futureUsed=0, allowFuture=false, useCameraCone=false, leadKey, leadPending=false, nextLeadTick=0, lastTickAt, smoothTick=50, leadLoads=0;
 const LEAD_ID='grlive:lead';
 // Non-default reach is enabled only in the disposable benchmark pack.
-let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, uniformDensityCells=false;
+let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, uniformDensityCells=true;
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 
 
@@ -1082,7 +1082,7 @@ async function writerBench(mode){
   if(bootstrap||savedSeed()!==undefined)throw Error('Writer test needs a new test world');
   bootstrap=true;
   strictWriter=true;
-  const previous=writerMode;
+  const previous=writerMode, previousUniform=uniformDensityCells;
   writerMode=mode.endsWith('reused')?'reused':mode.endsWith('structure')?'structure':mode.endsWith('slabs')?'slabs':'volumes';
   useCache=mode.startsWith('cached-');
   uniformDensityCells=mode.includes('-uniform-');
@@ -1113,7 +1113,7 @@ async function writerBench(mode){
   }catch(e){
     if(writerMode==='volumes')throw e;
     log('WRITER BENCH '+JSON.stringify({mode,error:String(e)}));
-  }finally{abandonActive();clearReusableTile();writerMode=previous;strictWriter=false;useCache=true;uniformDensityCells=false;bootstrap=false;}
+  }finally{abandonActive();clearReusableTile();writerMode=previous;strictWriter=false;useCache=true;uniformDensityCells=previousUniform;bootstrap=false;}
 }
 async function mountainProbe(mode){
   if(bootstrap||savedSeed()!==undefined)throw Error('Mountain test must use a new test world');
