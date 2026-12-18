@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JavaRandom } from "../../packs/BP/scripts/world/terrain/java-random.js";
+import { betaTreePlantingRate } from "../../packs/BP/scripts/world/terrain/population.js";
 import { spruceProfile } from "../../packs/BP/scripts/world/terrain/spruce.js";
 
 test("taiga mixes pine and tiered spruce, with leaf tips above their trunks",()=>{
@@ -27,4 +28,11 @@ test("taiga mixes pine and tiered spruce, with leaf tips above their trunks",()=
     assert.ok(pine>=160&&pine<=250);
     assert.ok(tiered>pine);
     assert.ok(shapes.size>10);
+});
+
+test("plains stay naturally open, while forest and taiga still plant trees",()=>{
+    assert.equal(betaTreePlantingRate("plains"),0);
+    assert.equal(betaTreePlantingRate("desert"),0);
+    assert.ok(betaTreePlantingRate("forest")>betaTreePlantingRate("shrubland"));
+    assert.ok(betaTreePlantingRate("taiga")>0);
 });

@@ -14,6 +14,17 @@ export function betaBiome(temperature:number, humidity:number) {
   return rain<Math.fround(.45)?'plains':rain<Math.fround(.9)?'seasonal forest':'rainforest';
 }
 
+export function betaTreePlantingRate(biome: ReturnType<typeof betaBiome>): number {
+  // Plains, desert and tundra did not do their own tree pass in Beta 1.7.3.
+  if(biome==='forest')return 62;
+  if(biome==='taiga')return 48;
+  if(biome==='rainforest')return 83;
+  if(biome==='seasonal forest')return 49;
+  if(biome==='swampland')return 34;
+  if(biome==='shrubland')return 9;
+  return 0;
+}
+
 export const oreRules=[
   {id:16,attempts:20,size:16,height:128},
   {id:15,attempts:20,size:8,height:64},
@@ -109,8 +120,7 @@ export class BetaPopulation {
       const climate=this.grid(tcx,tcz).climate,p=lx*16+lz;
       const biome=betaBiome(climate.temperature[p],climate.humidity[p]);
       const roll=rng.nextInt(100),choice=rng.nextInt(100),stretch=rng.nextInt(3),pattern=rng.nextInt();
-      const rate=biome==='forest'?62:biome==='taiga'?48:biome==='rainforest'?83:
-        biome==='seasonal forest'?49:biome==='swampland'?34:biome==='shrubland'?9:biome==='plains'?3:0;
+      const rate=betaTreePlantingRate(biome);
       if(!rate||roll>=rate+(rate>10?cluster*5-10:0))continue;
       if(Array.from(roots).some(key=>{const [a,b]=key.split(',').map(Number);return Math.abs(a-x)<=2&&Math.abs(b-z)<=2;}))continue;
       const data=this.grid(tcx,tcz,true).field!;
