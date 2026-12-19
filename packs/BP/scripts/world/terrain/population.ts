@@ -127,8 +127,7 @@ export class BetaPopulation {
     }
     const rng=this.rng(cx,cz,0x6272616e63686573n);
     const cluster=rng.nextInt(5);
-    const roots=new Set<string>();
-    for(let i=0;i<11;i++){
+    candidate: for(let i=0;i<11;i++){
       const x=ox+8+rng.nextInt(16),z=oz+8+rng.nextInt(16);
       const tcx=chunk(x),tcz=chunk(z),lx=local(x),lz=local(z);
       const climate=this.grid(tcx,tcz).climate,p=lx*16+lz;
@@ -136,7 +135,7 @@ export class BetaPopulation {
       const roll=rng.nextInt(100),choice=rng.nextInt(100),stretch=rng.nextInt(3),pattern=rng.nextInt();
       const rate=betaTreePlantingRate(biome);
       if(!rate||roll>=rate+(rate>10?cluster*5-10:0))continue;
-      if(Array.from(roots).some(key=>{const [a,b]=key.split(',').map(Number);return Math.abs(a-x)<=2&&Math.abs(b-z)<=2;}))continue;
+      for(const tree of grove)if(Math.abs(tree.x-x)<=2&&Math.abs(tree.z-z)<=2)continue candidate;
       const data=this.grid(tcx,tcz,true).field!;
       const y=top(data,lx,lz)+1;
       if(y<65||y>=120)continue;
@@ -145,7 +144,6 @@ export class BetaPopulation {
       const height=spruce?.height??((species==='birch'?5:choice>=90?6:4)+stretch);
       if(y+height>=128)continue;
       grove.push({x,y,z,species,height,pattern,spruce});
-      roots.add(x+','+z);
     }
 
     const src={pockets,ores,stoneVariants,trees:grove};
