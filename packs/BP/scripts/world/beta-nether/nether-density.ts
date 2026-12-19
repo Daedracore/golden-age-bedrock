@@ -91,7 +91,9 @@ export class NetherDensity {
       const addSoul=soulBands[column]+rng.nextDouble()*.2>0;
       const addGravel=gravelBands[column]+rng.nextDouble()*.2>0;
       const depth=Math.trunc(mantle[column]/3+3+rng.nextDouble()*.25);
-      let layer=-1,cover=NETHERRACK,fill=NETHERRACK;
+      let layer = -1;
+      let cover: typeof NETHER_BLOCK[keyof typeof NETHER_BLOCK] = NETHERRACK;
+      let fill: typeof NETHERRACK | typeof SOUL_SAND = NETHERRACK;
       for(let y=HEIGHT-1;y>=0;y--){
         const i=column*HEIGHT+y;
         if(y>=HEIGHT-1-rng.nextInt(5)||y<=rng.nextInt(5)){blocks[i]=BEDROCK;continue;}
