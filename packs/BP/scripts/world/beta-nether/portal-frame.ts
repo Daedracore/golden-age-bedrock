@@ -58,8 +58,8 @@ export function frameAboveFloor(floor: GridPoint, read: BlockReader): PortalFram
     return undefined;
 }
 
-/** Confirm a contact cell belongs to an intact lit frame before starting travel. */
-export function litFrameAt(cell: GridPoint, read: BlockReader, interior: string): PortalFrame | undefined {
+/** Look for a complete aperture at any of its six cells. */
+function frameAroundCell(cell: GridPoint, read: BlockReader, interior: string): PortalFrame | undefined {
     if (read(cell) !== interior) return undefined;
     for (const axis of ["x", "z"] as const) {
         const relative = { origin: cell, axis };
@@ -71,4 +71,12 @@ export function litFrameAt(cell: GridPoint, read: BlockReader, interior: string)
         }
     }
     return undefined;
+}
+
+export function frameAroundOpening(cell: GridPoint, read: BlockReader): PortalFrame | undefined {
+    return frameAroundCell(cell, read, AIR);
+}
+
+export function litFrameAt(cell: GridPoint, read: BlockReader, interior: string): PortalFrame | undefined {
+    return frameAroundCell(cell, read, interior);
 }
