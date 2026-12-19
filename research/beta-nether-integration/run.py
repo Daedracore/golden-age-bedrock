@@ -1,6 +1,7 @@
 """Run the integrated portal proof in a disposable copy of the packs."""
 import importlib.util
 import json
+import shutil
 import subprocess
 from pathlib import Path
 from sys import path
@@ -25,9 +26,22 @@ def main():
         (save / "level.dat").write_bytes(build.metadata(1024, name))
         build.pack_refs(ROOT / "build/packs", save)
         bp = save / "behavior_packs/BP"
+        rp = save / "resource_packs/RP"
+        for key, pack in (("BP", bp), ("RP", rp)):
+            source = HERE / "atmosphere" / key
+            for asset in sorted(source.glob("*/*.json")):
+                dest = pack / asset.relative_to(source)
+                if dest.exists():
+                    raise ValueError(f"Atmosphere proof may not replace a bundled asset: {dest.name}")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(asset, dest)
         walk_probe_assets(bp, "phased", stream_windows=False)
         dimension = json.loads((bp / "dimensions/beta_live.json").read_text())
         dimension["minecraft:dimension"]["description"]["identifier"] = "goldenrock:probe_nether"
+        components = dimension["minecraft:dimension"]["components"]
+        components["minecraft:default_biome"] = {"biome": "goldenrock:beta_nether_climate"}
+        # Per the custom dimension schema, omitting clouds is how we disable them.
+        components.pop("minecraft:clouds", None)
         (bp / "dimensions/probe_nether.json").write_text(json.dumps(dimension))
         (bp / "blocks").mkdir(exist_ok=True)
         block = {
@@ -54,7 +68,7 @@ def main():
             "server-port=19420\nserver-portv6=19421\ncontent-log-file-enabled=true\n"
         )
         build.bds(server, [("execute in overworld positioned 0 150 0 run gametest run grwalk:nether_integration",
-                           "SEEDED NETHER INTEGRATION PASS")], match=True)
+                           "SEEDED NETHER ATMOSPHERE PASS")], match=True)
 
 
 if __name__ == "__main__":
