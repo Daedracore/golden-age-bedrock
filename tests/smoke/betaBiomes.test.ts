@@ -99,6 +99,14 @@ describe("Beta 1.7.3 Biome Table - Overworld Remap and Appearance", () => {
         for (const file of readdirSync(biomesDir).filter(f => f.endsWith(".json"))) {
             const content = JSON.parse(readFileSync(resolve(biomesDir, file), "utf-8"));
             const identifier = content["minecraft:biome"]?.description?.identifier;
+            if (identifier === "goldenrock:beta_nether_climate") {
+                assert.equal(file, "beta_nether_climate.json");
+                assert.deepEqual(content["minecraft:biome"].components["minecraft:tags"].tags, ["goldenrock_beta_nether"]);
+                assert.equal(content["minecraft:biome"].components["minecraft:replace_biomes"], undefined);
+                const custom = JSON.parse(readFileSync(resolve(biomesDir, "../dimensions/beta_nether.json"), "utf-8"));
+                assert.equal(custom["minecraft:dimension"].components["minecraft:default_biome"].biome, identifier);
+                continue;
+            }
             assert.ok(
                 nether.has(identifier) || unmanaged.has(identifier),
                 `${file} defines '${identifier}'; the Overworld must have no behaviour-pack biome definition`
@@ -159,6 +167,12 @@ describe("Beta 1.7.3 Biome Tints - Resource Pack Client Biomes", () => {
         for (const file of readdirSync(clientBiomesDir).filter(f => f.endsWith(".client_biome.json"))) {
             const content = JSON.parse(readFileSync(resolve(clientBiomesDir, file), "utf-8"));
             const identifier = content["minecraft:client_biome"]?.description?.identifier;
+            if (identifier === "goldenrock:beta_nether_climate") {
+                assert.equal(file, "beta_nether_climate.client_biome.json");
+                assert.equal(content["minecraft:client_biome"].components["minecraft:fog_appearance"].fog_identifier,
+                    "goldenrock:beta_nether_haze");
+                continue;
+            }
             assert.ok(
                 managed.has(identifier),
                 `${file} defines '${identifier}', which the Beta biome table does not manage`
