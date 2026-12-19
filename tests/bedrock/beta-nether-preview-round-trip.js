@@ -155,7 +155,10 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
     }
     if (expected.frontier) {
         backThrough = await repairPreviewPortal(test, p, nether, backThrough);
-        if (livePopulationMode === "enabled") await previewNaturalPopulation(p, nether);
+        if (livePopulationMode === "enabled") {
+            p.teleport(previewInside(location), { dimension: nether });
+            await previewNaturalPopulation(p, nether);
+        }
     }
     p.teleport(previewInside(backThrough), { dimension: nether });
     await waitPreview(p, ID);
@@ -254,8 +257,10 @@ async function previewNaturalPopulation(player, d) {
         const spring = evidence.find((p) => p.kind === "spring" && p.y > 31 && lava(p) && around(p).some(lava));
         if (glow && spring) {
             const foot = previewCell(player.location);
-            if (lava(foot) || !["minecraft:bedrock", "minecraft:air"].includes(
-                previewBlock(d, { ...foot, y: 127 }))) throw new Error("Native population interfered with the traveller");
+            if (player.dimension.id !== BETA_NETHER || lava(foot) ||
+                previewBlock(d, { ...foot, y: 127 }) !== "minecraft:bedrock") {
+                throw new Error("Native population interfered with the traveller or roof");
+            }
             log("NETHER NATURAL POPULATION PASS " + JSON.stringify({ glow, spring, ticks, placements: evidence.length }));
             return;
         }
