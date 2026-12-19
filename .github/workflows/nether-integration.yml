@@ -1,7 +1,7 @@
-name: Disposable generated Nether portal integration
+name: Disposable generated Nether atmosphere scope
 on:
   push:
-    branches: [research/beta-nether-integration]
+    branches: [research/beta-nether-atmosphere]
 permissions:
   contents: read
 jobs:
