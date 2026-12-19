@@ -16,6 +16,9 @@
       },
       "minecraft:lighting_identifier": {
         "lighting_identifier": "goldenrock:beta_nether_light"
+      },
+      "minecraft:biome_music": {
+        "music_definition": "game"
       }
     }
   }
