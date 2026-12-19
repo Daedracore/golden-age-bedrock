@@ -15,7 +15,8 @@ function setup(d,p) {
 }
 async function scenario(test) {
   const over=world.getDimension("overworld"),hell=world.getDimension("nether");
-  let player=test.spawnSimulatedPlayer({x:0,y:1,z:0},"NativePortalOracle",GameMode.Survival), serial=0;
+  const lighter=test.spawnSimulatedPlayer({x:0,y:1,z:0},"NativePortalOracle",GameMode.Survival);
+  let player=lighter,serial=0;
   player.addEffect("resistance",6000,{amplifier:4,showParticles:false});
   const manager=world.tickingAreaManager,leases=[];
   const lease=async(d,p,id)=>{
@@ -26,12 +27,12 @@ async function scenario(test) {
     await lease(d,p,id);
     setup(d,p);
     // Teleport applies to fixture setup/lighting only, never to the measured dimension crossing.
-    player.teleport(pos(p,0.5,0,2.5),{dimension:d,rotation:{x:30,y:180}});
-    player.stopInteracting();player.stopUsingItem();
+    lighter.teleport(pos(p,0.5,0,2.5),{dimension:d,rotation:{x:30,y:180}});
+    lighter.stopInteracting();lighter.stopUsingItem();
     await delay(25);
-    player.selectedSlotIndex=0;
-    player.getComponent("minecraft:inventory").container.setItem(0,new ItemStack("minecraft:flint_and_steel"));
-    const use=player.useItemInSlotOnBlock(0,test.relativeBlockLocation(pos(p,0,-1)),Direction.Up,{x:.5,y:1,z:.5});
+    lighter.selectedSlotIndex=0;
+    lighter.getComponent("minecraft:inventory").container.setItem(0,new ItemStack("minecraft:flint_and_steel"));
+    const use=lighter.useItemInSlotOnBlock(0,test.relativeBlockLocation(pos(p,0,-1)),Direction.Up,{x:.5,y:1,z:.5});
     for(let i=0;i<8 && !hasPortal(d,p);i++)await delay(1);
     check(use&&hasPortal(d,p)&&hasPortal(d,pos(p,1,2)),"Native Flint & Steel did not light "+JSON.stringify({id,dimension:d.id,use,p}));
     return p;
@@ -54,7 +55,7 @@ async function scenario(test) {
     throw Error("No engine dimension change "+JSON.stringify({source,position:player.location,dimension:player.dimension.id,portal:hasPortal(d,p)}));
   };
   const fresh=async(d,p)=>{
-    if(player.isValid)player.disconnect();
+    if(player!==lighter&&player.isValid)player.disconnect();
     player=spawnSimulatedPlayer({...pos(p,.5,0,2.5),dimension:d},"NativeTraveler"+(++serial),GameMode.Survival);
     player.addEffect("resistance",6000,{amplifier:4,showParticles:false});
     await delay(12);
@@ -105,7 +106,8 @@ async function scenario(test) {
     check(createdNew,"No native auto-created frame was found by the traveller");
     log("ORACLE PASS",{signedReuse:true,usedNativePortalBlocks:true,createdNew});
   }finally{
-    if(player.isValid)player.disconnect();
+    if(player!==lighter&&player.isValid)player.disconnect();
+    if(lighter.isValid)lighter.disconnect();
     for(const id of leases)if(manager.hasTickingArea(id))manager.removeTickingArea(id);
   }
 }
