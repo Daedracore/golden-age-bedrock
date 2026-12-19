@@ -1,0 +1,26 @@
+name: Read original Beta Nether light curve
+on:
+  push:
+    branches: [research/beta-nether-original-light-curve]
+permissions:
+  contents: read
+jobs:
+  original-client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Measure original client rendering tables
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          src=research/beta-nether-reference
+          python3 "$src/get_reference_client.py" "$tmp/beta.jar"
+          javac -cp "$tmp/beta.jar" -d "$tmp" "$src/NetherLightReference.java"
+          java -Xmx512m -cp "$tmp:$tmp/beta.jar" NetherLightReference
