@@ -71,6 +71,25 @@ async function previewRoundTrip(test, p, source) {
     const backThrough = nearbyPreviewAperture(nether, p);
     for (let i = 0; i < 6; i++) await wait();
     if (p.dimension.id !== BETA_NETHER) throw new Error("Portal arrival bounced");
+    if (source.axis === "x") {
+        // Force one attempted step far beyond the generated area while the void
+        // chunk is writable. The controller must return Survival players to dry
+        // ground, not silently succeed because an unloaded teleport never ran.
+        const ahead = { x: location.x + 160.5, y: location.y, z: location.z + .5 };
+        await previewLease(nether, previewChunkAt(ahead), 0, async () => {
+            if (previewBlock(nether, { ...ahead, y: 127 }) !== "minecraft:air") {
+                throw new Error("Frontier fixture needs unfinished void");
+            }
+            if (!p.tryTeleport(ahead, { dimension: nether, checkForBlocks: true }) ||
+                Math.abs(p.location.x - ahead.x) > 1) throw new Error("Frontier fixture did not reach the void");
+            for (let tick = 0; tick < 6; tick++) await wait();
+            const returnedToDry = previewCell(p.location);
+            if (p.dimension.id !== BETA_NETHER ||
+                Math.abs(returnedToDry.x - location.x) > 1 || Math.abs(returnedToDry.z - location.z) > 1 ||
+                returnedToDry.y < location.y - 1) throw new Error("Survival crossed the unfinished Nether frontier");
+            log("NETHER FRONTIER PASS");
+        });
+    }
     p.teleport(previewInside(backThrough), { dimension: nether });
     await waitPreview(p, ID);
     const returned = previewCell(p.location);
