@@ -151,8 +151,17 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             // runs through a single-chunk lease after any travel already queued.
             void population.plan(chunk).then((plan) => {
                 if (pendingPopulation.get(key)?.edits !== edits || plan.length === 0) return;
-                return useOrdered(() => withWritableRegion(d, chunk, 0,
-                    () => applyNetherPopulation(d, plan, (p) => edits.has(editKey(p)))));
+                return useOrdered(() => withWritableRegion(d, chunk, 0, () => {
+                    const nearby = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
+                    return applyNetherPopulation(d, plan, (p) => edits.has(editKey(p)) || nearby.some((visitor) => {
+                        if (!visitor.isValid || visitor.dimension.id !== BETA_NETHER) return false;
+                        const foot = visitor.location;
+                        const distance = Math.max(Math.abs(p.x + 0.5 - foot.x), Math.abs(p.z + 0.5 - foot.z));
+                        // Never decorate a live player's headroom or start lava above their column.
+                        return p.kind === "spring" ? distance <= 4 && p.y >= foot.y - 2 :
+                            distance <= 2 && Math.abs(p.y - foot.y) <= 3;
+                    }));
+                }));
             }).then(() => { pendingPopulation.delete(key); }).catch((error: unknown) => {
                 console.warn("Goldenrock Nether population: " + String(error));
                 // Move failures behind other chunks, rather than stalling their lighting.
