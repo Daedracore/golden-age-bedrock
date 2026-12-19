@@ -257,6 +257,11 @@ def main():
             probe_world.mkdir(parents=True)
             (probe_world/"level.dat").write_bytes(metadata(seed,site))
             pack_refs(BUILD/"packs",probe_world)
+            if site.startswith("GoldenrockWriter"):
+                fixture = ROOT / "scripts/fixtures/terrain-writer-bench.js"
+                runtime = probe_world / "behavior_packs/BP/scripts/world/terrain/runtime.js"
+                with runtime.open("a", encoding="utf8") as script:
+                    script.write("\n" + fixture.read_text(encoding="utf8"))
             (run/"server.properties").write_text(config.replace("GoldenrockBake",site))
             bds(run,[(command,expected)],match=True)
         if os.getenv("WORLD_RADIUS") == "3":
