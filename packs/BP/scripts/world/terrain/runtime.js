@@ -37,7 +37,7 @@ let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, 
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true, splitPopulation=false;
 const discoverWritableFrontier=true, guardedReveal=true;
-let adaptiveArrivalBudget=false;
+let adaptiveArrivalBudget=true, arrivalRadius=4;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -922,8 +922,8 @@ async function revealWithTerrain(d,p,center,arrive,progress){
     }
     const landing=(x===0&&z===0?landingForSeed(d,savedSeed()):scanLanding(d,x,z))??oceanLanding(d,center);
     if(!landing||!near(coord(landing.x),coord(landing.z),0,0,1).every(q=>done(q.x,q.z)))throw Error('Arrival ground is not ready');
-    return await arrive(landing,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-start,radius,adaptiveArrivalBudget,budget,smoothTick});
-  },4,4);
+    return await arrive(landing,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-start,radius,adaptiveArrivalBudget,budget,smoothTick,maxChunkCount:world.tickingAreaManager?.maxChunkCount});
+  },arrivalRadius,4);
 }
 async function enter(p,input,fresh=false) {
   if(!p.isValid||p.dimension.id===ID||bootstrap)return;
