@@ -27,7 +27,9 @@ assert len(play) == 1, [m.splitlines()[0] for m in play]
 m = play[0]
 assert "java/util/Random.nextInt" in m
 assert "net/minecraft/client/Minecraft" not in m, "Unexpected world-aware dependency"
-print("JAVA BETA BACKGROUND SCHEDULER INTEGER OPERANDS", re.findall(r"(?:sipush|bipush)\s+(\d+)", m))
+interval = re.findall(r"(?:sipush|bipush)\s+(\d+)", m)
+assert interval == ["12000", "12000"], interval
+print("JAVA BETA BACKGROUND SCHEDULER: 12000 + rand.nextInt(12000), 10–20 minutes at 20 TPS")
 print("JAVA BETA GAMEPLAY MUSIC: single random background selector, no game/world dependency")
 
 probe = Path(__file__).with_name("Brightness.java")
