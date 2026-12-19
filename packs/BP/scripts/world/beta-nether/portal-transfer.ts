@@ -1,7 +1,7 @@
 import { system, world, type Dimension, type Player } from "@minecraft/server";
 import { lightPortal, readPortalFrame, type TransferPlayer } from "./portal-controller.js";
 import { canBuildPortal, frameRim, portalSites, safeStandingPoint } from "./portal-landing.js";
-import { portalDestinationHint, type BlockPosition, type PortalDimension, type PortalFrame } from "./portal-routing.js";
+import { BETA_OVERWORLD, portalDestinationHint, type BlockPosition, type PortalDimension, type PortalFrame } from "./portal-routing.js";
 import { createPortalStore } from "./world-portal-store.js";
 
 const PORTAL_LINKS = "goldenrock:beta_nether_portal_links_v1";
@@ -76,7 +76,7 @@ export function createBetaTransfer(withRegion: WithPortalRegion): TransferPlayer
         const trip = tail.then(async () => {
             if (!inOrigin()) return;
             player.onScreenDisplay.setActionBar(
-                source.dimension === "goldenrock:beta_live" ? "Preparing the Beta Nether..." : "Preparing the Beta Overworld...",
+                source.dimension === BETA_OVERWORLD ? "Preparing the Beta Nether..." : "Preparing the Beta Overworld...",
             );
             const partner = links.lookup(source);
             if (partner) {
