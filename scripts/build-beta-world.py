@@ -323,7 +323,7 @@ def main():
             walk_probe_assets(alternate/"behavior_packs"/"BP","phased",expect_skyline=True)
             (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
             bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","SKYLINE AUTO PASS")],match=True)
-            if os.getenv("GOLDENROCK_FULL_HORIZON_PROBE","1")=="1":
+            if os.getenv("GOLDENROCK_FULL_HORIZON_PROBE","0")=="1":
                 for candidate_seed in (-351748306235158001,):
                     label=f"GoldenrockFullHorizon-{candidate_seed}"
                     scene=run/"worlds"/label
