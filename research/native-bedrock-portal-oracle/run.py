@@ -23,8 +23,22 @@ def main():
         save = server / "worlds" / name
         save.mkdir(parents=True)
         (save / "level.dat").write_bytes(build.metadata(1024, name))
-        build.pack_refs(ROOT / "build/packs", save)
         bp = save / "behavior_packs/BP"
+        template = bp / "scripts/world/terrain/runtime.js"
+        template.parent.mkdir(parents=True)
+        template.touch()
+        version = [1, 0, 0]
+        header_id = "f701ad4a-1210-4149-b3bf-8b1f1f697f7b"
+        template_manifest = {
+            "format_version": 2,
+            "header": {"name": "Native portal oracle", "description": "Disposable test only",
+                       "uuid": header_id, "version": version, "min_engine_version": [1, 26, 70]},
+            "modules": [{"type": "script", "language": "javascript", "entry": "scripts/oracle.js",
+                         "uuid": "5c26236f-8ff1-440b-a8ea-de4435d5611d", "version": version}],
+            "dependencies": [{"module_name": "@minecraft/server", "version": "2.13.0-beta"}],
+        }
+        (bp / "manifest.json").write_text(json.dumps(template_manifest))
+        (save / "world_behavior_packs.json").write_text(json.dumps([{"pack_id": header_id, "version": version}]))
         walk_probe_assets(bp, "phased", stream_windows=False)
         # Keep the fixture marker only. No authored blocks, rules, or pack runtime are loaded.
         mark = (bp / "structures/grwalk/marker.mcstructure").read_bytes()
