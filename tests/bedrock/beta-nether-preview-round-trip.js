@@ -18,7 +18,9 @@ async function waitPreview(p, expected, until = 460) {
         if (id === "minecraft:nether") throw new Error("Travel entered the modern Nether");
         await wait();
     }
-    throw new Error("Preview never entered " + expected + "; was " + p.dimension.id);
+    throw new Error("Preview never entered " + expected + "; was " + p.dimension.id +
+        " at " + JSON.stringify(p.location) + "; contact=" + previewBlock(p.dimension, previewCell(p.location)) +
+        "; wider leases=" + (world.getDynamicProperty(widerPortalLeaseCounter) ?? 0));
 }
 
 function nearbyPreviewAperture(d, p) {
@@ -92,6 +94,19 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
         for (let i = 0; i < 12 && previewBlock(beta, source.origin) !== BETA_PORTAL_BLOCK; i++) await wait();
         for (const cell of previewAperture(source)) {
             if (previewBlock(beta, cell) !== BETA_PORTAL_BLOCK) throw new Error("Genuine Flint and Steel did not light this frame");
+        }
+        if (expected.fringe) {
+            const outside = { ...source.origin, z: source.origin.z - 1 };
+            if (previewBlock(beta, outside) !== "minecraft:air") throw new Error("Fringe source has no clear approach");
+            p.stopUsingItem();
+            p.stopInteracting();
+            p.teleport(previewInside(outside), { dimension: beta });
+            for (let i = 0; i < 6; i++) await wait();
+            if (previewBlock(beta, previewCell(p.location)) !== "minecraft:air") throw new Error("Fringe approach did not clear portal contact");
+            p.teleport(previewInside(source.origin), { dimension: beta });
+            for (let i = 0; i < 6; i++) await wait();
+            if (previewBlock(beta, previewCell(p.location)) !== BETA_PORTAL_BLOCK) throw new Error("Fringe source did not register aperture position");
+            log("NETHER FRINGE SOURCE CONTACT " + JSON.stringify(p.location));
         }
     });
     await waitPreview(p, BETA_NETHER, expected.fringe ? 900 : 460);
