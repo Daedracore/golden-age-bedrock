@@ -60,10 +60,10 @@ export async function prepareNetherArea(dimension, seed, target) {
     }
   }
 
-  async function pass(isFluid, counter) {
+  async function pass(accept, counter) {
     let deadline=Date.now()+5, batch=0;
     for (const { cx, cz, boxes } of tiles.values()) for (const box of boxes) {
-      if ((box.id===11)!==isFluid) continue;
+      if (!accept(box.id)) continue;
       const name=BLOCK_NAMES.get(box.id);
       if (!name) throw Error('Unexpected reference material '+box.id);
       if (!permutation.has(name)) permutation.set(name, BlockPermutation.resolve(name));
@@ -79,11 +79,14 @@ export async function prepareNetherArea(dimension, seed, target) {
     }
   }
 
-  // Resolve every solid boundary in the area before any liquid source writes.
-  await pass(false, solidsWritten);
-  await pass(true, fluidsWritten);
+  // Put supports in place first. Bedrock still drops genuine unsupported
+  // legacy gravel: preserve that distinction in the native sample report.
+  await pass(id=>id!==11 && id!==13, solidsWritten);
+  await pass(id=>id===13, solidsWritten);
+  await pass(id=>id===11, fluidsWritten);
 
-  const native = { bedrockFloor:0, bedrockRoof:0, netherrack:0, lava:0, compared:0, dryAir:0 };
+  const native = { bedrockFloor:0, bedrockRoof:0, netherrack:0, lava:0, compared:0, dryAir:0,
+    unsupportedGravelMoved:0 };
   for (const { cx, cz, data } of tiles.values()) {
     for (const [lx,lz] of [[0,0],[3,6],[8,8],[12,3],[15,15]]) {
       for (let y=0; y<HEIGHT; y++) {
@@ -93,7 +96,15 @@ export async function prepareNetherArea(dimension, seed, target) {
           if (actual==='minecraft:air') native.dryAir++;
           continue; // Native lava can flow into initially unfilled cells.
         }
-        if (actual!==BLOCK_NAMES.get(expected)) throw Error('Native write differs at '+JSON.stringify({cx,cz,lx,y,lz,expected,actual}));
+        if (actual!==BLOCK_NAMES.get(expected)) {
+          if (expected===13 && (actual==='minecraft:air'||actual==='minecraft:lava'||actual==='minecraft:flowing_lava')) {
+            let lowest=y;
+            while(lowest>0&&data[caveIndex(lx,lowest-1,lz)]===13)lowest--;
+            const support=data[caveIndex(lx,lowest-1,lz)];
+            if(support===0||support===11){native.unsupportedGravelMoved++;continue;}
+          }
+          throw Error('Native write differs at '+JSON.stringify({cx,cz,lx,y,lz,expected,actual}));
+        }
         native.compared++;
         if (expected===7 && y===0) native.bedrockFloor++;
         if (expected===7 && y===127) native.bedrockRoof++;
