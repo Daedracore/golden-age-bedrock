@@ -160,6 +160,71 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
     return destination;
 }
 
+
+function streamFairnessSlot(x, z) {
+    const rx = Math.floor(x / 16), rz = Math.floor(z / 16);
+    const bit = (x - 16 * rx) * 16 + z - 16 * rz;
+    return { key: "goldenrock:nether_done:" + rx + ":" + rz, index: bit >> 2, mask: 1 << (bit & 3) };
+}
+
+function streamFairnessComplete(x, z) {
+    const { key, index, mask } = streamFairnessSlot(x, z);
+    const raw = world.getDynamicProperty(key);
+    return typeof raw === "string" && (parseInt(raw[index], 16) & mask) !== 0;
+}
+
+function streamFairnessMarkCenter({ x, z }) {
+    const { key, index, mask } = streamFairnessSlot(x, z);
+    const raw = world.getDynamicProperty(key) ?? "0".repeat(64);
+    const flag = (parseInt(raw[index], 16) | mask).toString(16);
+    world.setDynamicProperty(key, raw.slice(0, index) + flag + raw.slice(index + 1));
+}
+
+function streamFairnessNeighborCount(center) {
+    let count = 0;
+    for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+        if ((dx || dz) && streamFairnessComplete(center.x + dx, center.z + dz)) count++;
+    }
+    return count;
+}
+
+async function previewStreamFairness(test, host, expectation) {
+    const nether = world.getDimension(BETA_NETHER);
+    const guest = test.spawnSimulatedPlayer({ x: 1, y: 1, z: 0 }, "NetherStreamGuest");
+    const positions = [{ x: -511.5, y: 107, z: 512.5 }, { x: 512.5, y: 107, z: -511.5 }];
+    const centers = positions.map(previewChunkAt);
+    const place = (player, pos, center) => {
+        player.setGameMode(GameMode.Creative);
+        const cell = previewCell(pos);
+        previewPut(nether, { ...cell, y: cell.y - 1 }, "minecraft:obsidian");
+        previewPut(nether, cell, "minecraft:air");
+        previewPut(nether, { ...cell, y: cell.y + 1 }, "minecraft:air");
+        streamFairnessMarkCenter(center);
+        player.teleport(pos, { dimension: nether });
+    };
+    await previewLease(nether, centers[0], 0, () => previewLease(nether, centers[1], 0, async () => {
+        if (centers.some((point) => streamFairnessNeighborCount(point) !== 0)) {
+            throw new Error("Fairness fixture needs two untouched Nether frontiers");
+        }
+        place(host, positions[0], centers[0]);
+        place(guest, positions[1], centers[1]);
+        let counts = [0, 0];
+        for (let ticks = 0; ticks < 850; ticks++) {
+            await wait();
+            if ([host, guest].some((p, i) => p.dimension.id !== BETA_NETHER ||
+                Math.abs(p.location.x - positions[i].x) > 1 || Math.abs(p.location.z - positions[i].z) > 1)) {
+                throw new Error("Fairness player moved or left the Nether before measurement");
+            }
+            counts = centers.map(streamFairnessNeighborCount);
+            if (counts[0] + counts[1] >= 8) break;
+        }
+        if (counts[0] + counts[1] !== 8) throw new Error("Expected eight committed stream chunks: " + counts);
+        const observed = counts.every((count) => count >= 3) ? "fair" : counts.includes(0) ? "starved" : "other";
+        if (observed !== expectation) throw new Error("Unexpected streaming split: " + counts);
+        log("NETHER STREAM FAIRNESS PASS " + JSON.stringify({ expectation, counts, centers }));
+    }));
+}
+
 register("grwalk", "nether_template", (test) => {
     bootstrap = true;
     selectSeed("1024");
@@ -174,6 +239,7 @@ register("grwalk", "nether_template", (test) => {
                 { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnFrame: source });
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" },
                 { x: 160, y: 81, z: 31 }, "minecraft:oak_planks");
+            if (streamFairnessExpectation) await previewStreamFairness(test, p, streamFairnessExpectation);
             log("NETHER TEMPLATE PASS");
             test.succeed();
         } catch (error) {

@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 import json
+import os
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -47,7 +48,9 @@ def main():
         bp = save / "behavior_packs/BP"
         walk_probe_assets(bp, "phased", stream_windows=False)
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
-            runtime.write("\n" + (HERE / "beta-nether-preview-round-trip.js").read_text())
+            expectation = os.environ.get("GOLDENROCK_STREAM_FAIRNESS_FIXTURE", "")
+            runtime.write("\nconst streamFairnessExpectation = " + json.dumps(expectation) + ";\n")
+            runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
         (server / "server.properties").write_text(
             f"level-name={name}\nlevel-seed=1024\nallow-cheats=true\nonline-mode=false\n"
             "server-port=19440\nserver-portv6=19441\ncontent-log-file-enabled=true\n"
