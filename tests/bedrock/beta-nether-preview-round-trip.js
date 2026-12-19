@@ -280,15 +280,29 @@ async function previewNetherPopulation() {
         for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]]) {
             previewPut(d, { x: spring.x + dx, y: spring.y + dy, z: spring.z + dz }, "minecraft:netherrack");
         }
+        // Close the lamp box: total light in an open void is already dominated by skylight.
+        for (let x = -511; x <= -508; x++) for (let z = 520; z <= 524; z++) {
+            for (let y = 79; y <= 81; y++) {
+                if (x === -511 || x === -508 || z === 520 || z === 524 || y === 79 || y === 81) {
+                    previewPut(d, { x, y, z }, "minecraft:netherrack");
+                }
+            }
+        }
         previewPut(d, sentinel, "minecraft:chest");
         const glowProbe = { ...glow, x: glow.x + 1 };
+        for (let tick = 0; tick < 8; tick++) await wait();
         const oldLight = d.getBlock(glowProbe).getLightLevel();
+        if (d.getBlock(glowProbe).getSkyLightLevel() !== 0 || oldLight !== 0) {
+            throw new Error("Covered light probe must start dark: " + oldLight);
+        }
         await previewApplyPopulation(d, [spring, glow, edited, sentinel], (p) => p === edited);
         const lava = (p) => ["minecraft:lava", "minecraft:flowing_lava"].includes(previewBlock(d, p));
         for (let tick = 0; tick < 40 && !lava(openBelow); tick++) await wait();
         if (!lava(spring) || !lava(openBelow)) throw new Error("Upper lava spring did not produce native downward flow");
-        if (previewBlock(d, glow) !== "minecraft:glowstone" || d.getBlock(glowProbe).getLightLevel() <= oldLight) {
-            throw new Error("Glowstone failed to light nearby air");
+        for (let tick = 0; tick < 12 && d.getBlock(glowProbe).getLightLevel() <= oldLight; tick++) await wait();
+        const newLight = d.getBlock(glowProbe).getLightLevel();
+        if (previewBlock(d, glow) !== "minecraft:glowstone" || newLight <= oldLight) {
+            throw new Error("Glowstone failed to light nearby air: " + oldLight + " -> " + newLight);
         }
         if (previewBlock(d, edited) !== "minecraft:air" || previewBlock(d, sentinel) !== "minecraft:chest") {
             throw new Error("Population overwrote recorded edits");
