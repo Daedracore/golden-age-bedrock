@@ -49,7 +49,10 @@ export function* planNetherPopulation(
     function addOwned(x: number, y: number, z: number, kind: NetherFeature["kind"], replaces: NetherFeature["replaces"]) {
         if (x < ownerX || x >= ownerX + 16 || z < ownerZ || z >= ownerZ + 16) return;
         const key = netherBlockIndex(x - ownerX, y, z - ownerZ);
-        if (kind === "spring" || !owned.has(key)) owned.set(key, { x, y, z, kind, replaces });
+        const previous = owned.get(key);
+        if (!previous || kind === "spring" || (kind === "glowstone" && previous.kind.endsWith("_mushroom"))) {
+            owned.set(key, { x, y, z, kind, replaces });
+        }
     }
     for (let dx = -1; dx <= 0; dx++) for (let dz = -1; dz <= 0; dz++) {
         const cx = owner.x + dx, cz = owner.z + dz;
