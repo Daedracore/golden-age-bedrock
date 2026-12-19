@@ -91,12 +91,14 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
         return generator;
     }
 
-    const withRegion: WithPortalRegion = (dimension, point, work) => useOrdered(async () => {
+    const withRegion: WithPortalRegion = (dimension, point, work, existingOnly = false) => useOrdered(async () => {
         const d = world.getDimension(dimension);
         const center = chunkAt(point);
         return withWritableRegion(d, center, ARRIVAL_RADIUS, async () => {
-            if (dimension === BETA_OVERWORLD) await prepareOverworld(d, center);
-            else await generateRegion(d, worldGenerator(), chunkRing(center, ARRIVAL_RADIUS));
+            if (!existingOnly) {
+                if (dimension === BETA_OVERWORLD) await prepareOverworld(d, center);
+                else await generateRegion(d, worldGenerator(), chunkRing(center, ARRIVAL_RADIUS));
+            }
             return work(d);
         });
     });
