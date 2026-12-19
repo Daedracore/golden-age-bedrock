@@ -37,7 +37,7 @@ let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, 
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true, splitPopulation=false;
 const discoverWritableFrontier=true, guardedReveal=true;
-let adaptiveArrivalBudget=true, arrivalRadius=7, compactArrivalQueue=false, slicedPopulationSources=false, cachedVeinGeometry=false, overlapArrivalCompute=false;
+let adaptiveArrivalBudget=true, arrivalRadius=7, compactArrivalQueue=false, slicedPopulationSources=false, cachedVeinGeometry=false, overlapArrivalCompute=false, extendFirstView=false;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -942,13 +942,42 @@ async function warmDataDuringReservation(p,x,z,settled){
   }
   return builtAhead;
 }
+async function arrivalLens(d,x,z,held,plan){
+  const manager=world.tickingAreaManager;
+  if(!manager)return;
+  // The arrival yaw is 30 degrees: cover the unobstructed forward arc outside the base square.
+  const strips=[[-8,8,1,10],[-11,3,-8,7]];
+  for(const [x0,z0,x1,z1] of strips){
+    const options={dimension:d,from:point(x+x0,z+z0,0,64,0),to:point(x+x1,z+z1,15,64,15)};
+    if(!manager.hasCapacity(options))continue;
+    const id='grlive:arrive_outer_'+held.length;
+    let timer,expired=false;
+    const remove=()=>{if(manager.hasTickingArea(id))manager.removeTickingArea(id);};
+    try{
+      const pending=manager.createTickingArea(id,options).then(()=>{if(expired)remove();});
+      const timeout=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('Outer arrival area timed out')),120);});
+      await Promise.race([pending,timeout]);
+      held.push(remove);
+      for(let dx=x0;dx<=x1;dx++)for(let dz=z0;dz<=z1;dz++)plan.push({x:x+dx,z:z+dz,intent:'surface'});
+    }catch(e){
+      expired=true;
+      remove();
+      log('Optional outer arrival skipped: '+e);
+      break;
+    }finally{
+      if(timer!==undefined)system.clearRun(timer);
+    }
+  }
+}
 async function revealWithTerrain(d,p,center,arrive,progress){
   const began=system.currentTick, {x,z}=center;
   let builtAhead=0;
-  return holdStartArea(d,center,async(radius)=>{
+  const held=[];
+  try{return await holdStartArea(d,center,async(radius)=>{
     const plan=near(x,z,0,0,radius).map(q=>({
       ...q,intent:Math.max(Math.abs(q.x-x),Math.abs(q.z-z))<=2?'full':'surface'
     }));
+    if(extendFirstView&&radius===7)await arrivalLens(d,x,z,held,plan);
     const needs=q=>q.intent==='full'?!done(q.x,q.z):!isVisible(q.x,q.z);
     const start=system.currentTick;
     let budget=WARM_BUDGET, lastProgress=start, ready=-1, pending=plan;
@@ -971,8 +1000,9 @@ async function revealWithTerrain(d,p,center,arrive,progress){
     }
     const entry=scanLanding(d,x,z,0)??oceanLanding(d,center);
     if(!entry||!near(x,z,0,0,1).every(q=>done(q.x,q.z)))throw Error('Arrival ground is not ready');
-    return await arrive(entry,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-began,radius,adaptiveArrivalBudget,slicedPopulationSources,cachedVeinGeometry,compactArrivalQueue,overlapArrivalCompute,builtAhead,budget,smoothTick,peakPlanStep,maxChunkCount:world.tickingAreaManager?.maxChunkCount});
+    return await arrive(entry,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-began,radius,adaptiveArrivalBudget,slicedPopulationSources,cachedVeinGeometry,compactArrivalQueue,overlapArrivalCompute,builtAhead,extendFirstView,budget,smoothTick,peakPlanStep,maxChunkCount:world.tickingAreaManager?.maxChunkCount});
   },arrivalRadius,4,overlapArrivalCompute?async settled=>{builtAhead=await warmDataDuringReservation(p,x,z,settled);}:undefined);
+  }finally{for(const release of held)release();}
 }
 async function enter(p,input,fresh=false) {
   if(!p.isValid||p.dimension.id===ID||bootstrap)return;
