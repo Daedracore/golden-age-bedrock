@@ -16,6 +16,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      release_artifact: ${{ steps.imports.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +39,7 @@ jobs:
           WORLD_RADIUS: ${{ github.event_name == 'pull_request' && '3' || '24' }}
       - run: python3 scripts/check-book.py build/Golden-Age-Beta.mcworld
       - uses: actions/upload-artifact@v7
+        id: imports
         name: Upload versioned Goldenrock imports
         with:
           name: Golden-Age-Beta-${{ github.run_number }}-${{ github.run_attempt }}
@@ -57,7 +60,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: Golden-Age-Beta-${{ github.run_number }}-${{ github.run_attempt }}
+          artifact-ids: ${{ needs.build.outputs.release_artifact }}
           path: release-assets
       - name: Save versioned downloads as a draft
         env:
