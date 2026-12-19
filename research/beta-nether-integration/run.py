@@ -35,6 +35,18 @@ def main():
                     raise ValueError(f"Atmosphere proof may not replace a bundled asset: {dest.name}")
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(asset, dest)
+        rules_key = "minecraft:spawn_rules"
+        for asset in sorted((HERE / "ecology/rules").glob("*.json")):
+            dest = bp / "spawn_rules" / asset.name
+            inherited = json.loads(dest.read_text())
+            candidate = json.loads(asset.read_text())
+            extra = candidate[rules_key]["conditions"].pop()
+            if inherited != candidate:
+                raise ValueError(f"Refusing to change inherited native spawn rules: {asset.name}")
+            biome_filter = extra["minecraft:biome_filter"]
+            if biome_filter != {"test": "has_biome_tag", "operator": "==", "value": "goldenrock_beta_nether"}:
+                raise ValueError(f"Unscoped test spawn rule: {asset.name}")
+            shutil.copyfile(asset, dest)
         walk_probe_assets(bp, "phased", stream_windows=False)
         dimension = json.loads((bp / "dimensions/beta_live.json").read_text())
         dimension["minecraft:dimension"]["description"]["identifier"] = "goldenrock:probe_nether"
@@ -63,12 +75,14 @@ def main():
         subprocess.run(["node", HERE / "prepare-modules.mjs", terrain], cwd=ROOT, check=True)
         with (terrain / "runtime.js").open("a") as runtime:
             runtime.write("\n" + (HERE / "probe.js").read_text())
+            runtime.write("\n" + (HERE / "ecology/natural.js").read_text())
         (server / "server.properties").write_text(
             f"level-name={name}\nlevel-seed=1024\nallow-cheats=true\nonline-mode=false\n"
             "server-port=19420\nserver-portv6=19421\ncontent-log-file-enabled=true\n"
+            "difficulty=normal\ntick-distance=4\n"
         )
-        build.bds(server, [("execute in overworld positioned 0 150 0 run gametest run grwalk:nether_integration",
-                           "SEEDED NETHER ATMOSPHERE PASS")], match=True)
+        build.bds(server, [("execute in overworld positioned 0 150 0 run gametest run grwalk:nether_natural",
+                           "NETHER NATURAL ECOLOGY PASS")], match=True)
 
 
 if __name__ == "__main__":
