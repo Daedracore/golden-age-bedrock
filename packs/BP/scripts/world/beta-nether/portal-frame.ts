@@ -29,7 +29,7 @@ export function* aperture(frame: PortalFrame): Iterable<GridPoint> {
     }
 }
 
-export function isFrame(frame: PortalFrame, read: BlockReader, interior: string): boolean {
+function matchesFrame(frame: PortalFrame, read: BlockReader, allows: (id: string | undefined) => boolean): boolean {
     // Corner blocks are optional. Missing/unloaded reads are never treated as air.
     for (let across = 0; across < 2; across++) {
         if (read(framePoint(frame, across, -1)) !== OBSIDIAN) return false;
@@ -40,9 +40,13 @@ export function isFrame(frame: PortalFrame, read: BlockReader, interior: string)
         if (read(framePoint(frame, 2, up)) !== OBSIDIAN) return false;
     }
     for (const point of aperture(frame)) {
-        if (read(point) !== interior) return false;
+        if (!allows(read(point))) return false;
     }
     return true;
+}
+
+export function isFrame(frame: PortalFrame, read: BlockReader, interior: string): boolean {
+    return matchesFrame(frame, read, (id) => id === interior);
 }
 
 /** Initial ignition probe: the top face of either of the two floor blocks. */
@@ -59,24 +63,28 @@ export function frameAboveFloor(floor: GridPoint, read: BlockReader): PortalFram
 }
 
 /** Look for a complete aperture at any of its six cells. */
-function frameAroundCell(cell: GridPoint, read: BlockReader, interior: string): PortalFrame | undefined {
-    if (read(cell) !== interior) return undefined;
+function frameAroundCell(cell: GridPoint, read: BlockReader, allows: (id: string | undefined) => boolean): PortalFrame | undefined {
+    if (!allows(read(cell))) return undefined;
     for (const axis of ["x", "z"] as const) {
         const relative = { origin: cell, axis };
         for (let across = 0; across < 2; across++) {
             for (let up = 0; up < 3; up++) {
                 const frame = { origin: framePoint(relative, -across, -up), axis };
-                if (isFrame(frame, read, interior)) return frame;
+                if (matchesFrame(frame, read, allows)) return frame;
             }
         }
     }
     return undefined;
 }
 
-export function frameAroundOpening(cell: GridPoint, read: BlockReader): PortalFrame | undefined {
-    return frameAroundCell(cell, read, AIR);
+export function canRelightFrame(frame: PortalFrame, read: BlockReader, portal: string): boolean {
+    return matchesFrame(frame, read, (id) => id === AIR || id === portal);
+}
+
+export function frameAroundOpening(cell: GridPoint, read: BlockReader, portal: string): PortalFrame | undefined {
+    return frameAroundCell(cell, read, (id) => id === AIR || id === portal);
 }
 
 export function litFrameAt(cell: GridPoint, read: BlockReader, interior: string): PortalFrame | undefined {
-    return frameAroundCell(cell, read, interior);
+    return frameAroundCell(cell, read, (id) => id === interior);
 }
