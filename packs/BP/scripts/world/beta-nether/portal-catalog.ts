@@ -14,7 +14,8 @@ const same = (a: BucketFrame, b: BucketFrame) => a.every((cell, i) => cell === b
 
 function isRow(value: unknown): value is BucketFrame {
     if (!Array.isArray(value) || value.length !== 4) return false;
-    const [x, y, z, axis]: unknown[] = value;
+    const raw: readonly unknown[] = value;
+    const [x, y, z, axis] = raw;
     return Number.isSafeInteger(x) && typeof y === "number" && Number.isSafeInteger(y) &&
         y >= 1 && y <= 124 && Number.isSafeInteger(z) && (axis === "x" || axis === "z");
 }
@@ -68,7 +69,7 @@ export function createPortalCatalog(storage: WorldPropertyStorage) {
     }
 
     return {
-        remember(frame: PortalFrame) {
+        remember: (frame: PortalFrame) => {
             update(frame, (rows, candidate) => rows.some((row) => same(row, candidate)) ? rows : [...rows, candidate]);
         },
         forget(frame: PortalFrame) {
