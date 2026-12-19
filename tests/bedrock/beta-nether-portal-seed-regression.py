@@ -1,0 +1,67 @@
+"""Run the Nether round trip using packs unpacked from the candidate .mctemplate."""
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+import json
+import os
+import sys
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from terrain_walk_check import walk_probe_assets
+
+spec = spec_from_file_location("goldenrock_build", ROOT / "scripts/build-beta-world.py")
+build = module_from_spec(spec)
+spec.loader.exec_module(build)
+
+
+def unpack_preview(archive, save):
+    with ZipFile(archive) as template:
+        assert template.testzip() is None
+        manifest = json.loads(template.read("manifest.json"))
+        assert "Nether Preview" in manifest["header"]["name"]
+        assert manifest["header"]["allow_random_seed"]
+        for name in template.namelist():
+            assert not name.startswith("db/")
+            assert "nether_template" not in name and "grwalk/" not in name
+            if name.startswith(("behavior_packs/", "resource_packs/")) or name in (
+                "world_behavior_packs.json", "world_resource_packs.json",
+            ):
+                template.extract(name, save)
+        for kind, directory in (("behavior", "BP"), ("resource", "RP")):
+            pack_id = json.loads(template.read(f"{kind}_packs/{directory}/manifest.json"))["header"]["uuid"]
+            assert json.loads(template.read(f"world_{kind}_packs.json"))[0]["pack_id"] == pack_id
+
+
+def main():
+    preview, = (ROOT / "build/releases").glob("*-Nether-Preview.mctemplate")
+    seed = int(os.environ.get("GOLDENROCK_PORTAL_TEST_SEED", "1024"))
+    assert -(1 << 63) <= seed < (1 << 63)
+    with TemporaryDirectory(prefix="goldenrock-portable-nether-") as scratch:
+        server = build.get_bds(Path(scratch))
+        name = "PortableNetherPreview"
+        save = server / "worlds" / name
+        save.mkdir(parents=True)
+        unpack_preview(preview, save)
+        (save / "level.dat").write_bytes(build.metadata(seed, name))
+        bp = save / "behavior_packs/BP"
+        walk_probe_assets(bp, "phased", stream_windows=False)
+        with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
+            runtime.write(f"\nconst MULTISEED_PORTAL_SEED = {json.dumps(str(seed))};\n")
+            runtime.write((HERE / "beta-nether-portal-seed-regression.js").read_text())
+        (server / "server.properties").write_text(
+            f"level-name={name}\nlevel-seed={seed}\nallow-cheats=true\nonline-mode=false\n"
+            "server-port=19440\nserver-portv6=19441\ncontent-log-file-enabled=true\n"
+            "difficulty=normal\ntick-distance=4\n"
+        )
+        build.bds(server, [
+            ("execute in overworld positioned 0 150 0 run gametest run grwalk:nether_template",
+             "NETHER TEMPLATE PASS"),
+        ], match=True)
+
+
+if __name__ == "__main__":
+    main()
