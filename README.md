@@ -14,6 +14,10 @@ Download the latest successful [build](https://github.com/Daedracore/golden-age-
 
 Use a fresh save rather than applying test terrain to a world you care about. The terrain is isolated from the native Overworld and Nether, so the add-on does not redirect existing worlds or overwrite saved chunks. `/scriptevent ga:beta_return` deliberately returns to the native Overworld. `/scriptevent ga:beta_biome` reports the logical Beta biome. Archive travel remains available via `/ga:archive` and `/ga:return`. A portal bridge from the custom terrain into the native Nether is not implemented yet.
 
+## Maintainer releases
+
+Pull requests validate the packs, safe first arrival on separate seeds, and a live walk in a fresh and reopened Bedrock save. Successful builds export three versioned imports: the add-on, the seed-neutral New World template, and a ready-to-play world. On a successful push to `main`, the build also stages those files in an unpublished [GitHub release](https://github.com/Daedracore/golden-age-bedrock/releases). Review and publish the draft when ready. PR and branch builds do not publish releases.
+
 ## Terrain
 
 Golden Age's independent Beta generator replaces the legacy-world trick, terrain cleanup and native Overworld feature overrides. Core density, surface, climate and cave placement were checked against Java Beta 1.7.3. Tree locations and ore veins are deterministic, not the exact Java population at each coordinate. [Ore audit](research/integrated-ore-audit/README.md) compares counts and mining heights with the original. A custom dimension still has one native Bedrock biome; the Beta climate map drives logical biomes and tree types.
