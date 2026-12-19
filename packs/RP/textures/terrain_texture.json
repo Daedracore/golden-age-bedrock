@@ -1029,6 +1029,7 @@
                     "path": "textures/blocks/redstone_ore"
                 }
             ]
-        }
+        },
+        "goldenrock_beta_portal": { "textures": "textures/blocks/portal" }
     }
 }
