@@ -42,18 +42,35 @@ register('grwalk','stream',test=>{
     void enter(player,savedSeed(),true);
   });
   const phases={writableReady:0,storedUnloaded:0,writableMissing:0,unloadedMissing:0};
-  const warmAt={};
+  const warmAt={}, byRing={}, turns={};
+  let travelYaw=-55;
+  const travelTurn=(elapsed)=>elapsed>=1200&&elapsed<=1260?{label:'90deg',since:elapsed-1200,yaw:35}:
+    elapsed>=1760&&elapsed<=1820?{label:'180deg',since:elapsed-1760,yaw:125}:null;
   const sampleCone=(cx,cz,phase)=>{
     const d=player.dimension, sample={writableReady:0,storedUnloaded:0,writableMissing:0,unloadedMissing:0};
-    const dir=player.getViewDirection();
-    for(let dx=-6;dx<=6;dx++)for(let dz=-6;dz<=6;dz++){
+    const dir=player.getViewDirection(), breakdown={};
+    const detailed=profileTerrainStages&&(phase==='travel'||phase.startsWith('turn'));
+    const reach=detailed?8:6;
+    for(let dx=-reach;dx<=reach;dx++)for(let dz=-reach;dz<=reach;dz++){
       const ring=Math.max(Math.abs(dx),Math.abs(dz));
       const f=dx*dir.x+dz*dir.z, side=Math.abs(dx*dir.z-dz*dir.x);
-      if(ring<4||f<=0||side>f)continue;
+      if(ring<(detailed?1:4)||f<=0||side>f)continue;
       const x=cx+dx,z=cz+dz, stored=isVisible(x,z), writable=loaded(d,x,z);
-      sample[stored?(writable?'writableReady':'storedUnloaded'):(writable?'writableMissing':'unloadedMissing')]++;
+      const state=stored?(writable?'writableReady':'storedUnloaded'):(writable?'writableMissing':'unloadedMissing');
+      if(ring>=4&&ring<=6)sample[state]++;
+      if(detailed){
+        const band=ring<=3?'1-3':ring<=6?'4-6':'7-8';
+        const counts=breakdown[band]??=(Object.fromEntries(Object.keys(sample).map(k=>[k,0])));
+        counts[state]++;
+      }
     }
-    if(phase==='travel')for(const k of Object.keys(sample))phases[k]+=sample[k];
+    if(phase==='travel'){
+      for(const k of Object.keys(sample))phases[k]+=sample[k];
+      for(const [band,counts] of Object.entries(breakdown)){
+        const totals=byRing[band]??=(Object.fromEntries(Object.keys(sample).map(k=>[k,0])));
+        for(const [state,count] of Object.entries(counts))totals[state]+=count;
+      }
+    }else if(phase.startsWith('turn'))turns[phase]=breakdown;
     else warmAt[phase]=sample;
   };
   let pin,origin,seen=0,visible=0,wanted=0,blocked=0,commands=0,late=0,elapsed=0,leftStarter=false,tailSeen=0,tailWanted=0,lookReady=0,lookWanted=0,blockedRun=0,firstStall;
@@ -169,8 +186,10 @@ register('grwalk','stream',test=>{
     commands++;
     const dx=.86, before=player.location, next={x:before.x+dx,y:150,z:origin.z};
     const cx=coord(next.x),cz=coord(next.z);
+    const turn=profileTerrainStages&&WALK_TICKS>=2400&&streamWindowsEnabled?travelTurn(elapsed):null;
+    const yaw=turn?.yaw??-55;
     if(done(cx,cz)){
-      player.teleport(next,{dimension:player.dimension,rotation:{x:5,y:-55}});
+      player.teleport(next,{dimension:player.dimension,rotation:{x:5,y:yaw}});
       blockedRun=0;
     }else{
       blocked++;
@@ -184,9 +203,15 @@ register('grwalk','stream',test=>{
         log('WALK STALL '+JSON.stringify(firstStall));
       }
     }
+    if(yaw!==travelYaw){
+      travelYaw=yaw;
+      if(!done(cx,cz))player.teleport(before,{dimension:player.dimension,rotation:{x:5,y:yaw}});
+    }
+    if(turn&&[0,20,60].includes(turn.since))
+      sampleCone(coord(player.location.x),coord(player.location.z),'turn-'+turn.label+'-'+turn.since);
     if(Math.abs(cx)>3)leftStarter=true;
     if(elapsed%20===0){
-      if(WALK_TICKS>=2400&&streamWindowsEnabled)sampleCone(cx,cz,'travel');
+      if(WALK_TICKS>=2400&&streamWindowsEnabled)sampleCone(coord(player.location.x),coord(player.location.z),'travel');
       for(let x=1;x<=4;x++)for(let z=-1;z<=1;z++){
         wanted++;
         if(done(cx+x,cz+z))seen++;
@@ -207,7 +232,10 @@ register('grwalk','stream',test=>{
     if(elapsed<WALK_TICKS+(WALK_TICKS>=2400&&streamWindowsEnabled?80:0))return;
     if(WALK_TICKS>=2400&&streamWindowsEnabled)
       log('WALK CONTROL '+JSON.stringify({replayControl,cameraStripEnabled,splitPopulation,seed:savedSeed(),origin,warmAt,phases,horizonLoads:horizonWindow.loads??0,horizonFailures:horizonWindow.failures??0,distance:Math.round(player.location.x-origin.x),blocked}));
-    if(profileTerrainStages)log('TERRAIN STAGES '+JSON.stringify(terrainStageReport()));
+    if(profileTerrainStages){
+      log('TERRAIN STAGES '+JSON.stringify(terrainStageReport()));
+      log('HORIZON DISTANCE '+JSON.stringify({replayControl,byRing,turns}));
+    }
     log('WALK COVERAGE '+JSON.stringify({mode:writerMode,seed:world.getDynamicProperty(SEED),commands,blocked,seen,visible,wanted,tailSeen,tailWanted,lookReady,lookWanted,useCameraCone,late,futureBuilt,futureUsed,allowFuture,
       leftStarter,firstStall,streamWindowsEnabled,nearLoads:nearWindow.loads??0,horizonLoads:horizonWindow.loads??0,nearFailures:nearWindow.failures??0,horizonFailures:horizonWindow.failures??0,distance:Math.round(player.location.x-origin.x),leadUsed:leadLoads}));
     system.clearRun(steps);
