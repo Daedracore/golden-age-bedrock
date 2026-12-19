@@ -1,0 +1,22 @@
+name: Goldenrock nearby portal catalog checks
+on:
+  push:
+    branches: [research/beta-nether-nearby-index]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npx eslint packs/BP/scripts/world/beta-nether/portal-catalog.ts packs/BP/scripts/world/beta-nether/portal-routing.ts
+      - run: node --import ./tests/mocks/register.mjs --test tests/terrain/beta-nether-portal-catalog.test.ts
