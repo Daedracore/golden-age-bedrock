@@ -1,0 +1,40 @@
+{
+  "format_version": "1.26.0",
+  "minecraft:block": {
+    "description": {
+      "identifier": "goldenrock:beta_portal",
+      "states": {
+        "goldenrock:portal_axis": [
+          "x",
+          "z"
+        ]
+      }
+    },
+    "components": {
+      "minecraft:collision_box": false,
+      "minecraft:selection_box": false,
+      "minecraft:geometry": "geometry.goldenrock.beta_portal",
+      "minecraft:material_instances": {
+        "*": {
+          "texture": "goldenrock_beta_portal",
+          "render_method": "blend"
+        }
+      },
+      "minecraft:light_emission": 10
+    },
+    "permutations": [
+      {
+        "condition": "q.block_state('goldenrock:portal_axis') == 'z'",
+        "components": {
+          "minecraft:transformation": {
+            "rotation": [
+              0,
+              90,
+              0
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
