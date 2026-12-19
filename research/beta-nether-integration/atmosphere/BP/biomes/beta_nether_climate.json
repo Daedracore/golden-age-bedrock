@@ -1,0 +1,19 @@
+{
+  "format_version": "1.26.0",
+  "minecraft:biome": {
+    "description": {
+      "identifier": "goldenrock:beta_nether_climate"
+    },
+    "components": {
+      "minecraft:climate": {
+        "temperature": 2,
+        "downfall": 0
+      },
+      "minecraft:tags": {
+        "tags": [
+          "goldenrock_beta_nether"
+        ]
+      }
+    }
+  }
+}
