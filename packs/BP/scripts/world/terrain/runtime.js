@@ -37,6 +37,7 @@ let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, 
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true, splitPopulation=false;
 const discoverWritableFrontier=true, guardedReveal=true;
+let adaptiveArrivalBudget=false;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -908,16 +909,20 @@ async function revealWithTerrain(d,p,center,arrive,progress){
     }));
     const needs=q=>q.intent==='full'?!done(q.x,q.z):!isVisible(q.x,q.z);
     const start=system.currentTick;
+    let budget=WARM_BUDGET;
     while(plan.some(needs)){
-      if(!p.isValid||p.dimension.id!==ID&&p.dimension.id!=='minecraft:overworld')return false;
-      if(system.currentTick-start>=1400)throw Error('Arrival terrain did not finish. Staying in the staging world.');
-      step(d,plan,WARM_BUDGET);
+      if(!p.isValid||p.dimension.id!=='minecraft:overworld'){abandonActive();return false;}
+      if(system.currentTick-start>=1400){abandonActive();throw Error('Arrival terrain did not finish. Staying in the staging world.');}
+      if(adaptiveArrivalBudget&&system.currentTick%4===0){
+        budget=smoothTick>60?Math.max(6,budget-4):smoothTick>53?Math.max(8,budget-2):Math.min(28,budget+2);
+      }
+      step(d,plan,budget);
       if(system.currentTick%8===0)progress(plan.filter(q=>!needs(q)).length,plan.length);
       await wait();
     }
     const landing=(x===0&&z===0?landingForSeed(d,savedSeed()):scanLanding(d,x,z))??oceanLanding(d,center);
     if(!landing||!near(coord(landing.x),coord(landing.z),0,0,1).every(q=>done(q.x,q.z)))throw Error('Arrival ground is not ready');
-    return await arrive(landing,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-start,radius});
+    return await arrive(landing,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-start,radius,adaptiveArrivalBudget,budget,smoothTick});
   },4,4);
 }
 async function enter(p,input,fresh=false) {
