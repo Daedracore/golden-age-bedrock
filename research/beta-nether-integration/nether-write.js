@@ -36,8 +36,8 @@ function reader(tiles) {
   };
 }
 
-export async function prepareNetherArea(dimension, seed, target) {
-  const boundary = netherChunkArea(target);
+export async function prepareNetherArea(dimension, seed, target, radius=1) {
+  const boundary = netherChunkArea(target,radius);
   const density = new NetherDensity(seed), caves = new NetherCaves(seed), tiles = new Map();
   const started = system.currentTick, solidsWritten = { boxes: 0, blocks: 0 };
   const fluidsWritten = { boxes: 0, blocks: 0 };
@@ -57,6 +57,7 @@ export async function prepareNetherArea(dimension, seed, target) {
         ordered[writerIndex(x,y,z)] = data[i];
       }
       tiles.set(gridKey(cx, cz), { cx, cz, data, boxes: [...coalesce(ordered)] });
+      if(radius>1&&tiles.size%16===0)console.warn('[Goldenrock terrain] NETHER ECOLOGY PREP '+tiles.size+' chunks planned');
     }
   }
 
@@ -75,6 +76,7 @@ export async function prepareNetherArea(dimension, seed, target) {
       if (++batch>=80 || Date.now()>=deadline) {
         await nextTick();
         batch=0; deadline=Date.now()+5;
+        if(radius>1&&counter.boxes%2000<batch+1)console.warn('[Goldenrock terrain] NETHER ECOLOGY PREP writes '+counter.boxes);
       }
     }
   }
@@ -115,7 +117,7 @@ export async function prepareNetherArea(dimension, seed, target) {
     await nextTick();
   }
   if (!carved || !native.dryAir || !native.netherrack || !native.lava ||
-      native.bedrockFloor!==45 || native.bedrockRoof!==45) {
+      native.bedrockFloor!==tiles.size*5 || native.bedrockRoof!==tiles.size*5) {
     throw Error('Missing cavity, rock, caps, or lava evidence '+JSON.stringify({carved,native}));
   }
   return { readExpected:reader(tiles), chunks:tiles.size, carved, native, solidsWritten, fluidsWritten,
