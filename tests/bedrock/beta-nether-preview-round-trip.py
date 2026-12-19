@@ -57,6 +57,10 @@ def main():
             ("execute in overworld positioned 0 150 0 run gametest run grwalk:nether_template",
              "NETHER TEMPLATE PASS"),
         ], match=True)
+        build.bds(server, [
+            ("execute in overworld positioned 0 150 0 run gametest run grwalk:nether_catalog_reopen",
+             "NETHER CATALOG REOPEN PASS"),
+        ], match=True)
 
 
 if __name__ == "__main__":
