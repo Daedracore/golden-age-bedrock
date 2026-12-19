@@ -73,15 +73,16 @@ export class BetaPopulation {
   private terrain:BetaTerrain;
   private addStoneVariants:boolean;
   private readonly fastVeins:boolean;
+  private readonly slicedSources:boolean;
   private readonly zSquares=new Float64Array(16);
   private gridded=new Map<string,{climate:ReturnType<BetaTerrain['climate']>,field?:Float64Array}>();
   private sources=new Map<string,Source>();
 
-  constructor(seed:bigint,terrain=new BetaTerrain(seed),addStoneVariants=true,fastVeins=false){
-    this.seed=seed;this.terrain=terrain;this.addStoneVariants=addStoneVariants;this.fastVeins=fastVeins;
+  constructor(seed:bigint,terrain=new BetaTerrain(seed),addStoneVariants=true,fastVeins=false,slicedSources=false){
+    this.seed=seed;this.terrain=terrain;this.addStoneVariants=addStoneVariants;this.fastVeins=fastVeins;this.slicedSources=slicedSources;
   }
 
-  private grid(cx:number,cz:number,wantField=false){
+  private grid(cx:number,cz:number){
     const key=cx+','+cz;
     let grid=this.gridded.get(key);
     if(!grid){
@@ -89,7 +90,6 @@ export class BetaPopulation {
       this.gridded.set(key,grid);
       if(this.gridded.size>128)this.gridded.delete(this.gridded.keys().next().value!);
     }
-    if(wantField&&!grid.field)grid.field=this.terrain.densityFieldForPopulation(cx,cz,grid.climate);
     return grid;
   }
 
@@ -97,7 +97,7 @@ export class BetaPopulation {
     return new JavaRandom(this.seed^(BigInt(x)*341873128712n+BigInt(z)*132897987541n)^channel);
   }
 
-  private source(cx:number,cz:number):Source {
+  private *sourceSteps(cx:number,cz:number):Generator<void,Source> {
     const key=cx+','+cz;
     const prior=this.sources.get(key);
     if(prior)return prior;
@@ -117,7 +117,9 @@ export class BetaPopulation {
     };
     for(let n=0;n<20;n++)pockets.push(vein(p,3,32,128));
     for(let n=0;n<10;n++)pockets.push(vein(p,13,32,128));
+    if(this.slicedSources)yield;
     for(const rule of oreRules)for(let n=0;n<rule.attempts;n++)ores.push(vein(o,rule.id,rule.size,rule.height));
+    if(this.slicedSources)yield;
 
     const rock=this.rng(cx,cz,0x73746f6e65737761n);
     if(this.addStoneVariants)for(const id of [134,135])for(let n=0;n<2;n++){
@@ -136,7 +138,11 @@ export class BetaPopulation {
       const rate=betaTreePlantingRate(biome);
       if(!rate||roll>=rate+(rate>10?cluster*5-10:0))continue;
       for(const tree of grove)if(Math.abs(tree.x-x)<=2&&Math.abs(tree.z-z)<=2)continue candidate;
-      const data=this.grid(tcx,tcz,true).field!;
+      const grid=this.grid(tcx,tcz);
+      if(!grid.field)grid.field=this.slicedSources
+        ?yield* this.terrain.densitySteps(tcx,tcz,grid.climate)
+        :this.terrain.densityFieldForPopulation(tcx,tcz,grid.climate);
+      const data=grid.field;
       const y=top(data,lx,lz)+1;
       if(y<65||y>=120)continue;
       const species:Species=biome==='taiga'?'spruce':biome==='forest'&&choice<20?'birch':'oak';
@@ -163,7 +169,7 @@ export class BetaPopulation {
     // Origin positions are offset +8 and no feature radius can reach behind
     const neighboring:Source[]=[];
     for(let x=cx-1;x<=cx;x++)for(let z=cz-1;z<=cz;z++){
-      neighboring.push(this.source(x,z));
+      neighboring.push(yield* this.sourceSteps(x,z));
       yield;
     }
     const intersects=(v:Vein)=>{
