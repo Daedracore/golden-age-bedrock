@@ -5,7 +5,7 @@ import type { NetherChunk } from "./nether-generator.js";
 export interface PopulationChunk { readonly x: number; readonly z: number }
 interface Point { readonly x: number; readonly y: number; readonly z: number }
 export type NetherFeature = Readonly<Point & {
-    kind: "glowstone" | "spring";
+    kind: "glowstone" | "spring" | "brown_mushroom" | "red_mushroom";
     replaces: "air" | "netherrack";
 }>;
 
@@ -91,6 +91,23 @@ export function* planNetherPopulation(
                         if (glowing.has(lightKey(px + sx, py + sy, pz + sz)) && ++count > 1) break;
                     }
                     if (count === 1) addLight(px, py, pz);
+                }
+            }
+        }
+        // Beta samples one origin per colour and scatters 64 points near each.
+        const fungi = new JavaRandom(mixed ^ 17123n);
+        for (const kind of ["brown_mushroom", "red_mushroom"] as const) {
+            const x = baseX + 8 + fungi.nextInt(16);
+            const y = fungi.nextInt(HEIGHT);
+            const z = baseZ + 8 + fungi.nextInt(16);
+            for (let roll = 0; roll < 64; roll++) {
+                const px = x + fungi.nextInt(8) - fungi.nextInt(8);
+                const py = y + fungi.nextInt(4) - fungi.nextInt(4);
+                const pz = z + fungi.nextInt(8) - fungi.nextInt(8);
+                if (py <= 0 || py >= HEIGHT - 1 || readRaw(px, py, pz) !== BLOCK.AIR) continue;
+                const floor = readRaw(px, py - 1, pz);
+                if (floor === BLOCK.NETHERRACK || floor === BLOCK.SOUL_SAND || floor === BLOCK.GRAVEL) {
+                    addOwned(px, py, pz, kind, "air");
                 }
             }
         }

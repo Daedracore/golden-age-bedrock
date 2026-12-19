@@ -23,6 +23,7 @@ test("real signed owners get unique, order-independent upper lava and glowstone"
     const seed = 1024n, generator = new BetaNetherGenerator(seed);
     const cache = new Map();
     let upperSprings = 0, glowstone = 0;
+    const mushrooms = new Set<string>();
     for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) {
         const terrain = populationHalo({ x, z }).map((chunk) => {
             const key = chunk.x + "," + chunk.z;
@@ -42,9 +43,15 @@ test("real signed owners get unique, order-independent upper lava and glowstone"
             unique.add([p.x, p.y, p.z].join(","));
             if (p.kind === "spring" && p.y > 31) upperSprings++;
             if (p.kind === "glowstone") glowstone++;
+            if (p.kind.endsWith("_mushroom")) {
+                assert.equal(p.replaces, "air");
+                assert.ok(p.y > 0 && p.y < 127);
+                mushrooms.add(p.kind);
+            }
         }
         assert.equal(points.length, unique.size);
     }
     assert.ok(upperSprings > 0, "expected visible-height springs");
     assert.ok(glowstone > 0, "expected native-size glowstone clusters");
+    assert.deepEqual([...mushrooms].sort(), ["brown_mushroom", "red_mushroom"]);
 });
