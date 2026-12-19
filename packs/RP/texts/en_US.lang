@@ -181,3 +181,4 @@ item.bed.name=Bed
 item.bed.red.name=Bed
 tile.bed.noSleep=You can only sleep at night
 tile.ga:ancient_book.name=Ancient Book
+tile.goldenrock:beta_portal.name=Nether Portal
