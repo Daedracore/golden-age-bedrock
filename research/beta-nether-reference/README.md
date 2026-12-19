@@ -1,0 +1,34 @@
+# Beta 1.7.3 Nether terrain: isolated reference and prototype
+
+This is generator research, not a game build. It neither changes main nor depends on the disposable portal proof branch. It does not include Mojang binaries, capture files, game source, or Terrain Beta assets.
+
+## Reference from the original client
+
+`NetherReference.java` drives the official launcher client released as b1.7.3, calling its dimension provider in fresh temporary storage. The pin is checked by `get_reference_client.py`. The capture separates the three stages so an apparent cave mismatch is not accidentally blamed on density or a material replacement:
+
+1. Density, raw netherrack, still lava and air.
+2. Surface shell, including bedrock caps, gravel and soul sand.
+3. Final pre-decoration chunk after cave carving.
+
+Each file starts with ASCII `GRN1`, a signed 64-bit seed and two signed 32-bit chunk coordinates in big endian order. Three 32,768-byte chunks follow, in `(localX * 16 + localZ) * 128 + y` order. Use local temporary files only. Branch CI independently builds the oracle, checks reproducibility on reversed request order, checks closure of both bedrock bands, and compares independent TypeScript output against the oracle.
+
+Across 28 signed-coordinate chunks on four seeds, the original had an exact Y0 floor and Y127 roof, with the sampled bedrock bands extending to Y4 and down to Y123. Raw standing lava reached Y31 and never Y32. The pre-decoration palette included only air, bedrock, still lava, gravel, netherrack and soul sand in these samples. This is not a final-population or ecology claim.
+
+## Reproduce
+
+From this repository's root, using a clean terminal with Node 24, Python 3 and JDK 21:
+
+```sh
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+src=research/beta-nether-reference
+python3 "$src/get_reference_client.py" "$tmp/beta.jar"
+javac -cp "$tmp/beta.jar" -d "$tmp" "$src/NetherReference.java"
+java -Xmx512m -cp "$tmp:$tmp/beta.jar" NetherReference --verify
+java -Xmx512m -cp "$tmp:$tmp/beta.jar" NetherReference gargamel -3 2 "$tmp/sample.grn"
+node --import ./tests/mocks/register.mjs "$src/compare.mjs" "$tmp/sample.grn"
+```
+
+The prototype compares the density and surface stages, sharing Goldenrock's existing Perlin sampler and Java-compatible RNG. It is deliberately not connected to Bedrock or the portal probe. The next generator gate is exact cave carving against the third phase, then population (glowstone, lava springs, fire and mushrooms) and spawn tests. Keep the retail gates separate: dark reddish haze and no blue sky/daylight/clouds or blue entry flash, genuine survival water-bucket evaporation, either half of a bed exploding without changing spawn, and only period ghasts/zombie pigmen. Do not use this comparison to claim any of those player-facing features work.
+
+The separate boxed-room portal/travel proof is in [research/beta-nether-portal-proof](https://github.com/Daedracore/golden-age-bedrock/tree/research/beta-nether-portal-proof/research/beta-nether-portal-proof).
