@@ -3,6 +3,39 @@ import { Direction, ItemStack, GameMode } from '@minecraft/server';
 import { prepareNetherArea, findDryFrame, netherChunkArea } from './nether-write.js';
 
 const TEST_NETHER = 'goldenrock:probe_nether';
+const ATMOS_BIOME='goldenrock:beta_nether_climate', ATMOS_TAG='goldenrock_beta_nether';
+const biomeAt=(d,p)=>d.getBiome(p)?.id;
+function atmosphereAt(d,p){
+  const biome=biomeAt(d,p), sameCell=new BlockVolume(p,p);
+  const tagged=d.containsBiomes(sameCell,{includeTags:[ATMOS_TAG]},true);
+  let skyLight=null;
+  if(typeof d.getSkyLightLevel==='function')skyLight=d.getSkyLightLevel(p);
+  return {dimension:d.id,biome,tagged,skyLight,location:p};
+}
+function assertAtmosphere(d,p,expected){
+  const data=atmosphereAt(d,p);
+  if(data.tagged!==expected||(data.biome===ATMOS_BIOME)!==expected)
+    throw Error('Nether-only biome scoping failed: '+JSON.stringify(data));
+  log('NETHER ATMOSPHERE BIOME '+JSON.stringify(data));
+  return data;
+}
+async function nativeAtmosphereControl(){
+  const nether=world.getDimension('nether');
+  const p={x:8,y:64,z:8};
+  const release=await reserve(world.tickingAreaManager,nether,{from:p,to:p},'grprobe:atmos_control');
+  try {assertAtmosphere(nether,p,false);}
+  finally {release();}
+}
+async function coverDimensionSwitch(p){
+  let fadeRequested=false;
+  try{
+    p.camera.fade({fadeColor:{red:0,green:0,blue:0},
+      fadeTime:{fadeInTime:.2,holdTime:1.2,fadeOutTime:.25}});
+    fadeRequested=true;
+    for(let i=0;i<4;i++)await wait();
+  }catch(e){log('NETHER ATMOSPHERE FADE unavailable '+e);}
+  return fadeRequested;
+}
 const PORTAL = 'goldenrock:probe_portal';
 const DWELL_TICKS = 20;
 const SOURCES = [{ x:-129,y:81,z:137 },{ x:257,y:81,z:249 }];
@@ -117,6 +150,11 @@ async function travel(test,p,seed,source,expectedHint,ordinal){
     const naturalFloor=blockAt(nether,relative(target,0,-1,1));
     buildFrame(nether,target,true);
     if(!safeEntry(nether,target))throw Error('Generated Nether portal has no safe standing spot');
+    assertAtmosphere(beta,source,false);
+    const at=relative(target,0,0,1);
+    const atmosphere=assertAtmosphere(nether,at,true);
+    // This submits a short player-local black transition. Servers have no render acknowledgment.
+    const fadeRequested=await coverDimensionSwitch(p);
     if(!p.tryTeleport(stand(target),{dimension:nether,checkForBlocks:true})||p.dimension.id!==nether.id)
       throw Error('Native Nether teleport rejected generated landing');
     const there={...p.location};
@@ -133,7 +171,7 @@ async function travel(test,p,seed,source,expectedHint,ordinal){
     if(!sameBlock(back,stand(source)))throw Error('Return did not land next to the original frame');
     log('SEEDED NETHER TRIP PASS '+JSON.stringify({seed:String(seed), source, scaled, target, there, back, naturalFloor,
       sourceFixturePad:true, netherFixturePad:false, chunks:area.chunks, carved:area.carved, native:area.native,
-      solids:area.solidsWritten, fluids:area.fluidsWritten, buildTicks:area.elapsed}));
+      solids:area.solidsWritten, fluids:area.fluidsWritten, buildTicks:area.elapsed, atmosphere, fadeRequested}));
   }finally{
     fixture=undefined;
     if(p.isValid)p.teleport({x:0,y:151,z:0},{dimension:world.getDimension('overworld')});
@@ -146,6 +184,9 @@ async function integrationMain(test){
   const selected=selectSeed(worldSeed());
   if(selected!=='1024')throw Error('Disposable fixture did not load its configured world seed: '+selected);
   const p=test.spawnSimulatedPlayer({x:0,y:1,z:0},'SeededNetherTester',GameMode.Survival);
+  const p0=p.location;
+  assertAtmosphere(p.dimension,{x:Math.floor(p0.x),y:Math.floor(p0.y),z:Math.floor(p0.z)},false);
+  await nativeAtmosphereControl();
   // Do not let the normal Overworld streamer overwrite a disposable source frame.
   bootstrap=true;
   try{
@@ -154,7 +195,7 @@ async function integrationMain(test){
   }finally{
     bootstrap=false;
   }
-  log('SEEDED NETHER INTEGRATION PASS both signed cases used generated Nether and original frame returns');
+  log('SEEDED NETHER ATMOSPHERE PASS both generated trips have the namespaced Nether-only biome and tag; client visuals unverified');
 }
 register('grwalk','nether_integration',test=>{
   void integrationMain(test).then(()=>test.succeed(),error=>{
