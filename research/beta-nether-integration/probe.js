@@ -146,8 +146,14 @@ async function integrationMain(test){
   const selected=selectSeed(worldSeed());
   if(selected!=='1024')throw Error('Disposable fixture did not load its configured world seed: '+selected);
   const p=test.spawnSimulatedPlayer({x:0,y:1,z:0},'SeededNetherTester',GameMode.Survival);
-  await travel(test,p,BigInt(selected),SOURCES[0],{x:-17,y:81,z:17},0);
-  await travel(test,p,BigInt(selected),SOURCES[1],{x:32,y:81,z:31},1);
+  // Do not let the normal Overworld streamer overwrite a disposable source frame.
+  bootstrap=true;
+  try{
+    await travel(test,p,BigInt(selected),SOURCES[0],{x:-17,y:81,z:17},0);
+    await travel(test,p,BigInt(selected),SOURCES[1],{x:32,y:81,z:31},1);
+  }finally{
+    bootstrap=false;
+  }
   log('SEEDED NETHER INTEGRATION PASS both signed cases used generated Nether and original frame returns');
 }
 register('grwalk','nether_integration',test=>{
