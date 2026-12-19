@@ -5,7 +5,7 @@ from threading import Thread
 from urllib.request import Request, urlopen
 from zipfile import ZipFile, ZIP_DEFLATED
 from world_version import enable_test_settings
-from terrain_walk_check import walk_probe_assets
+from terrain_walk_check import late_join_probe_assets, walk_probe_assets
 import hashlib
 import json
 import os
@@ -345,6 +345,20 @@ def main():
                 if (camera_ticket,split_pop)==walk_modes[-1]:
                     bds(run,[("scriptevent grlive:replaycontrol on","REPLAY CONTROL ENABLED"),
                              (start,"WALK COVERAGE")],match=True)
+        if os.getenv("GOLDENROCK_LONG_WALK")=="1":
+            label="GoldenrockLateJoin"
+            multiplayer=run/"worlds"/label
+            multiplayer.mkdir(parents=True)
+            raw=metadata(918247736932172523,label)
+            for key in ("Time","currentTick"):
+                value=b"\x04"+text(key)
+                off=raw.index(value)+len(value)
+                raw=raw[:off]+bytes(8)+raw[off+8:]
+            (multiplayer/"level.dat").write_bytes(raw)
+            pack_refs(BUILD/"packs",multiplayer)
+            late_join_probe_assets(multiplayer/"behavior_packs"/"BP")
+            (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
+            bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:late_join","LATE JOIN PASS")],match=True)
         (run/"server.properties").write_text(config)
         world = run/"worlds/GoldenrockBake"
         world.mkdir(parents=True)
