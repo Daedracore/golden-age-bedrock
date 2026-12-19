@@ -64,8 +64,8 @@ export function* portalSites(hint: GridPoint, horizontalRadius: number): Iterabl
             for (const y of samples) {
                 if (y < 2 || y > 123) continue;
                 for (let dx = -radius; dx <= radius; dx++) {
-                    for (let dz = -radius; dz <= radius; dz++) {
-                        if (Math.max(Math.abs(dx), Math.abs(dz)) !== radius) continue;
+                    const edgeStep = Math.abs(dx) === radius ? 1 : 2 * radius;
+                    for (let dz = -radius; dz <= radius; dz += edgeStep) {
                         const origin = { x: hint.x + dx, y, z: hint.z + dz };
                         yield { origin, axis: "x" };
                         yield { origin, axis: "z" };

@@ -53,8 +53,17 @@ async function findSite(
 ) {
     const read = (p: BlockPosition) => blockAt(d, p)?.typeId;
     let deadline = Date.now() + 4;
+    let lastOrigin: BlockPosition | undefined;
+    let openingIsAir = false;
     for (const site of portalSites(hint, SITE_RADIUS)) {
-        if (inSearchArea(site) && canBuildPortal(site, read)) return site;
+        if (inSearchArea(site)) {
+            // The generator shares one origin object across its two orientations.
+            if (site.origin !== lastOrigin) {
+                lastOrigin = site.origin;
+                openingIsAir = read(site.origin) === "minecraft:air";
+            }
+            if (openingIsAir && canBuildPortal(site, read)) return site;
+        }
         if (Date.now() >= deadline) {
             if (!keepSearching()) return undefined;
             await system.waitTicks(1);
