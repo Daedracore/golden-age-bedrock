@@ -20,8 +20,7 @@ export function createPortalStore(storage: WorldPropertyStorage, key: string) {
     lookup: (source: PortalFrame) => read().partner(source),
     knownEndpoints: (dimension: PortalDimension) => read().endpoints(dimension),
 
-    // No awaits: reread saved links and verify all world conditions in the
-    // same turn as the single reciprocal save. Failed checks leave it intact.
+    // No awaits between rereading, world checks, and the reciprocal save.
     replaceEndpoint(expected: PortalFrame, retained: PortalFrame, replacement: PortalFrame,
       stillEligible: (entries: readonly KnownPortalEndpoint[]) => boolean) {
       const current = read();
