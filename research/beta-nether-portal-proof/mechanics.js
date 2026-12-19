@@ -86,15 +86,24 @@ async function mechMain(test){
   };
   const place=async(d,origin,type)=>{
     p.teleport(probeStand(origin),{dimension:d,rotation:{x:30,y:180}});
-    await probeDelay(4);
+    // A previous simulated use can retain the normal item-use cooldown.
+    p.stopUsingItem();
+    p.stopInteracting();
+    await probeDelay(24);
     p.selectedSlotIndex=0;
     mechSlot(p).setItem(0,new ItemStack(type,1));
-    return p.useItemInSlotOnBlock(0,test.relativeBlockLocation(probePos(origin,0,-1)),Direction.Up,
-      {x:.5,y:1,z:.5});
+    const floor=probePos(origin,0,-1),relative=test.relativeBlockLocation(floor);
+    const used=p.useItemInSlotOnBlock(0,relative,Direction.Up,{x:.5,y:1,z:.5});
+    log('NETHER MECHANICS ITEM INPUT '+JSON.stringify({dimension:p.dimension.id,item:type,used,
+      floor,relative,block:d.getBlock(floor)?.typeId,position:p.location}));
+    return used;
   };
   const useBed=async(d,at)=>{
     p.teleport(probeStand(at),{dimension:d,rotation:{x:30,y:180}});
-    await probeDelay(4);
+    // A previous simulated use can retain the normal item-use cooldown.
+    p.stopUsingItem();
+    p.stopInteracting();
+    await probeDelay(24);
     mechSlot(p).setItem(0,undefined);
     return p.interactWithBlock(test.relativeBlockLocation(at),Direction.Up);
   };
@@ -111,6 +120,7 @@ async function mechMain(test){
     mechPlatform(over,nativeBed);
     mechPlatform(over,spawnPosition);
     [mechWaterTarget,...mechNetherBeds].forEach(o=>mechPlatform(nether,o));
+    world.setTimeOfDay(6000);
     p.addEffect('resistance',1200,{amplifier:4,showParticles:false});
 
     check(await place(over,nativeWater,'minecraft:water_bucket'),'Native water item use failed');
@@ -137,7 +147,7 @@ async function mechMain(test){
     await probeDelay(10);
     check(usedNative&&nativePair.every(at=>mechIsBed(over.getBlock(at)))&&m.explosions.length===beforeExpl,
       'Native bed did not remain after interaction');
-    check(m.events.some(row=>row.dimension===over.id&&row.block==='minecraft:bed'&&!row.cancelled),
+    check(m.events.some(row=>row.dimension===over.id&&(row.block==='minecraft:bed'||row.block.endsWith('_bed'))&&!row.cancelled),
       'Native bed interaction event was not observed');
     log('NETHER MECHANICS NATIVE BED PASS');
 
