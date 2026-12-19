@@ -83,7 +83,18 @@ register('grwalk','stream',test=>{
           test.fail('Fresh world arrived before the complete terrain footprint was ready');
           system.clearRun(steps);return;
         }
-        log('SKYLINE AUTO PASS '+JSON.stringify({seed:savedSeed(),front,full,visible,guardedReveal}));
+        const fromPlayer=near(cx,cz,0,0,8),d=player.dimension;
+        const skyline=[];
+        for(let radius=4;radius<=8;radius++){
+          const ring=fromPlayer.filter(q=>Math.max(Math.abs(q.x-cx),Math.abs(q.z-cz))===radius);
+          let ready=0,writable=0;
+          for(const q of ring)if(isVisible(q.x,q.z)){
+            ready++;
+            if(loaded(d,q.x,q.z))writable++;
+          }
+          skyline.push({radius,total:ring.length,ready,writable});
+        }
+        log('SKYLINE AUTO PASS '+JSON.stringify({seed:savedSeed(),front,full,visible,guardedReveal,skyline}));
       }
     }
     elapsed++;
