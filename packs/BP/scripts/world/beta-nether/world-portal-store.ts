@@ -28,8 +28,7 @@ export function createPortalStore(storage: WorldPropertyStorage, key: string) {
       const links = read();
       const destination = links.partner(source);
       if (!destination) return { kind: "missing" };
-      // A chunk may be unloaded. Never remove a persisted link on missing
-      // block information; only a positively loaded, broken frame is stale.
+      // Drop the pair only when its loaded counterpart is definitively broken.
       const status = probe(destination);
       if (status === "unavailable") return { kind: status };
       if (status === "broken") {
