@@ -2,7 +2,7 @@
 import { Direction, GameMode, ItemStack } from "@minecraft/server";
 import { BETA_PORTAL_BLOCK } from "../beta-nether/portal-controller.js";
 import { frameRim } from "../beta-nether/portal-landing.js";
-import { aperture as previewAperture, framePoint as previewFramePoint } from "../beta-nether/portal-frame.js";
+import { aperture as previewAperture, framePoint as previewFramePoint, litFrameAt as previewLitFrame } from "../beta-nether/portal-frame.js";
 import { BETA_NETHER, portalDestinationHint } from "../beta-nether/portal-routing.js";
 import { chunkAt as previewChunkAt, withWritableRegion as previewLease } from "../beta-nether/region-lease.js";
 
@@ -72,11 +72,49 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial) {
     const backThrough = nearbyPreviewAperture(nether, p);
     for (let i = 0; i < 6; i++) await wait();
     if (p.dimension.id !== BETA_NETHER) throw new Error("Portal arrival bounced");
-    p.teleport(previewInside(backThrough), { dimension: nether });
+    let replacement;
+    if (source.axis === "x") {
+        const old = previewLitFrame(backThrough, (cell) => previewBlock(nether, cell), BETA_PORTAL_BLOCK);
+        if (!old) throw new Error("Existing Nether portal frame was not found");
+        const repairOrigin = { x: old.origin.x + (old.axis === "z" ? 6 : 0),
+            z: old.origin.z + (old.axis === "x" ? 6 : 0), y: old.origin.y };
+        replacement = { origin: repairOrigin, dimension: BETA_NETHER, axis: old.axis };
+        await previewLease(nether, previewChunkAt(old.origin), 1, async () => {
+            previewPut(nether, previewFramePoint(old, -1, 0), "minecraft:air");
+            // Leave the old aperture visible but positively broken; prepare a distinct fixture nearby.
+            if (previewBlock(nether, old.origin) !== BETA_PORTAL_BLOCK) throw new Error("Missing orphaned aperture fixture");
+            for (let x = -2; x <= 3; x++) for (let z = -2; z <= 3; z++) {
+                const { x: sx, y, z: sz } = replacement.origin;
+                previewPut(nether, { x: sx + x, y: y - 1, z: sz + z }, "minecraft:netherrack");
+                for (let h = 0; h <= 3; h++) previewPut(nether, { x: sx + x, y: y + h, z: sz + z }, "minecraft:air");
+            }
+            for (const cell of frameRim(replacement)) previewPut(nether, cell, "minecraft:obsidian");
+            p.teleport(previewInside(replacement.origin), { dimension: nether, rotation: { x: 89, y: 0 } });
+            for (let i = 0; i < 4; i++) await wait();
+            const slot = p.selectedSlotIndex;
+            const floor = previewFramePoint(replacement, 0, -1);
+            p.getComponent("minecraft:inventory").container.setItem(slot, new ItemStack("minecraft:flint_and_steel"));
+            p.useItemInSlotOnBlock(slot, test.relativeBlockLocation(floor), Direction.Up, { x: .5, y: 1, z: .5 });
+            for (let i = 0; i < 12 && previewBlock(nether, replacement.origin) !== BETA_PORTAL_BLOCK; i++) await wait();
+            for (const cell of previewAperture(replacement)) {
+                if (previewBlock(nether, cell) !== BETA_PORTAL_BLOCK) throw new Error("Local replacement did not light");
+            }
+        });
+    } else p.teleport(previewInside(backThrough), { dimension: nether });
     await waitPreview(p, ID);
     const returned = previewCell(p.location);
     if (Math.abs(returned.x - source.origin.x) > 2 || Math.abs(returned.z - source.origin.z) > 2 || returned.y !== source.origin.y) {
         throw new Error("Did not return to the exact source frame");
+    }
+    if (replacement) {
+        const { links } = JSON.parse(world.getDynamicProperty("goldenrock:beta_nether_portal_links_v1"));
+        const bound = links.find((pair) => pair.overworld.origin.x === source.origin.x &&
+            pair.overworld.origin.z === source.origin.z);
+        if (links.length !== 1 || !bound || bound.nether.origin.x !== replacement.origin.x ||
+            bound.nether.origin.z !== replacement.origin.z || bound.nether.origin.y !== replacement.origin.y) {
+            throw new Error("Local repair did not persist exactly one reciprocal replacement");
+        }
+        log("NETHER LOCAL REPAIR PASS " + JSON.stringify({ replacement, restored: source, returned }));
     }
     log("NETHER TEMPLATE TRIP PASS " + JSON.stringify({ source, goal, location, returned, floor }));
 }
