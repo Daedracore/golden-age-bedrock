@@ -37,7 +37,7 @@ let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, 
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true, splitPopulation=false;
 const discoverWritableFrontier=true, guardedReveal=true;
-let adaptiveArrivalBudget=true, arrivalRadius=5;
+let adaptiveArrivalBudget=true, arrivalRadius=8;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -911,15 +911,20 @@ async function revealWithTerrain(d,p,center,arrive,progress){
     }));
     const needs=q=>q.intent==='full'?!done(q.x,q.z):!isVisible(q.x,q.z);
     const start=system.currentTick;
-    let budget=WARM_BUDGET;
+    let budget=WARM_BUDGET, lastProgress=start, ready=-1;
     while(plan.some(needs)){
+      const tick=system.currentTick;
       if(!p.isValid||p.dimension.id!=='minecraft:overworld'){abandonActive();return false;}
-      if(system.currentTick-start>=1400){abandonActive();throw Error('Arrival terrain did not finish. Staying in the staging world.');}
+      if(tick%8===0){
+        const count=plan.filter(q=>!needs(q)).length;
+        if(count>ready){ready=count;lastProgress=tick;}
+        progress(ready,plan.length);
+      }
+      if(tick-lastProgress>240){abandonActive();throw Error('Arrival terrain stopped making progress. Staying in the staging world.');}
       if(adaptiveArrivalBudget&&system.currentTick%4===0){
         budget=smoothTick>60?Math.max(6,budget-4):smoothTick>53?Math.max(8,budget-2):Math.min(28,budget+2);
       }
       step(d,plan,budget);
-      if(system.currentTick%8===0)progress(plan.filter(q=>!needs(q)).length,plan.length);
       await wait();
     }
     const landing=(x===0&&z===0?landingForSeed(d,savedSeed()):scanLanding(d,x,z))??oceanLanding(d,center);
