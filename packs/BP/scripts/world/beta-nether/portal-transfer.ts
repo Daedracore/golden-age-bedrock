@@ -60,8 +60,14 @@ async function arrive(player: Player, d: Dimension, frame: PortalFrame, inOrigin
     } catch { /* Camera support is optional; safe arrival is not. */ }
 
     if (!inOrigin()) return;
-    const stand = safeStandingPoint(frame, (p) => blockAt(d, p)?.typeId);
-    if (!stand || readPortalFrame(d, frame) !== "valid" ||
+    if (readPortalFrame(d, frame) !== "valid") throw new Error("Portal frame is no longer intact");
+    const adjacent = safeStandingPoint(frame, (p) => blockAt(d, p)?.typeId);
+    // An intact original Overworld frame has an obsidian floor and a clear, non-solid aperture.
+    const originalAperture = frame.dimension === BETA_OVERWORLD
+        ? { x: frame.origin.x + 0.5, y: frame.origin.y, z: frame.origin.z + 0.5 }
+        : undefined;
+    const stand = adjacent ?? originalAperture;
+    if (!stand ||
         !player.tryTeleport(stand, { dimension: d, checkForBlocks: true })) {
         throw new Error("Portal landing is no longer safe");
     }
