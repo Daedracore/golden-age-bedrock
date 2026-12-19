@@ -96,10 +96,10 @@ export function installBetaPortalController(transferPlayer: TransferPlayer) {
 
     world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
         const { player, block, blockFace, itemStack } = event;
-        if (event.cancel || itemStack?.typeId !== "minecraft:flint_and_steel" ||
-            block.typeId !== "minecraft:obsidian" || !isBetaDimension(player.dimension.id)) return;
         const dimension = player.dimension;
-        const dimensionId = dimension.id as PortalDimension;
+        const dimensionId = dimension.id;
+        if (event.cancel || itemStack?.typeId !== "minecraft:flint_and_steel" ||
+            block.typeId !== "minecraft:obsidian" || !isBetaDimension(dimensionId)) return;
         const { x, y, z } = block.location;
         const delta = offsets[blockFace];
         const opening = { x: x + delta.x, y: y + delta.y, z: z + delta.z };
