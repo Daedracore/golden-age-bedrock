@@ -1,7 +1,7 @@
 name: Disposable Java Nether reference
 on:
   push:
-    branches: [research/beta-nether-reference]
+    branches: [research/beta-nether-caves]
 permissions:
   contents: read
 jobs:
@@ -40,7 +40,7 @@ jobs:
           print("GRN1 capture contract PASS")
           PY
           idx=0
-          for input in "gargamel 0 0" "gargamel -3 2" "0 1 0" "0 0 1" "918247736932172523 -1 0" "-351748306235158001 17 -29" "-351748306235158001 -101 96"; do
+          for input in "gargamel 0 0" "gargamel -3 2" "0 1 0" "0 0 1" "918247736932172523 -1 0" "-351748306235158001 17 -29" "-351748306235158001 -101 96" "550032 -230 190" "-774131146 5 -17" "-9223372036854775808 112 -108" "9223372036854775807 13 2"; do
             read -r seed x z <<< "$input"
             java -Xmx512m -cp "$temp:$temp/beta.jar" NetherReference "$seed" "$x" "$z" "$temp/density-$((++idx)).grn"
           done
