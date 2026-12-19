@@ -27,7 +27,7 @@ def main():
         bp = save / "behavior_packs/BP"
         walk_probe_assets(bp, "phased", stream_windows=False)
         dimension = json.loads((bp / "dimensions/beta_live.json").read_text())
-        dimension["minecraft:dimension"]["description"]["identifier"] = "goldenrock:probe_nether"
+        dimension["minecraft:dimension"]["description"]["identifier"] = "goldenrock:beta_nether"
         (bp / "dimensions/probe_nether.json").write_text(json.dumps(dimension))
         (bp / "blocks").mkdir(exist_ok=True)
         block = {
@@ -53,8 +53,15 @@ def main():
             f"level-name={name}\nlevel-seed=1024\nallow-cheats=true\nonline-mode=false\n"
             "server-port=19420\nserver-portv6=19421\ncontent-log-file-enabled=true\n"
         )
-        build.bds(server, [("execute in overworld positioned 0 150 0 run gametest run grwalk:nether_integration",
-                           "SEEDED NETHER INTEGRATION PASS")], match=True)
+        # These calls each spawn BDS and wait for a clean stop. Keep the same
+        # temporary world database and packs to check real save/reopen writes.
+        command = "execute in overworld positioned 0 150 0 run gametest run grwalk:"
+        for test, result in (
+            ("nether_integration", "SEEDED NETHER INTEGRATION PASS"),
+            ("nether_reopen", "PORTAL LINKS REOPEN PASS"),
+            ("nether_reopen_removal", "PORTAL LINKS REMOVAL REOPEN PASS"),
+        ):
+            build.bds(server, [(command + test, result)], match=True)
 
 
 if __name__ == "__main__":
