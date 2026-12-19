@@ -1,0 +1,39 @@
+name: Goldenrock Nether preview
+on:
+  push:
+    branches: [feature/beta-nether-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: goldenrock-nether-preview
+  cancel-in-progress: true
+jobs:
+  portable-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    env:
+      GOLDENROCK_NETHER_PREVIEW: "1"
+      WORLD_RADIUS: "3"
+      WORLD_SEED: "1024"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm run build
+      - run: python3 tests/bedrock/beta-nether-preview-round-trip.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Goldenrock-Nether-Preview-${{ github.run_number }}-${{ github.run_attempt }}
+          path: build/releases/*-Nether-Preview.mctemplate
+          if-no-files-found: error
+          compression-level: 0
