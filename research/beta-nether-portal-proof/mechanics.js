@@ -42,6 +42,7 @@ world.beforeEvents.playerInteractWithBlock.subscribe(e=>{
     e.cancel=true;
     info.cancelled=true;
     info.mechanic='bed';
+    info.spawnBefore=mechSpawn(e.player);
     info.half=e.block.permutation.getState('head_piece_bit')?'head':'foot';
     if(m.bedPending)return;
     m.bedPending=true;
@@ -99,27 +100,18 @@ async function mechMain(test){
     return used;
   };
   const useBed=async(d,at)=>{
-    // Aim at the top surface while standing directly over the requested half.
+    // Avoid the GameTest empty-hand helper here: on pinned BDS it can apply a
+    // real interaction without dispatching the before-event we must validate.
     p.teleport(probePos(at,.5,1,.5),{dimension:d,rotation:{x:89,y:0}});
     p.stopUsingItem();
     p.stopInteracting();
     await probeDelay(24);
     p.selectedSlotIndex=0;
-    const inv=mechSlot(p),start=m.events.length,coord=test.relativeBlockLocation(at);
-    const seen=()=>m.events.slice(start).some(e=>e.dimension===d.id&&probeEqual(e.position,at));
-    inv.setItem(0,undefined);
-    const ray=p.interact();
-    if(await waitFor(seen,4))return {mode:'empty-hand ray',ray};
-    p.stopInteracting();
-    const direct=p.interactWithBlock(coord,Direction.Up);
-    if(await waitFor(seen,4))return {mode:'empty-hand relative',ray,direct};
-    p.stopInteracting();
-    await probeDelay(20);
-    // Inert held item still uses the bed normally, but exercises the input
-    // path that reliably dispatches a before-event for simulated clients.
-    inv.setItem(0,new ItemStack('minecraft:stick'));
-    const item=p.useItemInSlotOnBlock(0,coord,Direction.Up,{x:.5,y:.5,z:.5});
-    return {mode:await waitFor(seen,4)?'inert-held-item relative':'no observed interaction',ray,direct,item};
+    mechSlot(p).setItem(0,new ItemStack('minecraft:stick'));
+    const start=m.events.length,before=mechSpawn(p);
+    const used=p.useItemInSlotOnBlock(0,test.relativeBlockLocation(at),Direction.Up,{x:.5,y:.5,z:.5});
+    const observed=await waitFor(()=>m.events.slice(start).some(e=>e.dimension===d.id&&probeEqual(e.position,at)),4);
+    return {mode:observed?'inert-held-item relative':'no observed interaction',used,before,after:mechSpawn(p)};
   };
   const check=(condition,message)=>{if(!condition)throw Error(message+' '+JSON.stringify({
     events:m.events,explosions:m.explosions,bedChanges:m.bedChanges,waterChanges:m.waterChanges,
@@ -173,6 +165,9 @@ async function mechMain(test){
       const placed=await place(nether,origin,'minecraft:bed');
       check(await waitFor(()=>mechBedPair(nether,origin).length===2),'Nether bed placement failed '+placed);
       const pair=mechBedPair(nether,origin);
+      const afterPlacement=mechSpawn(p);
+      check(JSON.stringify(oldSpawn)===JSON.stringify(afterPlacement),
+        'Respawn moved before bed interaction: '+JSON.stringify({oldSpawn,afterPlacement}));
       const at=pair.find(b=>Boolean(nether.getBlock(b).permutation.getState('head_piece_bit'))===(half==='head'));
       check(at,'Did not find '+half+' half from vanilla block state');
       m.activeBed=pair;
@@ -185,7 +180,7 @@ async function mechMain(test){
       check(m.explosions.length===priorExplosions+1&&m.explosions.at(-1).dimension===probeNether&&m.explosions.at(-1).impacted>0,
         'Real damaging explosion event was not observed in the stub Nether');
       check(pair.every(b=>!mechIsBed(nether.getBlock(b))),'A bed half survived');
-      check(JSON.stringify(mechSpawn(p))===JSON.stringify(oldSpawn),'The original respawn changed');
+      check(JSON.stringify(mechSpawn(p))===JSON.stringify(oldSpawn),'The original respawn changed '+JSON.stringify({oldSpawn,used,current:mechSpawn(p)}));
       m.activeBed=undefined;
       log('NETHER MECHANICS '+half.toUpperCase()+' BED INPUT '+JSON.stringify(used));
     }
