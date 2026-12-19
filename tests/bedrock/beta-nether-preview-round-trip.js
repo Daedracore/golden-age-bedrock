@@ -84,7 +84,8 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
             for (let h = 0; h <= 3; h++) previewPut(beta, { x: sx + x, y: y + h, z: sz + z }, "minecraft:air");
         }
         for (const cell of frameRim(source)) previewPut(beta, cell, "minecraft:obsidian");
-        p.teleport(previewInside(source.origin), { dimension: beta, rotation: { x: 89, y: 0 } });
+        const approach = expected.walk ? { ...source.origin, z: source.origin.z - 1 } : source.origin;
+        p.teleport(previewInside(approach), { dimension: beta, rotation: { x: 89, y: 0 } });
         for (let i = 0; i < 4; i++) await wait();
         const floor = previewFramePoint(source, 0, -1);
         const slot = p.selectedSlotIndex;
@@ -93,6 +94,20 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
         for (let i = 0; i < 12 && previewBlock(beta, source.origin) !== BETA_PORTAL_BLOCK; i++) await wait();
         for (const cell of previewAperture(source)) {
             if (previewBlock(beta, cell) !== BETA_PORTAL_BLOCK) throw new Error("Genuine Flint and Steel did not light this frame");
+        }
+        if (expected.walk) {
+            if (source.axis !== "x") throw new Error("Walk fixture needs an X-axis frame");
+            if (previewBlock(beta, previewCell(p.location)) !== "minecraft:air") {
+                throw new Error("Walk fixture did not begin outside the lit opening");
+            }
+            p.move(0, 1, 0.35);
+            try {
+                for (let i = 0; i < 36 && previewBlock(beta, previewCell(p.location)) !== BETA_PORTAL_BLOCK; i++) await wait();
+            } finally { p.stopMoving(); }
+            if (previewBlock(beta, previewCell(p.location)) !== BETA_PORTAL_BLOCK) {
+                throw new Error("Simulated player never walked into the aperture: " + JSON.stringify(p.location));
+            }
+            log("NETHER ACTUAL WALK CONTACT " + JSON.stringify(p.location));
         }
     });
     const portalWaitStarted = system.currentTick;
@@ -362,7 +377,7 @@ register("grwalk", "nether_template", (test) => {
         try {
             const source = { dimension: ID, origin: { x: -129, y: 81, z: 137 }, axis: "x" };
             const first = await previewRoundTrip(test, p, source,
-                { x: -17, y: 81, z: 17 }, "minecraft:netherrack", { frontier: true });
+                { x: -17, y: 81, z: 17 }, "minecraft:netherrack", { frontier: true, walk: true });
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: 32, y: 81, z: 137 }, axis: "x" },
                 { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnFrame: source });
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" },
