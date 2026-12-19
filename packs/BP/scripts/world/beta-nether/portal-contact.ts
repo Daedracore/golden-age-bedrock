@@ -12,12 +12,7 @@ export type ContactStep = Readonly<{
 
 export const CLEAR: PortalContact = { kind: "clear" };
 
-/**
- * A null contact means the engine confirmed the player is outside an aperture;
- * skip this function entirely if the block could not be read.
- * While a transfer is in progress, do not sample contact. At completion keep
- * the lock until the player physically exits the destination aperture.
- */
+// Sample only confirmed contacts; after transfer the lock lasts until the player exits.
 export function advancePortalContact(
     state: PortalContact,
     frameKey: string | null,
