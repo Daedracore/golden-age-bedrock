@@ -70,16 +70,18 @@ async function scenario(test) {
     await prepareAndIgnite(hell,overallCloser,"groracle:lo");
     await prepareAndIgnite(over,b,"groracle:b");
     const aLanding=await travel(over,a,hell,1/8);
-    check(isNear(aLanding,overallCloser)||isNear(aLanding,horizontalCloser),"Native crossing did not reuse an existing frame");
+    check(isNear(aLanding,overallCloser),"Native crossing did not choose the closer 3D frame");
     log("TWO CANDIDATES",{aLanding,horizontalCloser,overallCloser,chosen:isNear(aLanding,overallCloser)?"better 3D match":"better XZ match"});
     // A fresh simulated survival player prevents a previous portal cooldown contaminating the next measurement.
     await fresh(over,b);
     const bLanding=await travel(over,b,hell,1/8);
     log("CONVERGENCE",{a,b,aLanding,bLanding,shared:isNear(aLanding,bLanding)});
+    check(isNear(aLanding,bLanding),"Nearby sources did not share the chosen destination");
     const usedFrame=isNear(bLanding,overallCloser)?overallCloser:horizontalCloser;
     await fresh(hell,usedFrame);
     const returnLanding=await travel(hell,usedFrame,over,8);
     log("RETURN",{usedFrame,returnLanding,chosen:isNear(returnLanding,b)?"B":isNear(returnLanding,a)?"A":"some other landing"});
+    check(isNear(returnLanding,b),"Independent return search did not prefer source B");
 
     // One existing portal within each horizontal axis's 128 bound, but outside a circle of radius 128.
     const caseWide={x:2401,y:84,z:2401}, wideCandidate={x:400,y:84,z:395};
@@ -88,6 +90,7 @@ async function scenario(test) {
     await fresh(over,caseWide);
     const wide=await travel(over,caseWide,hell,1/8);
     log("WIDE SEARCH",{source:caseWide,wideCandidate,landing:wide,reused:isNear(wide,wideCandidate)});
+    check(isNear(wide,wideCandidate),"Native portal did not reuse the intended square-only candidate");
 
     // A sole active decoy outside 128 on X. Check the real arrival for newly written purple blocks.
     const caseCreate={x:5601,y:86,z:-3601}, outside={x:833,y:86,z:-451};
