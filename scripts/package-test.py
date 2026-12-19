@@ -11,7 +11,7 @@ import io, json, os, posixpath, re, zipfile
 root = Path(__file__).resolve().parents[1]
 out = root / "build"
 revision = int(os.getenv("GITHUB_RUN_NUMBER", "0"))
-version = [5, 19, revision]
+version = [5, 20 if preview_enabled() else 19, revision]
 label = ".".join(map(str, version))
 assert 0 <= revision < 65536
 
