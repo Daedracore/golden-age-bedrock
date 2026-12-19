@@ -22,6 +22,7 @@ import "./player/playerState.js";
 import "./player/death.js";
 import "./world/chunkScrubber.js";
 import "./world/terrain/runtime.js";
+import "./world/beta-nether/index.js";
 import "./world/netherIce.js";
 import "./world/classicFog.js";
 import "./world/underwaterOverlay.js";
