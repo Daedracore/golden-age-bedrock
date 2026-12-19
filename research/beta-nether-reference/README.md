@@ -29,7 +29,11 @@ java -Xmx512m -cp "$tmp:$tmp/beta.jar" NetherReference gargamel -3 2 "$tmp/sampl
 node --import ./tests/mocks/register.mjs "$src/compare.mjs" "$tmp/sample.grn"
 ```
 
-The prototype compares the density and surface stages, sharing Goldenrock's existing Perlin sampler and Java-compatible RNG. It is deliberately not connected to Bedrock or the portal probe. The next generator gate is exact cave carving against the third phase, then population (glowstone, lava springs, fire and mushrooms) and spawn tests. Keep the retail gates separate: dark reddish haze and no blue sky/daylight/clouds or blue entry flash, genuine survival water-bucket evaporation, either half of a bed exploding without changing spawn, and only period ghasts/zombie pigmen. Do not use this comparison to claim any of those player-facing features work.
+The prototype compares density, surface and cave carving separately, sharing Goldenrock's existing Perlin sampler and Java-compatible RNG. The cave pass can run synchronously for comparison or yield between origin groups; the random order and target-chunk bounds are unchanged. Nether tunnels use a different start distribution and scale from Overworld tunnels, avoid existing lava, and do not add lava to their carve volume.
+
+The [three-pass oracle check](https://github.com/Daedracore/golden-age-bedrock/actions/runs/50504816362) matched 11 chunks on eight seeds, including both signed 64-bit endpoints and mixed signed coordinates. It checked 360,448 blocks per pass with zero mismatches. Caves changed 3,412 blocks, preserved both bedrock caps, and replayed identically in reverse chunk order. The original-client captures and launcher JAR stay ephemeral.
+
+This remains disconnected from Bedrock and the portal probe. Population (glowstone, lava springs, fire and mushrooms) and spawn tests are still separate gates. Keep the retail gates separate: dark reddish haze and no blue sky/daylight/clouds or blue entry flash, genuine survival water-bucket evaporation, either half of a bed exploding without changing spawn, and only period ghasts/zombie pigmen. Do not use this comparison to claim any of those player-facing features work.
 
 The separate boxed-room portal/travel proof is in [research/beta-nether-portal-proof](https://github.com/Daedracore/golden-age-bedrock/tree/research/beta-nether-portal-proof/research/beta-nether-portal-proof).
 
