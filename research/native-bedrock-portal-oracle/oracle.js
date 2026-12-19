@@ -1,4 +1,4 @@
-import { Direction, GameMode, ItemStack, system, world } from "@minecraft/server";
+import { BlockVolume, Direction, GameMode, ItemStack, system, world } from "@minecraft/server";
 import { register, spawnSimulatedPlayer } from "@minecraft/server-gametest";
 
 const log=(name,obj)=>console.warn("NATIVE PORTAL "+name+" "+JSON.stringify(obj));
@@ -97,15 +97,20 @@ async function scenario(test) {
     await prepareAndIgnite(hell,outside,"groracle:outer_decoy");
     await prepareAndIgnite(over,caseCreate,"groracle:new_source");
     await fresh(over,caseCreate);
-    const made=await travel(over,caseCreate,hell,1/8);
-    const at={x:Math.floor(made.x),y:Math.floor(made.y),z:Math.floor(made.z)};
-    const purple=[];
-    for(let x=-3;x<=3;x++)for(let y=-2;y<=3;y++)for(let z=-3;z<=3;z++){
-      const cell=pos(at,x,y,z);
-      if(cell.y>=0&&cell.y<=127&&hasPortal(hell,cell))purple.push(cell);
+    const provisional=await travel(over,caseCreate,hell,1/8);
+    const ideal={x:700,y:86,z:-451};
+    // The first changed-dimension tick may show only the transfer hint. A native
+    // landing is final only once the engine builds actual purple portal cells.
+    const box=new BlockVolume({x:ideal.x-20,y:1,z:ideal.z-20},{x:ideal.x+20,y:125,z:ideal.z+20});
+    let landing,purple=[];
+    for(let i=0;i<25;i++){
+      landing={...player.location};
+      purple=[...hell.getBlocks(box,{includeTypes:["minecraft:portal"]},true).getBlockLocationIterator()];
+      if(purple.length>=6)break;
+      await delay(8);
     }
-    const createdNew=!isNear(made,outside)&&purple.length>=6;
-    log("NEW FRAME",{source:caseCreate,existingOutside:outside,landing:made,createdNew,purple});
+    const createdNew=!isNear(landing,outside)&&purple.length>=6;
+    log("NEW FRAME",{source:caseCreate,existingOutside:outside,provisional,landing,createdNew,purple});
     check(createdNew,"No native auto-created frame was found by the traveller");
     log("ORACLE PASS",{signedReuse:true,usedNativePortalBlocks:true,createdNew});
   }finally{
