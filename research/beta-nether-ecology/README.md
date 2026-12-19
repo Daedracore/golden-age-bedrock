@@ -19,4 +19,4 @@ The pack already overrides the two vanilla entities, including the pig zombie’
 - Actual natural spawns on finished generated land: ghasts in open space, pig zombies on dry ground, and no modern mobs. Directly summoned mobs cannot establish this.
 - Separate AI fixture: a pair is neutral before provocation and a nearby pig zombie acquires the attacker after its neighbor is hit. Check regular loot and no unintended changes outside the custom Nether.
 - Compare several timed Java and Bedrock runs (same difficulty, comparable stationary/short walking routes) for practical density. Check Peaceful and mob-spawning-disabled controls. Server tests do not validate visual/audio parity.
-- This branch records the reference and test plan only. It does not change production spawning.
+- This research branch contains the reference probe, two dormant tag-scoped conditions, and a static regression check. The generated integration baseline does not yet register this biome tag: actual spawns must be tested after composing with the atmosphere branch. No production changes.
