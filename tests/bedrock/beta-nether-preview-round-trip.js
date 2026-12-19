@@ -30,7 +30,7 @@ function nearbyPreviewAperture(d, p) {
     throw new Error("Arrival is not beside a generated portal");
 }
 
-async function previewRoundTrip(test, p, source) {
+async function previewRoundTrip(test, p, source, goal, floorMaterial) {
     const beta = world.getDimension(ID);
     const center = previewChunkAt(source.origin);
     await previewLease(beta, center, 1, async () => {
@@ -38,7 +38,7 @@ async function previewRoundTrip(test, p, source) {
         // Source fixture only. The destination must be naturally generated.
         for (let x = -2; x <= 3; x++) for (let z = -2; z <= 3; z++) {
             const { x: sx, y, z: sz } = source.origin;
-            previewPut(beta, { x: sx + x, y: y - 1, z: sz + z }, "minecraft:netherrack");
+            previewPut(beta, { x: sx + x, y: y - 1, z: sz + z }, floorMaterial);
             for (let h = 0; h <= 3; h++) previewPut(beta, { x: sx + x, y: y + h, z: sz + z }, "minecraft:air");
         }
         for (const cell of frameRim(source)) previewPut(beta, cell, "minecraft:obsidian");
@@ -56,7 +56,8 @@ async function previewRoundTrip(test, p, source) {
     await waitPreview(p, BETA_NETHER);
     const nether = p.dimension;
     const location = previewCell(p.location);
-    const goal = portalDestinationHint(source).near;
+    const hint = portalDestinationHint(source).near;
+    if (hint.x !== goal.x || hint.y !== goal.y || hint.z !== goal.z) throw new Error("Incorrect signed 8:1 mapping");
     if (Math.abs(location.x - goal.x) > 20 || Math.abs(location.z - goal.z) > 20) {
         throw new Error("Portal arrival not near scaled X and Z");
     }
@@ -87,8 +88,10 @@ register("grwalk", "nether_template", (test) => {
     p.setGameMode(GameMode.Survival);
     void (async () => {
         try {
-            await previewRoundTrip(test, p, { dimension: ID, origin: { x: -129, y: 81, z: 137 }, axis: "x" });
-            await previewRoundTrip(test, p, { dimension: ID, origin: { x: 257, y: 81, z: 249 }, axis: "z" });
+            await previewRoundTrip(test, p, { dimension: ID, origin: { x: -129, y: 81, z: 137 }, axis: "x" },
+                { x: -17, y: 81, z: 17 }, "minecraft:netherrack");
+            await previewRoundTrip(test, p, { dimension: ID, origin: { x: 257, y: 81, z: 249 }, axis: "z" },
+                { x: 32, y: 81, z: 31 }, "minecraft:oak_planks");
             log("NETHER TEMPLATE PASS");
             test.succeed();
         } catch (error) {
