@@ -32,3 +32,15 @@ node --import ./tests/mocks/register.mjs "$src/compare.mjs" "$tmp/sample.grn"
 The prototype compares the density and surface stages, sharing Goldenrock's existing Perlin sampler and Java-compatible RNG. It is deliberately not connected to Bedrock or the portal probe. The next generator gate is exact cave carving against the third phase, then population (glowstone, lava springs, fire and mushrooms) and spawn tests. Keep the retail gates separate: dark reddish haze and no blue sky/daylight/clouds or blue entry flash, genuine survival water-bucket evaporation, either half of a bed exploding without changing spawn, and only period ghasts/zombie pigmen. Do not use this comparison to claim any of those player-facing features work.
 
 The separate boxed-room portal/travel proof is in [research/beta-nether-portal-proof](https://github.com/Daedracore/golden-age-bedrock/tree/research/beta-nether-portal-proof/research/beta-nether-portal-proof).
+
+## Integration boundaries
+
+The existing Overworld runtime already owns player arrival, scheduling, streaming and several build-time benchmarks. Do not turn it into a shared Nether subsystem. In an integration branch, keep these responsibilities separate:
+
+- **Pure Nether generation:** typed density, surfaces, caves and population with explicit seed and chunk coordinates. No world/player access. Keep the material palette and exact-reference fixtures near the generator.
+- **World writes and landing:** a small Bedrock adapter for ticket lifetime, chunk writes, and safe landing/return. Share only narrow primitives that actually match the Overworld. Keep per-dimension queues and placement records separate; don't rename or migrate existing Overworld keys as a side effect.
+- **Portals:** pure coordinate and link-selection policy, typed persisted links, and one interaction/travel adapter. Frame validation, re-linking and cooldown are testable without generation. Explicitly bound every hook to the two Goldenrock dimensions.
+- **Nether rules and resources:** scope beds, buckets and mob spawning to the Nether. Keep sky/fog/audio declarative where supported, with transition setup and clearing in one place.
+- **Fixtures:** reference oracles, instrumentation and test controls stay in `research/`, `scripts/` or `tests/` and are only enabled in disposable test worlds. Do not append a prototype into shipped `runtime.js`.
+
+Use small reviewable changes in this order: generator parity, safe placement, persistence and round-trip travel, atmosphere, then each gameplay rule. Every change must preserve the Overworld startup and fresh/reopened walking gates. Bedrock Dedicated Server checks do not replace an actual iPhone/Windows smoke test for portal input or rendering. Relocate the existing Overworld benchmark hooks separately from any behaviour change rather than combining a runtime rewrite with the Nether launch.
