@@ -10,8 +10,13 @@ This compares Java Beta 1.7.3 with Goldenrock main commit `25a0c7842e53f908380fd
 | Open dry columns within the plains mask | 84.40% | 79.63% |
 | Coal ore blocks | 488,173 | 488,880 |
 | Coal bordering a shared pre-population cave carve | 12,882 | 13,262 |
+| Diamond ore blocks | 10,936 | 10,732 |
+| Diamond ore on exactly Y12 | 798 | 719 |
+| Share of diamond ore at Y11–12 | 13.23% | 13.05% |
+| Share of diamond ore at Y5–15 | 72.07% | 72.76% |
+| Median diamond ore Y | 10 | 11 |
 
-Open ground was lower in all five paired windows. Gargamel's largest four-connected open patch within the sampled window was 44,976 columns in Java versus 20,282 in Goldenrock. A patch can extend beyond the sample; these are within-window areas. Overall canopy was close, and direct canopy coverage inside the plains mask was *lower* in Goldenrock (1.37% vs 2.78%). This supports investigating the spacing of trees and the boundaries of clearings, not changing the amount of plains or uniformly thinning every forest. Coal volume differs by 0.15% and the cave count by 2.95%; this does not warrant lowering ore generation.
+Open ground was lower in all five paired windows. Gargamel's largest four-connected open patch within the sampled window was 44,976 columns in Java versus 20,282 in Goldenrock. A patch can extend beyond the sample; these are within-window areas. Overall canopy was close, and direct canopy coverage inside the plains mask was *lower* in Goldenrock (1.37% vs 2.78%). This supports investigating the spacing of trees and the boundaries of clearings, not changing the amount of plains or uniformly thinning every forest. Coal volume differs by 0.15% and the cave count by 2.95%; this does not warrant lowering ore generation. Diamond is 1.87% lower overall and 9.90% lower at the exact Y12 layer, but the broader Y11–12 band is nearly identical as a share of the total. One-block layer counts vary by seed; keep classic branch-mining depth and the current ore settings.
 
 The shared dry mask uses the Goldenrock pre-population surface (excluding water, lava and ice). The plains mask uses the Beta climate classifier at those same coordinates for both captures; the identical ratio is by design, not a new independent biome parity claim. Canopy means any leaf in a column. The six-block buffer is measured in four-neighbour horizontal steps and uses the capture halo to reduce edge effects. It is not a measure of vistas, shaders, or Bedrock render distance.
 
