@@ -159,8 +159,9 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
                         const foot = visitor.location;
                         const distance = Math.max(Math.abs(p.x + 0.5 - foot.x), Math.abs(p.z + 0.5 - foot.z));
                         // Never decorate a live player's headroom or start lava above their column.
-                        return p.kind === "spring" ? distance <= 4 && p.y >= foot.y - 2 :
-                            distance <= 2 && Math.abs(p.y - foot.y) <= 3;
+                        if (p.kind === "spring") return distance <= 4 && p.y >= foot.y - 2;
+                        if (p.kind === "fire") return distance <= 4 && Math.abs(p.y - foot.y) <= 4;
+                        return distance <= 2 && Math.abs(p.y - foot.y) <= 3;
                     }));
                 }));
             }).then(() => { pendingPopulation.delete(key); }).catch((error: unknown) => {

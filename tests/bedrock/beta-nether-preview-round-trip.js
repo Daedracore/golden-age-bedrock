@@ -311,6 +311,36 @@ async function previewNetherPopulation() {
     });
 }
 
+async function previewNetherFire() {
+    const d = world.getDimension(BETA_NETHER);
+    const fire = { x: -503, y: 100, z: 521, kind: "fire", replaces: "air" };
+    const edited = { ...fire, x: -504 };
+    const changedFloor = { ...fire, x: -502 };
+    const probe = { ...fire, z: 522 };
+    await previewLease(d, previewChunkAt(fire), 0, async () => {
+        for (let x = -505; x <= -501; x++) for (let z = 519; z <= 523; z++) {
+            for (let y = 99; y <= 102; y++) {
+                if (x === -505 || x === -501 || z === 519 || z === 523 || y === 99 || y === 102) {
+                    previewPut(d, { x, y, z }, "minecraft:netherrack");
+                }
+            }
+        }
+        previewPut(d, { ...changedFloor, y: 99 }, "minecraft:blackstone");
+        for (let tick = 0; tick < 8; tick++) await wait();
+        if (d.getBlock(probe).getSkyLightLevel() !== 0 || d.getBlock(probe).getLightLevel() !== 0) {
+            throw new Error("Covered fire control must start at zero light");
+        }
+        await previewApplyPopulation(d, [fire, edited, changedFloor], (p) => p === edited);
+        for (let tick = 0; tick < 20; tick++) await wait();
+        const light = d.getBlock(probe).getLightLevel();
+        if (previewBlock(d, fire) !== "minecraft:fire" || light <= 0 ||
+            previewBlock(d, edited) !== "minecraft:air" || previewBlock(d, changedFloor) !== "minecraft:air") {
+            throw new Error("Fire did not persist/light correctly or crossed the edit/support guard");
+        }
+        log("NETHER CLASSIC FIRE PASS " + JSON.stringify({ light, editsPreserved: true }));
+    });
+}
+
 async function previewManualPortalBreak(test, player, frame) {
     const d = world.getDimension(frame.dimension);
     const near = previewChunkAt(frame.origin);
@@ -368,6 +398,7 @@ register("grwalk", "nether_template", (test) => {
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" },
                 { x: 160, y: 81, z: 31 }, "minecraft:oak_planks");
             await previewNetherPopulation();
+            await previewNetherFire();
             await previewManualPortalBreak(test, p,
                 { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" });
             await previewManualPortalBreak(test, p, { ...first, dimension: BETA_NETHER });

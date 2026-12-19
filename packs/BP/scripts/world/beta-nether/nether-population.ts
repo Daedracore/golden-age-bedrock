@@ -5,7 +5,7 @@ import type { NetherChunk } from "./nether-generator.js";
 export interface PopulationChunk { readonly x: number; readonly z: number }
 interface Point { readonly x: number; readonly y: number; readonly z: number }
 export type NetherFeature = Readonly<Point & {
-    kind: "glowstone" | "spring";
+    kind: "glowstone" | "spring" | "fire";
     replaces: "air" | "netherrack";
 }>;
 
@@ -45,10 +45,15 @@ export function* planNetherPopulation(
         return halo.get(cx + "," + cz)?.blocks[netherBlockIndex(x - cx * 16, y, z - cz * 16)];
     }
     const owned = new Map<number, NetherFeature>();
+    const flames = new Map<number, NetherFeature>();
     const ownerX = owner.x * 16, ownerZ = owner.z * 16;
     function addOwned(x: number, y: number, z: number, kind: NetherFeature["kind"], replaces: NetherFeature["replaces"]) {
         if (x < ownerX || x >= ownerX + 16 || z < ownerZ || z >= ownerZ + 16) return;
         const key = netherBlockIndex(x - ownerX, y, z - ownerZ);
+        if (kind === "fire") {
+            flames.set(key, { x, y, z, kind, replaces });
+            return;
+        }
         if (kind === "spring" || !owned.has(key)) owned.set(key, { x, y, z, kind, replaces });
     }
     for (let dx = -1; dx <= 0; dx++) for (let dz = -1; dz <= 0; dz++) {
@@ -94,7 +99,21 @@ export function* planNetherPopulation(
                 }
             }
         }
+        const fireRandom = new JavaRandom(mixed ^ 621512n);
+        const patches = 1 + fireRandom.nextInt(fireRandom.nextInt(10) + 1);
+        for (let patch = 0; patch < patches; patch++) {
+            const x = baseX + 8 + fireRandom.nextInt(16);
+            const y = 4 + fireRandom.nextInt(120);
+            const z = baseZ + 8 + fireRandom.nextInt(16);
+            for (let roll = 0; roll < 64; roll++) {
+                const px = x + fireRandom.nextInt(8) - fireRandom.nextInt(8);
+                const py = y + fireRandom.nextInt(4) - fireRandom.nextInt(4);
+                const pz = z + fireRandom.nextInt(8) - fireRandom.nextInt(8);
+                if (py > 0 && py < HEIGHT - 1 && readRaw(px, py, pz) === BLOCK.AIR &&
+                    readRaw(px, py - 1, pz) === BLOCK.NETHERRACK) addOwned(px, py, pz, "fire", "air");
+            }
+        }
         yield;
     }
-    return [...owned.values()];
+    return [...owned.values(), ...[...flames].filter(([key]) => !owned.has(key)).map(([, feature]) => feature)];
 }

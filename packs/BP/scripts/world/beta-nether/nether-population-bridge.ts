@@ -75,6 +75,8 @@ export async function applyNetherPopulation(
             };
             if (springMaterial(read, p.x, p.y, p.z) !== p.replaces) continue;
         }
-        target.setType(p.kind === "spring" ? "minecraft:flowing_lava" : "minecraft:glowstone");
+        if (p.kind === "fire" &&
+            d.getBlock({ x: p.x, y: p.y - 1, z: p.z })?.typeId !== "minecraft:netherrack") continue;
+        target.setType(p.kind === "spring" ? "minecraft:flowing_lava" : "minecraft:" + p.kind);
     }
 }
