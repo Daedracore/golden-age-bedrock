@@ -3,7 +3,7 @@ import {
     type Dimension, type Player,
 } from "@minecraft/server";
 import { advancePortalContact, CLEAR, type PortalContact } from "./portal-contact.js";
-import { aperture, frameAroundOpening, isFrame, litFrameAt, type GridPoint } from "./portal-frame.js";
+import { aperture, canRelightFrame, frameAroundOpening, isFrame, litFrameAt, type GridPoint } from "./portal-frame.js";
 import { BETA_NETHER, BETA_OVERWORLD, type PortalDimension, type PortalFrame } from "./portal-routing.js";
 
 export const BETA_PORTAL_BLOCK = "goldenrock:beta_portal";
@@ -37,25 +37,50 @@ export function readPortalFrame(dimension: Dimension, frame: PortalFrame) {
     return intact ? "valid" : unavailable ? "unavailable" : "broken";
 }
 
-/** Only place portal cells in a complete, writable frame that still contains air. */
+/** Repair only an intact obsidian frame with empty or matching portal cells. */
 export function lightPortal(dimension: Dimension, frame: PortalFrame) {
-    if (!isFrame(frame, (point) => blockAt(dimension, point)?.typeId, "minecraft:air")) return false;
+    const read = (point: GridPoint) => blockAt(dimension, point)?.typeId;
+    if (!canRelightFrame(frame, read, BETA_PORTAL_BLOCK)) return false;
+    const cells = Array.from(aperture(frame), (point) => blockAt(dimension, point));
+    if (!cells.every((block) => block !== undefined)) return false;
+    if (cells.some((block) => block.typeId === BETA_PORTAL_BLOCK &&
+        block.permutation.getState("goldenrock:portal_axis") !== frame.axis)) return false;
+    const previous = cells.map((block) => block.permutation);
     const permutation = BlockPermutation.resolve(BETA_PORTAL_BLOCK, { "goldenrock:portal_axis": frame.axis });
-    const written: GridPoint[] = [];
+    let changed = 0;
     try {
-        for (const point of aperture(frame)) {
-            const block = blockAt(dimension, point);
-            if (!block) throw new Error("Portal block became unavailable");
+        for (const block of cells) {
             block.setPermutation(permutation);
-            written.push(point);
+            changed++;
         }
         return true;
     } catch (error) {
-        for (const point of written) {
-            const block = blockAt(dimension, point);
-            if (block?.typeId === BETA_PORTAL_BLOCK) block.setType("minecraft:air");
-        }
+        for (let i = 0; i < changed; i++) cells[i].setPermutation(previous[i]);
         throw error;
+    }
+}
+
+function affectedApertures(dimension: Dimension, impacted: ReadonlyArray<GridPoint>) {
+    const dimensionId = dimension.id;
+    const unique = new Map<string, PortalFrame>();
+    if (!isBetaDimension(dimensionId)) return unique;
+    const read = (point: GridPoint) => blockAt(dimension, point)?.typeId;
+    for (const point of impacted) {
+        const shape = litFrameAt(point, read, BETA_PORTAL_BLOCK);
+        if (!shape) continue;
+        const frame = { ...shape, dimension: dimensionId };
+        unique.set(key(frame), frame);
+    }
+    return unique;
+}
+
+function clearDamagedFrame(dimension: Dimension, frame: PortalFrame) {
+    if (readPortalFrame(dimension, frame) !== "broken") return;
+    for (const point of aperture(frame)) {
+        const block = blockAt(dimension, point);
+        if (block?.typeId !== BETA_PORTAL_BLOCK ||
+            block.permutation.getState("goldenrock:portal_axis") !== frame.axis) continue;
+        block.setType("minecraft:air");
     }
 }
 
@@ -94,6 +119,22 @@ export function installBetaPortalController(transferPlayer: TransferPlayer) {
     const sessions = new Map<string, Session>();
     world.afterEvents.playerLeave.subscribe(({ playerId }) => { sessions.delete(playerId); });
 
+    world.beforeEvents.explosion.subscribe((event) => {
+        const dimension = event.dimension;
+        if (!isBetaDimension(dimension.id)) return;
+        const positions = event.getImpactedBlocks()
+            .filter((block) => block.typeId === BETA_PORTAL_BLOCK)
+            .map((block) => block.location);
+        const frames = affectedApertures(dimension, positions);
+        if (frames.size === 0) return;
+        system.run(() => {
+            for (const frame of frames.values()) {
+                try { clearDamagedFrame(dimension, frame); }
+                catch (error) { console.warn("Goldenrock portal cleanup: " + String(error)); }
+            }
+        });
+    });
+
     world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
         const { player, block, blockFace, itemStack } = event;
         const dimension = player.dimension;
@@ -103,7 +144,7 @@ export function installBetaPortalController(transferPlayer: TransferPlayer) {
         const { x, y, z } = block.location;
         const delta = offsets[blockFace];
         const opening = { x: x + delta.x, y: y + delta.y, z: z + delta.z };
-        const frame = frameAroundOpening(opening, (point) => blockAt(dimension, point)?.typeId);
+        const frame = frameAroundOpening(opening, (point) => blockAt(dimension, point)?.typeId, BETA_PORTAL_BLOCK);
         if (!frame) return;
         event.cancel = true;
         system.run(() => {
