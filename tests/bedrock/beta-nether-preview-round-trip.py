@@ -56,7 +56,7 @@ def main():
         if population == "enabled":
             writer = bp / "scripts/world/beta-nether/nether-population-bridge.js"
             compiled = writer.read_text()
-            line = '        target.setType(p.kind === "spring" ? "minecraft:flowing_lava" : "minecraft:glowstone");'
+            line = '        target.setType(p.kind === "spring" ? "minecraft:flowing_lava" : "minecraft:" + p.kind);'
             assert compiled.count(line) == 1
             writer.write_text(compiled.replace(line, line + "\n        globalThis.goldenrockNativePopulationEvidence?.push(p);"))
         (server / "server.properties").write_text(
