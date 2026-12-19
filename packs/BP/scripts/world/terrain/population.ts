@@ -1,6 +1,7 @@
 import {JavaRandom} from './java-random.js';
 import {BetaTerrain,blockIndex} from './terrain.js';
 import {mix} from './noise.js';
+import {SURFACE_Y} from './stream-policy.js';
 import { spruceProfile, type SpruceProfile } from './spruce.js';
 
 export function betaBiome(temperature:number, humidity:number) {
@@ -158,7 +159,8 @@ export class BetaPopulation {
     for(let n=job.next();;n=job.next())if(n.done)return n.value;
   }
 
-  *steps(cx:number,cz:number,blocks:Uint8Array){
+  *steps(cx:number,cz:number,blocks:Uint8Array,from=0,to=128){
+    if((from!==0&&from!==SURFACE_Y)||(to!==SURFACE_Y&&to!==128)||from>=to)throw new RangeError('Invalid population band');
     const x0=cx*16,z0=cz*16;
     // Origin positions are offset +8 and no feature radius can reach behind
     const neighboring:Source[]=[];
@@ -168,38 +170,40 @@ export class BetaPopulation {
     }
     const intersects=(v:Vein)=>{
       const reach=8+3*v.size/16;
-      return Math.abs(v.x-(x0+7.5))<reach&&Math.abs(v.z-(z0+7.5))<reach;
+      const radius=.5+v.size/16;
+      return (from===0&&to===128||v.y+5+radius>=from&&v.y+1-radius<to)&&
+        Math.abs(v.x-(x0+7.5))<reach&&Math.abs(v.z-(z0+7.5))<reach;
     };
     for(const src of neighboring)for(let i=0;i<src.pockets.length;i++){
       const v=src.pockets[i];
-      if(intersects(v))this.applyVein(v,x0,z0,blocks);
+      if(intersects(v))this.applyVein(v,x0,z0,blocks,from,to);
       if((i&7)===7)yield;
     }
     for(const src of neighboring){
       for(let i=0;i<src.ores.length;i++){
         const v=src.ores[i];
-        if(intersects(v))this.applyVein(v,x0,z0,blocks);
+        if(intersects(v))this.applyVein(v,x0,z0,blocks,from,to);
         if((i&7)===7)yield;
       }
-      for(const tree of src.trees)this.applyTree(tree,x0,z0,blocks);
+      for(const tree of src.trees)this.applyTree(tree,x0,z0,blocks,from,to);
       yield;
     }
     for(const src of neighboring){
-      for(const v of src.stoneVariants)if(intersects(v))this.applyVein(v,x0,z0,blocks);
+      for(const v of src.stoneVariants)if(intersects(v))this.applyVein(v,x0,z0,blocks,from,to);
       yield;
     }
     return blocks;
   }
 
-  private applyVein(v:Vein,x0:number,z0:number,blocks:Uint8Array){
-    if(this.fastVeins){this.applyVeinRows(v,x0,z0,blocks);return;}
+  private applyVein(v:Vein,x0:number,z0:number,blocks:Uint8Array,from:number,to:number){
+    if(this.fastVeins){this.applyVeinRows(v,x0,z0,blocks,from,to);return;}
     const wx=Math.sin(v.theta)*v.size/8,wz=Math.cos(v.theta)*v.size/8;
     for(let i=0;i<=v.size;i++){
       const f=i/v.size,x=v.x+mix(wx,-wx,f),y=v.y+mix(v.dy1,v.dy2,f),z=v.z+mix(wz,-wz,f);
       const r=(1+(Math.sin(Math.PI*f)+1)*v.shape[i]*v.size/16)/2;
       for(let a=Math.max(x0,Math.floor(x-r));a<=Math.min(x0+15,Math.floor(x+r));a++){
         const dx=((a+.5-x)/r)**2;
-        for(let b=Math.max(1,Math.floor(y-r));b<=Math.min(127,Math.floor(y+r));b++){
+        for(let b=Math.max(1,from,Math.floor(y-r));b<=Math.min(127,to-1,Math.floor(y+r));b++){
           const dxy=dx+((b+.5-y)/r)**2;
           if(dxy>=1)continue;
           for(let c=Math.max(z0,Math.floor(z-r));c<=Math.min(z0+15,Math.floor(z+r));c++){
@@ -211,7 +215,7 @@ export class BetaPopulation {
     }
   }
 
-  private applyVeinRows(v:Vein,x0:number,z0:number,blocks:Uint8Array){
+  private applyVeinRows(v:Vein,x0:number,z0:number,blocks:Uint8Array,from:number,to:number){
     const wx=Math.sin(v.theta)*v.size/8,wz=Math.cos(v.theta)*v.size/8;
     const sine=veinSines(v.size),zSquares=this.zSquares;
     for(let i=0;i<=v.size;i++){
@@ -219,7 +223,7 @@ export class BetaPopulation {
       const r=(1+sine[i]*v.shape[i]*v.size/16)/2;
       const xa=Math.max(x0,Math.floor(x-r)),xb=Math.min(x0+15,Math.floor(x+r));
       const za=Math.max(z0,Math.floor(z-r)),zb=Math.min(z0+15,Math.floor(z+r));
-      const ya=Math.max(1,Math.floor(y-r)),yb=Math.min(127,Math.floor(y+r));
+      const ya=Math.max(1,from,Math.floor(y-r)),yb=Math.min(127,to-1,Math.floor(y+r));
       if(xa>xb||za>zb||ya>yb)continue;
       for(let c=za;c<=zb;c++)zSquares[c-za]=((c+.5-z)/r)**2;
       for(let a=xa;a<=xb;a++){
@@ -237,9 +241,9 @@ export class BetaPopulation {
     }
   }
 
-  private applyTree(t:Tree,x0:number,z0:number,blocks:Uint8Array){
+  private applyTree(t:Tree,x0:number,z0:number,blocks:Uint8Array,from:number,to:number){
     const reach=t.spruce?.radius??3;
-    if(t.x+reach<x0||t.x-reach>x0+15||t.z+reach<z0||t.z-reach>z0+15)return;
+    if(to<=t.y-6||from>t.y+t.height||t.x+reach<x0||t.x-reach>x0+15||t.z+reach<z0||t.z-reach>z0+15)return;
     const [log,leaves]=trees[t.species];
     const bounds=(x:number,z:number)=>x>=x0&&x<x0+16&&z>=z0&&z<z0+16;
     const apex=t.y+t.height;

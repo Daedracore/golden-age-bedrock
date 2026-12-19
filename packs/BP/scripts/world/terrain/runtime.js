@@ -35,7 +35,7 @@ const LEAD_ID='grlive:lead';
 // Non-default reach is enabled only in the disposable benchmark pack.
 let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, uniformDensityCells=true, cameraStripEnabled=false;
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
-let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true;
+let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true, splitPopulation=false;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -128,12 +128,14 @@ function core() {
     const value=BigInt(seed), terrain=new BetaTerrain(value,useCache,uniformDensityCells,hoistedNoiseAxis), caves=new BetaCaves(value,useCache);
     const population=new BetaPopulation(value,terrain,true,fastVeins);
     generator=(x,z)=>population.populate(x,z,caves.carve(x,z,terrain.surface(x,z)));
-    cooperative=function*(x,z,profile){
-      const ground=terrain.surfaceSteps(x,z);
-      const surface=yield* (profile?timedTerrain(ground,profile,'baseSurfaceMs'):ground);
-      const carving=caves.carveSteps(x,z,surface);
-      const carved=yield* (profile?timedTerrain(carving,profile,'cavesMs'):carving);
-      const decorating=population.steps(x,z,carved);
+    cooperative=function*(x,z,profile,from=0,to=128,carved){
+      if(!carved){
+        const ground=terrain.surfaceSteps(x,z);
+        const surface=yield* (profile?timedTerrain(ground,profile,'baseSurfaceMs'):ground);
+        const carving=caves.carveSteps(x,z,surface);
+        carved=yield* (profile?timedTerrain(carving,profile,'cavesMs'):carving);
+      }
+      const decorating=population.steps(x,z,carved,from,to);
       return yield* (profile?timedTerrain(decorating,profile,'populationMs'):decorating);
     };
   }
@@ -214,12 +216,15 @@ function* getChunkData(p,phase){
   const key=p.x+','+p.z,stored=generated.get(key);
   if(stored){
     if(queuedData.delete(key))futureUsed++;
-    return stored;
+    if(stored instanceof Uint8Array)return stored;
+    if(phase==='surface')return stored.blocks;
+    if(phase==='below')return yield* cooperative(p.x,p.z,phaseProfile(phase),0,SURFACE_Y,stored.blocks.slice());
   }
   core();
-  const data=yield* cooperative(p.x,p.z,phaseProfile(phase));
+  const band=splitPopulation&&(phase==='surface'||phase==='below')?verticalBand(phase):{from:0,to:128};
+  const data=yield* cooperative(p.x,p.z,phaseProfile(phase),band.from,band.to);
   if(phase==='surface'||phase==='faces'){
-    generated.set(key,data);
+    generated.set(key,band.from===SURFACE_Y?{blocks:data}:data);
     if(generated.size>48){
       const first=generated.keys().next().value;
       generated.delete(first);queuedData.delete(first);
