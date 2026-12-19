@@ -1,0 +1,98 @@
+// Injected only into a disposable Bedrock server copy by the preview CI.
+import { Direction, GameMode, ItemStack } from "@minecraft/server";
+import { BETA_PORTAL_BLOCK } from "../beta-nether/portal-controller.js";
+import { frameRim } from "../beta-nether/portal-landing.js";
+import { aperture as previewAperture, framePoint as previewFramePoint } from "../beta-nether/portal-frame.js";
+import { BETA_NETHER, portalDestinationHint } from "../beta-nether/portal-routing.js";
+import { chunkAt as previewChunkAt, withWritableRegion as previewLease } from "../beta-nether/region-lease.js";
+
+const previewBlock = (d, p) => d.getBlock(p)?.typeId;
+const previewPut = (d, p, material) => d.getBlock(p).setType(material);
+const previewCell = (p) => ({ x: Math.floor(p.x), y: Math.floor(p.y), z: Math.floor(p.z) });
+const previewInside = (p) => ({ x: p.x + .5, y: p.y, z: p.z + .5 });
+
+async function waitPreview(p, expected, until = 460) {
+    for (let i = 0; i < until; i++) {
+        const id = p.dimension.id;
+        if (id === expected) return;
+        if (id === "minecraft:nether") throw new Error("Travel entered the modern Nether");
+        await wait();
+    }
+    throw new Error("Preview never entered " + expected + "; was " + p.dimension.id);
+}
+
+function nearbyPreviewAperture(d, p) {
+    const here = previewCell(p.location);
+    for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) {
+        const cell = { x: here.x + dx, y: here.y, z: here.z + dz };
+        if (previewBlock(d, cell) === BETA_PORTAL_BLOCK) return cell;
+    }
+    throw new Error("Arrival is not beside a generated portal");
+}
+
+async function previewRoundTrip(test, p, source) {
+    const beta = world.getDimension(ID);
+    const center = previewChunkAt(source.origin);
+    await previewLease(beta, center, 1, async () => {
+        await prepareBetaOverworldPortalTerrain(beta, center);
+        // Source fixture only. The destination must be naturally generated.
+        for (let x = -2; x <= 3; x++) for (let z = -2; z <= 3; z++) {
+            const { x: sx, y, z: sz } = source.origin;
+            previewPut(beta, { x: sx + x, y: y - 1, z: sz + z }, "minecraft:netherrack");
+            for (let h = 0; h <= 3; h++) previewPut(beta, { x: sx + x, y: y + h, z: sz + z }, "minecraft:air");
+        }
+        for (const cell of frameRim(source)) previewPut(beta, cell, "minecraft:obsidian");
+        p.teleport(previewInside(source.origin), { dimension: beta, rotation: { x: 89, y: 0 } });
+        for (let i = 0; i < 4; i++) await wait();
+        const floor = previewFramePoint(source, 0, -1);
+        const slot = p.selectedSlotIndex;
+        p.getComponent("minecraft:inventory").container.setItem(slot, new ItemStack("minecraft:flint_and_steel"));
+        p.useItemInSlotOnBlock(slot, test.relativeBlockLocation(floor), Direction.Up, { x: .5, y: 1, z: .5 });
+        for (let i = 0; i < 12 && previewBlock(beta, source.origin) !== BETA_PORTAL_BLOCK; i++) await wait();
+        for (const cell of previewAperture(source)) {
+            if (previewBlock(beta, cell) !== BETA_PORTAL_BLOCK) throw new Error("Genuine Flint and Steel did not light this frame");
+        }
+    });
+    await waitPreview(p, BETA_NETHER);
+    const nether = p.dimension;
+    const location = previewCell(p.location);
+    const goal = portalDestinationHint(source).near;
+    if (Math.abs(location.x - goal.x) > 20 || Math.abs(location.z - goal.z) > 20) {
+        throw new Error("Portal arrival not near scaled X and Z");
+    }
+    if (nether.getBiome(location)?.id !== "goldenrock:beta_nether_climate" ||
+        previewBlock(nether, { ...location, y: 127 }) !== "minecraft:bedrock") {
+        throw new Error("Wrong custom Nether biome or absent generated bedrock roof");
+    }
+    const floor = previewBlock(nether, { ...location, y: location.y - 1 });
+    if (!["minecraft:netherrack", "minecraft:gravel", "minecraft:soul_sand"].includes(floor)) {
+        throw new Error("Nether arrival must be naturally supported: " + floor);
+    }
+    const backThrough = nearbyPreviewAperture(nether, p);
+    for (let i = 0; i < 6; i++) await wait();
+    if (p.dimension.id !== BETA_NETHER) throw new Error("Portal arrival bounced");
+    p.teleport(previewInside(backThrough), { dimension: nether });
+    await waitPreview(p, ID);
+    const returned = previewCell(p.location);
+    if (Math.abs(returned.x - source.origin.x) > 2 || Math.abs(returned.z - source.origin.z) > 2 || returned.y !== source.origin.y) {
+        throw new Error("Did not return to the exact source frame");
+    }
+    log("NETHER TEMPLATE TRIP PASS " + JSON.stringify({ source, goal, location, returned, floor }));
+}
+
+register("grwalk", "nether_template", (test) => {
+    bootstrap = true;
+    selectSeed("1024");
+    const p = test.spawnSimulatedPlayer({ x: 0, y: 1, z: 0 }, "NetherTemplateVisitor", GameMode.survival);
+    void (async () => {
+        try {
+            await previewRoundTrip(test, p, { dimension: ID, origin: { x: -129, y: 81, z: 137 }, axis: "x" });
+            await previewRoundTrip(test, p, { dimension: ID, origin: { x: 257, y: 81, z: 249 }, axis: "z" });
+            log("NETHER TEMPLATE PASS");
+            test.succeed();
+        } catch (error) {
+            log("ERROR NETHER TEMPLATE " + String(error) + " " + error.stack);
+            test.fail(String(error));
+        } finally { bootstrap = false; }
+    })();
+}).structureName("grwalk:marker").maxTicks(2400);
