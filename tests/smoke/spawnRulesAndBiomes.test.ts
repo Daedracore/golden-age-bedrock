@@ -19,8 +19,10 @@ describe("Bedrock Natural Spawning Contract - Spawn Rules & Biome Integrity", ()
 
             const tags = biome.components?.["minecraft:tags"]?.tags;
             assert.ok(tags?.length > 0, `${file} must declare a non-empty minecraft:tags array`);
+            const customNether = biome.description.identifier === "goldenrock:beta_nether_climate";
+            if (customNether) assert.deepEqual(tags, ["goldenrock_beta_nether"]);
             assert.ok(
-                tags.some((t: string) => t === "overworld" || t === "nether" || t === "the_end"),
+                customNether || tags.some((t: string) => t === "overworld" || t === "nether" || t === "the_end"),
                 `${file} must declare a dimension tag (overworld, nether, or the_end)`
             );
 
@@ -77,7 +79,8 @@ describe("Bedrock Natural Spawning Contract - Spawn Rules & Biome Integrity", ()
             const raw = readFileSync(resolve(spawnRulesDir, file), "utf-8");
             const conditions = JSON.parse(raw)["minecraft:spawn_rules"]?.conditions ?? [];
 
-            assert.ok(!raw.includes("beta_nether"), `${file} must not reference phantom tag 'beta_nether'`);
+            assert.deepEqual(conditions.map((cond: Record<string, { value?: string }>) => cond["minecraft:biome_filter"].value),
+                ["nether", "goldenrock_beta_nether"], `${file} must stay in the native and custom Nether biomes`);
 
             for (const cond of conditions) {
                 assert.ok(
