@@ -1,7 +1,7 @@
-name: Goldenrock seed-neutral Nether acceptance
+name: Goldenrock native portal catalog restart
 on:
   push:
-    branches: [research/beta-nether-nearby-index]
+    branches: [research/beta-nether-catalog-reopen]
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,9 +41,3 @@ jobs:
           PY
           python3 scripts/package-beta-template.py --world build/seed-neutral-base.zip
       - run: python3 tests/bedrock/beta-nether-preview-round-trip.py
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Goldenrock-Nether-Nearby-${{ github.run_number }}-${{ github.run_attempt }}
-          path: build/releases/*-Nether-Preview.mctemplate
-          if-no-files-found: error
-          compression-level: 0
