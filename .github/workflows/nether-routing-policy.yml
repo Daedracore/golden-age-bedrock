@@ -1,0 +1,18 @@
+name: Beta Nether routing policy research
+on:
+  push:
+    branches: [research/beta-nether-routing-policy]
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --import ./tests/mocks/register.mjs --test research/beta-nether-routing-policy/portal-routing.test.ts
