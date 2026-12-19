@@ -1,5 +1,5 @@
 import { Direction, GameMode, ItemStack, system, world } from "@minecraft/server";
-import { register } from "@minecraft/server-gametest";
+import { register, spawnSimulatedPlayer } from "@minecraft/server-gametest";
 
 const log=(name,obj)=>console.warn("NATIVE PORTAL "+name+" "+JSON.stringify(obj));
 const pos=(p,x=0,y=0,z=0)=>({x:p.x+x,y:p.y+y,z:p.z+z});
@@ -15,7 +15,7 @@ function setup(d,p) {
 }
 async function scenario(test) {
   const over=world.getDimension("overworld"),hell=world.getDimension("nether");
-  const player=test.spawnSimulatedPlayer({x:0,y:1,z:0},"NativePortalOracle",GameMode.Survival);
+  let player=test.spawnSimulatedPlayer({x:0,y:1,z:0},"NativePortalOracle",GameMode.Survival), serial=0;
   player.addEffect("resistance",6000,{amplifier:4,showParticles:false});
   const manager=world.tickingAreaManager,leases=[];
   const lease=async(d,p,id)=>{
@@ -53,7 +53,12 @@ async function scenario(test) {
     }
     throw Error("No engine dimension change "+JSON.stringify({source,position:player.location,dimension:player.dimension.id,portal:hasPortal(d,p)}));
   };
-  const cooldown=async(d,p)=>{player.teleport(pos(p,.5,0,2.5),{dimension:d});await delay(320);};
+  const fresh=async(d,p)=>{
+    if(player.isValid)player.disconnect();
+    player=spawnSimulatedPlayer({...pos(p,.5,0,2.5),dimension:d},"NativeTraveler"+(++serial),GameMode.Survival);
+    player.addEffect("resistance",6000,{amplifier:4,showParticles:false});
+    await delay(12);
+  };
   const isNear=(a,b)=>Math.abs(a.x-b.x)<4&&Math.abs(a.y-b.y)<4&&Math.abs(a.z-b.z)<4;
   try {
     // Source A scales to (-16.06, 84, 17.19). The nearer horizontal candidate is too high.
@@ -66,13 +71,12 @@ async function scenario(test) {
     const aLanding=await travel(over,a,hell,1/8);
     check(isNear(aLanding,overallCloser)||isNear(aLanding,horizontalCloser),"Native crossing did not reuse an existing frame");
     log("TWO CANDIDATES",{aLanding,horizontalCloser,overallCloser,chosen:isNear(aLanding,overallCloser)?"better 3D match":"better XZ match"});
-    // Separate fake player setup (one source at a time is re-used, not a direct crossing).
-    // Clearing contact for at least 15 seconds prevents a previous portal cooldown contaminating the next measurement.
-    await cooldown(over,b);
+    // A fresh simulated survival player prevents a previous portal cooldown contaminating the next measurement.
+    await fresh(over,b);
     const bLanding=await travel(over,b,hell,1/8);
     log("CONVERGENCE",{a,b,aLanding,bLanding,shared:isNear(aLanding,bLanding)});
     const usedFrame=isNear(bLanding,overallCloser)?overallCloser:horizontalCloser;
-    await cooldown(hell,usedFrame);
+    await fresh(hell,usedFrame);
     const returnLanding=await travel(hell,usedFrame,over,8);
     log("RETURN",{usedFrame,returnLanding,chosen:isNear(returnLanding,b)?"B":isNear(returnLanding,a)?"A":"some other landing"});
 
@@ -80,7 +84,7 @@ async function scenario(test) {
     const caseWide={x:2401,y:84,z:2401}, wideCandidate={x:400,y:84,z:395};
     await prepareAndIgnite(hell,wideCandidate,"groracle:wide_candidate");
     await prepareAndIgnite(over,caseWide,"groracle:wide_source");
-    await cooldown(over,caseWide);
+    await fresh(over,caseWide);
     const wide=await travel(over,caseWide,hell,1/8);
     log("WIDE SEARCH",{source:caseWide,wideCandidate,landing:wide,reused:isNear(wide,wideCandidate)});
 
@@ -88,7 +92,7 @@ async function scenario(test) {
     const caseCreate={x:5601,y:86,z:-3601}, outside={x:833,y:86,z:-451};
     await prepareAndIgnite(hell,outside,"groracle:outer_decoy");
     await prepareAndIgnite(over,caseCreate,"groracle:new_source");
-    await cooldown(over,caseCreate);
+    await fresh(over,caseCreate);
     const made=await travel(over,caseCreate,hell,1/8);
     const at={x:Math.floor(made.x),y:Math.floor(made.y),z:Math.floor(made.z)};
     const purple=[];
@@ -101,6 +105,7 @@ async function scenario(test) {
     check(createdNew,"No native auto-created frame was found by the traveller");
     log("ORACLE PASS",{signedReuse:true,usedNativePortalBlocks:true,createdNew});
   }finally{
+    if(player.isValid)player.disconnect();
     for(const id of leases)if(manager.hasTickingArea(id))manager.removeTickingArea(id);
   }
 }
