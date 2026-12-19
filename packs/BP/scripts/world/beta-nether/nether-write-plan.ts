@@ -1,4 +1,4 @@
-import { coalesce, index as writerIndex } from "../terrain/volumes.js";
+import { coalesce } from "../terrain/volumes.js";
 import { NETHER_BLOCK, NETHER_CHUNK_VOLUME, NETHER_CHUNK_WIDTH, NETHER_HEIGHT, netherBlockIndex } from "./nether-chunk.js";
 import { type NetherChunk } from "./nether-generator.js";
 
@@ -35,13 +35,16 @@ export function planNetherChunk(chunk: NetherChunk): NetherWritePlan {
   const writerOrder = new Uint8Array(NETHER_CHUNK_VOLUME);
   for (let x = 0; x < NETHER_CHUNK_WIDTH; x++) for (let y = 0; y < NETHER_HEIGHT; y++) {
     for (let z = 0; z < NETHER_CHUNK_WIDTH; z++) {
-      writerOrder[writerIndex(x, y, z)] = blocks[netherBlockIndex(x, y, z)];
+      const contiguousZ = (x * NETHER_HEIGHT + y) * NETHER_CHUNK_WIDTH + z;
+      writerOrder[contiguousZ] = blocks[netherBlockIndex(x, y, z)];
     }
   }
 
   const phases: Record<NetherWritePhase, NetherVolume[]> = { rigid: [], gravel: [], lava: [] };
-  for (const { id, x, x1, y, y1, z, z1 } of coalesce(writerOrder)) {
-    if (!isMaterial(id)) throw new Error("Unexpected Beta Nether material " + id);
+  for (const box of coalesce(writerOrder)) {
+    const id: unknown = box.id;
+    if (typeof id !== "number" || !isMaterial(id)) throw new Error("Unexpected Beta Nether material " + String(id));
+    const { x, x1, y, y1, z, z1 } = box;
     const phase = id === NETHER_BLOCK.STILL_LAVA ? "lava" : id === NETHER_BLOCK.GRAVEL ? "gravel" : "rigid";
     phases[phase].push({ material: id, from: { x: ox + x, y, z: oz + z }, to: { x: ox + x1, y: y1, z: oz + z1 } });
   }
