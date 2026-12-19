@@ -1,0 +1,26 @@
+name: Candidate Nether terrain modules
+on:
+  push:
+    branches: [feature/beta-nether-terrain-candidate]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck && npm run lint
+      - run: node --import ./tests/mocks/register.mjs --test tests/terrain/beta-nether-terrain-writer.test.ts
+      - run: npm run build:addon
+      - run: python3 research/beta-nether-terrain-candidate/run.py
