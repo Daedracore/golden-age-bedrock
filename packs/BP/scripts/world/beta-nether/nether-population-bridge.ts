@@ -1,0 +1,79 @@
+import { system, type Dimension } from "@minecraft/server";
+import { BetaNetherGenerator, type NetherChunk } from "./nether-generator.js";
+import { planNetherPopulation, populationHalo, springMaterial, type PopulationChunk, type NetherFeature } from "./nether-population.js";
+import { NETHER_BLOCK } from "./nether-chunk.js";
+
+const RAW_CACHE_SIZE = 40;
+const GAME_TICK_BUDGET_MS = 3;
+const chunkKey = ({ x, z }: PopulationChunk) => x + "," + z;
+
+async function drain<T>(work: Generator<void, T>): Promise<T> {
+    let deadline = Date.now() + GAME_TICK_BUDGET_MS;
+    for (let result = work.next(); ; result = work.next()) {
+        if (result.done) return result.value;
+        if (Date.now() >= deadline) {
+            await system.waitTicks(1);
+            deadline = Date.now() + GAME_TICK_BUDGET_MS;
+        }
+    }
+}
+
+/** Immutable cache: reading extra halo never acquires a ticking area or touches the save. */
+export class NetherPopulationPlanner {
+    private readonly generator: BetaNetherGenerator;
+    private readonly raw = new Map<string, NetherChunk>();
+    constructor(private readonly seed: bigint) {
+        this.generator = new BetaNetherGenerator(seed);
+    }
+
+    remember(chunk: NetherChunk) {
+        const key = chunkKey({ x: chunk.cx, z: chunk.cz });
+        this.raw.delete(key);
+        this.raw.set(key, chunk);
+        if (this.raw.size > RAW_CACHE_SIZE) {
+            const oldest = this.raw.keys().next().value;
+            if (oldest !== undefined) this.raw.delete(oldest);
+        }
+    }
+
+    async plan(owner: PopulationChunk): Promise<readonly NetherFeature[]> {
+        const halo: NetherChunk[] = [];
+        for (const chunk of populationHalo(owner)) {
+            const raw = this.raw.get(chunkKey(chunk)) ?? await drain(this.generator.generateSteps(chunk.x, chunk.z));
+            this.remember(raw);
+            halo.push(raw);
+        }
+        return drain(planNetherPopulation(this.seed, owner, halo));
+    }
+}
+
+const NETHER_PHYSICAL_FEATURE_BUDGET = 48;
+
+export async function applyNetherPopulation(
+    d: Dimension,
+    plan: readonly NetherFeature[],
+    wasEdited: (position: NetherFeature) => boolean,
+) {
+    // Springs need their live matching opening. Place them before glowstone
+    // can legitimately share a neighbor, and use the native flow material.
+    const ordered = [...plan].sort((a, b) => Number(b.kind === "spring") - Number(a.kind === "spring"));
+    let visited = 0;
+    for (const p of ordered) {
+        if (visited++ % NETHER_PHYSICAL_FEATURE_BUDGET === 0 && visited > 1) await system.waitTicks(1);
+        if (wasEdited(p)) continue;
+        const target = d.getBlock(p);
+        if (target?.typeId !== "minecraft:" + p.replaces) continue;
+        if (p.kind === "spring") {
+            const read = (x: number, y: number, z: number) => {
+                try {
+                    const id = d.getBlock({ x, y, z })?.typeId;
+                    if (id === "minecraft:netherrack") return NETHER_BLOCK.NETHERRACK;
+                    if (id === "minecraft:air") return NETHER_BLOCK.AIR;
+                    return undefined;
+                } catch { return undefined; }
+            };
+            if (springMaterial(read, p.x, p.y, p.z) !== p.replaces) continue;
+        }
+        target.setType(p.kind === "spring" ? "minecraft:flowing_lava" : "minecraft:glowstone");
+    }
+}

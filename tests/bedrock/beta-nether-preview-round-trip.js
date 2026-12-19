@@ -1,5 +1,6 @@
 // Injected only into a disposable Bedrock server copy by the preview CI.
 import { Direction, GameMode, ItemStack } from "@minecraft/server";
+import { applyNetherPopulation as previewApplyPopulation } from "../beta-nether/nether-population-bridge.js";
 import { BETA_PORTAL_BLOCK } from "../beta-nether/portal-controller.js";
 import { frameRim } from "../beta-nether/portal-landing.js";
 import { aperture as previewAperture, framePoint as previewFramePoint, litFrameAt as previewLitFrame } from "../beta-nether/portal-frame.js";
@@ -225,6 +226,34 @@ async function previewStreamFairness(test, host, expectation) {
     }));
 }
 
+async function previewNetherPopulation() {
+    const d = world.getDimension(BETA_NETHER);
+    const spring = { x: -503, y: 80, z: 521, kind: "spring", replaces: "air" };
+    const glow = { ...spring, x: -510, kind: "glowstone" };
+    const edited = { ...glow, z: 522 };
+    const sentinel = { ...glow, z: 523 };
+    const openBelow = { ...spring, y: 79 };
+    await previewLease(d, previewChunkAt(spring), 0, async () => {
+        for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]]) {
+            previewPut(d, { x: spring.x + dx, y: spring.y + dy, z: spring.z + dz }, "minecraft:netherrack");
+        }
+        previewPut(d, sentinel, "minecraft:chest");
+        const glowProbe = { ...glow, x: glow.x + 1 };
+        const oldLight = d.getBlock(glowProbe).getLightLevel();
+        await previewApplyPopulation(d, [spring, glow, edited, sentinel], (p) => p === edited);
+        const lava = (p) => ["minecraft:lava", "minecraft:flowing_lava"].includes(previewBlock(d, p));
+        for (let tick = 0; tick < 40 && !lava(openBelow); tick++) await wait();
+        if (!lava(spring) || !lava(openBelow)) throw new Error("Upper lava spring did not produce native downward flow");
+        if (previewBlock(d, glow) !== "minecraft:glowstone" || d.getBlock(glowProbe).getLightLevel() <= oldLight) {
+            throw new Error("Glowstone failed to light nearby air");
+        }
+        if (previewBlock(d, edited) !== "minecraft:air" || previewBlock(d, sentinel) !== "minecraft:chest") {
+            throw new Error("Population overwrote recorded edits");
+        }
+        log("NETHER POPULATION NATIVE PASS " + JSON.stringify({ springHeight: spring.y, flow: true, glowLight: d.getBlock(glowProbe).getLightLevel(), editsPreserved: true }));
+    });
+}
+
 register("grwalk", "nether_template", (test) => {
     bootstrap = true;
     selectSeed("1024");
@@ -239,6 +268,7 @@ register("grwalk", "nether_template", (test) => {
                 { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnFrame: source });
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" },
                 { x: 160, y: 81, z: 31 }, "minecraft:oak_planks");
+            await previewNetherPopulation();
             if (streamFairnessExpectation) await previewStreamFairness(test, p, streamFairnessExpectation);
             log("NETHER TEMPLATE PASS");
             test.succeed();

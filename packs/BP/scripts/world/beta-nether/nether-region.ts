@@ -1,5 +1,5 @@
 import { system, world, type Dimension } from "@minecraft/server";
-import { BetaNetherGenerator } from "./nether-generator.js";
+import { BetaNetherGenerator, type NetherChunk } from "./nether-generator.js";
 import { createBedrockNetherSink } from "./nether-bedrock-sink.js";
 import { NETHER_WRITE_PHASES, planNetherChunk, type NetherWritePlan } from "./nether-write-plan.js";
 import { NetherChunkPhaseWriter } from "./nether-writer.js";
@@ -8,6 +8,7 @@ import { chunkAt, chunkRing, withWritableRegion, type ChunkPoint } from "./regio
 import { type WithPortalRegion } from "./portal-transfer.js";
 import { startSurvivalFrontier } from "./survival-frontier.js";
 import { nextStreamRequest } from "./stream-fairness.js";
+import { applyNetherPopulation, NetherPopulationPlanner } from "./nether-population-bridge.js";
 
 const ARRIVAL_RADIUS = 1;
 const STREAM_RADIUS = 3;
@@ -35,8 +36,10 @@ function markBuilt(chunk: ChunkPoint) {
     world.setDynamicProperty(key, data.slice(0, digit) + updated + data.slice(digit + 1));
 }
 
-async function generateRegion(d: Dimension, generator: BetaNetherGenerator, chunks: readonly ChunkPoint[]) {
-    const plans: Array<{ chunk: ChunkPoint; write: NetherWritePlan }> = [];
+async function generateRegion(
+    d: Dimension, generator: BetaNetherGenerator, chunks: readonly ChunkPoint[], onBuilt: (raw: NetherChunk) => void,
+) {
+    const plans: Array<{ chunk: ChunkPoint; write: NetherWritePlan; raw: NetherChunk }> = [];
     for (const chunk of chunks) {
         if (built(chunk)) continue;
         const steps = generator.generateSteps(chunk.x, chunk.z);
@@ -48,13 +51,13 @@ async function generateRegion(d: Dimension, generator: BetaNetherGenerator, chun
             }
             result = steps.next();
         }
-        plans.push({ chunk, write: planNetherChunk(result.value) });
+        plans.push({ chunk, write: planNetherChunk(result.value), raw: result.value });
         await system.waitTicks(1);
     }
 
     const sink = createBedrockNetherSink(d);
     for (const phase of NETHER_WRITE_PHASES) {
-        for (const { chunk, write } of plans) {
+        for (const { chunk, write, raw } of plans) {
             const writer = new NetherChunkPhaseWriter(write, phase, sink);
             while (true) {
                 const progress = writer.advance();
@@ -62,7 +65,10 @@ async function generateRegion(d: Dimension, generator: BetaNetherGenerator, chun
                 if (progress.state === "complete") break;
                 await system.waitTicks(1);
             }
-            if (phase === "lava") markBuilt(chunk);
+            if (phase === "lava") {
+                markBuilt(chunk);
+                onBuilt(raw);
+            }
             await system.waitTicks(1);
         }
     }
@@ -72,6 +78,21 @@ export type PrepareOverworld = (d: Dimension, center: ChunkPoint) => Promise<voi
 
 export function createNetherRegionService(getSeed: () => bigint | undefined, prepareOverworld: PrepareOverworld) {
     let generator: BetaNetherGenerator | undefined;
+    let population: NetherPopulationPlanner | undefined;
+    const pendingPopulation = new Map<string, { chunk: ChunkPoint; edits: Set<string> }>();
+    let populating = false;
+    const populationKey = ({ x, z }: ChunkPoint) => x + "," + z;
+    const editKey = (p: { x: number; y: number; z: number }) => p.x + "," + p.y + "," + p.z;
+    function enqueuePopulation(raw: NetherChunk) {
+        const chunk = { x: raw.cx, z: raw.cz };
+        population?.remember(raw);
+        pendingPopulation.set(populationKey(chunk), { chunk, edits: new Set<string>() });
+        // This queue is best-effort decoration, never a terrain/readiness dependency.
+        if (pendingPopulation.size > 256) {
+            const oldest = pendingPopulation.keys().next().value;
+            if (oldest !== undefined) pendingPopulation.delete(oldest);
+        }
+    }
     let reserved = 0;
     let tail: Promise<unknown> = Promise.resolve();
 
@@ -88,6 +109,7 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             const seed = getSeed();
             if (seed === undefined) throw new Error("The Beta world seed is not ready");
             generator = new BetaNetherGenerator(seed);
+            population = new NetherPopulationPlanner(seed);
         }
         return generator;
     }
@@ -98,7 +120,7 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
         return withWritableRegion(d, center, ARRIVAL_RADIUS, async () => {
             if (!existingOnly) {
                 if (dimension === BETA_OVERWORLD) await prepareOverworld(d, center);
-                else await generateRegion(d, worldGenerator(), chunkRing(center, ARRIVAL_RADIUS));
+                else await generateRegion(d, worldGenerator(), chunkRing(center, ARRIVAL_RADIUS), enqueuePopulation);
             }
             return work(d);
         });
@@ -106,6 +128,41 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
 
     function startBackgroundStreaming() {
         startSurvivalFrontier(built);
+        const markEdit = (block: { dimension: Dimension; location: { x: number; y: number; z: number } }) => {
+            if (block.dimension.id !== BETA_NETHER) return;
+            const p = block.location;
+            pendingPopulation.get(populationKey(chunkAt(p)))?.edits.add(editKey(p));
+        };
+        world.afterEvents.playerBreakBlock.subscribe(({ block }) => markEdit(block));
+        world.afterEvents.playerPlaceBlock.subscribe(({ block }) => markEdit(block));
+        system.runInterval(() => {
+            if (populating || reserved > 0 || !population || pendingPopulation.size === 0) return;
+            const players = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
+            if (players.length === 0) return;
+            const entry = [...pendingPopulation].find(([, { chunk }]) => players.some((p) => {
+                const center = chunkAt(p.location);
+                return Math.max(Math.abs(center.x - chunk.x), Math.abs(center.z - chunk.z)) <= STREAM_RADIUS;
+            }));
+            if (!entry) return;
+            const [key, { chunk, edits }] = entry;
+            const d = players[0].dimension;
+            populating = true;
+            // The CPU-only plan holds no travel ticket. The eventual native write
+            // runs through a single-chunk lease after any travel already queued.
+            void population.plan(chunk).then((plan) => {
+                if (pendingPopulation.get(key)?.edits !== edits || plan.length === 0) return;
+                return useOrdered(() => withWritableRegion(d, chunk, 0,
+                    () => applyNetherPopulation(d, plan, (p) => edits.has(editKey(p)))));
+            }).then(() => { pendingPopulation.delete(key); }).catch((error: unknown) => {
+                console.warn("Goldenrock Nether population: " + String(error));
+                // Move failures behind other chunks, rather than stalling their lighting.
+                const retry = pendingPopulation.get(key);
+                if (retry) {
+                    pendingPopulation.delete(key);
+                    pendingPopulation.set(key, retry);
+                }
+            }).finally(() => { populating = false; });
+        }, 10);
         let lastServed: string | undefined;
         system.runInterval(() => {
             if (reserved > 0) return;
@@ -126,7 +183,7 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             // Advance even on a failed lease so one player's unavailable chunk cannot stall the other.
             lastServed = player.id;
             void useOrdered(() => withWritableRegion(d, next, 0,
-                () => generateRegion(d, worldGenerator(), [next])))
+                () => generateRegion(d, worldGenerator(), [next], enqueuePopulation)))
                 .catch((error: unknown) => console.warn("Goldenrock Nether stream: " + String(error)));
         }, 10);
     }
