@@ -1,5 +1,4 @@
-// Java Beta Nether cave pass. Reuses Goldenrock's Beta tunnel integration
-// and its single-precision math, with the verified Nether-specific parameters.
+// Nether-specific cave parameters preserve the verified Beta float arithmetic.
 import { JavaRandom } from '../terrain/java-random.js';
 
 import { NETHER_BLOCK, NETHER_CHUNK_WIDTH as CHUNK_WIDTH, NETHER_HEIGHT as WORLD_HEIGHT, netherBlockIndex as offset } from './nether-chunk.js';
