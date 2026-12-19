@@ -3,6 +3,7 @@ import { lightPortal, readPortalFrame, type TransferPlayer } from "./portal-cont
 import {
     INITIAL_NETHER_PORTAL_RADIUS, canBuildPortal, frameRim, portalChunkBounds, portalSiteInside, portalSites, safeStandingPoint,
 } from "./portal-landing.js";
+import { type PortalFrame as FrameGeometry } from "./portal-frame.js";
 import { BETA_NETHER, BETA_OVERWORLD, portalDestinationFromPoint, type BlockPosition, type PortalDimension, type PortalFrame } from "./portal-routing.js";
 import { createPortalStore } from "./world-portal-store.js";
 import { type createPortalCatalog } from "./portal-catalog.js";
@@ -48,7 +49,7 @@ function buildFrame(d: Dimension, frame: PortalFrame) {
 
 async function findSite(
     d: Dimension, hint: BlockPosition, keepSearching: () => boolean,
-    inSearchArea: (site: PortalFrame) => boolean = () => true,
+    inSearchArea: (site: FrameGeometry) => boolean = () => true,
 ) {
     const read = (p: BlockPosition) => blockAt(d, p)?.typeId;
     let deadline = Date.now() + 4;
@@ -137,7 +138,7 @@ export function createBetaTransfer(withRegion: WithPortalRegion, catalog: Return
                 ? portalChunkBounds(target.near, INITIAL_NETHER_PORTAL_RADIUS)
                 : undefined;
             let uncovered = false;
-            const tryArea = (radius: 1 | 2, search: (site: PortalFrame) => boolean) =>
+            const tryArea = (radius: 1 | 2, search: (site: FrameGeometry) => boolean) =>
                 withRegion(target.dimension, target.near, async (d) => {
                     const site = await findSite(d, target.near, inOrigin, search);
                     if (!inOrigin()) return true;
