@@ -20,7 +20,7 @@ async function runNativeNetherWriter(){
   const dimension=world.getDimension(TEST_DIMENSION), grant=world.tickingAreaManager;
   const seed=BigInt(worldSeed()), gen=new BetaNetherGenerator(seed), sink=createBedrockNetherSink(dimension);
   if(seed!==1024n)throw Error('Fixture seed mismatch '+seed);
-  const started=system.currentTick;
+  const started=system.currentTick, wallStarted=Date.now();
   let timer;
   try{
     await Promise.race([
@@ -84,26 +84,66 @@ async function runNativeNetherWriter(){
       await wait();
     }
     if(sampled.floor!==45||sampled.roof!==45||!sampled.lava||!sampled.netherrack||!sampled.air)throw Error('Native evidence incomplete');
-    const baseTicks=system.currentTick-started;
-    const stageStart=system.currentTick;
-    // Fixed 25-chunk raw cache only; raw neighbors never take native tickets.
+    const baseTicks=system.currentTick-started, baseReadyMs=Date.now()-wallStarted;
+    const stageStart=system.currentTick, stageWall=Date.now();
     const cache=new Map(chunks.map(chunk=>[chunk.cx+','+chunk.cz,chunk]));
-    let generationSlices=0, haloMs=0, genMaxMs=0;
-    for(let cx=-2;cx<=2;cx++)for(let cz=-2;cz<=2;cz++){
-      if(cache.has(cx+','+cz))continue;
-      const job=gen.generateSteps(cx,cz);
-      let step;
-      do{
-        const start=Date.now();
-        for(let i=0;i<8;i++){step=job.next();if(step.done)break;}
-        const ms=Date.now()-start;haloMs+=ms;genMaxMs=Math.max(genMaxMs,ms);
-        if(!step.done){++generationSlices;await wait();}
-      }while(!step.done);
-      cache.set(cx+','+cz,step.value);
-    }
-    if(cache.size!==25)throw Error('Unexpected raw halo cache size');
-    const raw=[...cache.values()];
     const owners=chunks.map(({cx,cz})=>({cx,cz}));
+    function available(t){
+      for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)
+        if(!cache.has((t.cx+dx)+','+(t.cz+dz)))return false;
+      return true;
+    }
+    const readyA=owners.filter(available);
+    if(readyA.length!==1||readyA[0].cx!==0||readyA[0].cz!==0)throw Error('Expected exactly one warm-cache owner');
+    let warmWorstMs=0,warmWrites=0;
+    for(let trial=0;trial<8;trial++){
+      const before=Date.now(), plan=planOwnedGlowstone(seed,[...cache.values()],readyA[0]);
+      warmWorstMs=Math.max(warmWorstMs,Date.now()-before);
+      if(trial!==0&&warmWrites!==plan.length)throw Error('Warm owner changed');
+      warmWrites=plan.length;
+    }
+    const pending=[];
+    for(let cx=-2;cx<=2;cx++)for(let cz=-2;cz<=2;cz++)
+      if(!cache.has(cx+','+cz))pending.push({cx,cz});
+    pending.sort((a,b)=>Math.abs(a.cx)+Math.abs(a.cz)-Math.abs(b.cx)-Math.abs(b.cz)||a.cx-b.cx||a.cz-b.cz);
+    let job, generationSlices=0, haloMs=0, genMaxMs=0, stepMaxMs=0, beyondDeadline=0;
+    let after80=null;
+    const milestones=[];
+    let readyCount=readyA.length;
+    while(pending.length||job){
+      // First-entry readiness is already emitted; queued halo work never gates it.
+      await wait();
+      generationSlices++;
+      const start=Date.now();
+      for(let steps=0;steps<6;steps++){
+        if(!job){
+          const point=pending.shift();
+          if(!point)break;
+          job=gen.generateSteps(point.cx,point.cz);
+        }
+        const stepStart=Date.now(), step=job.next();
+        stepMaxMs=Math.max(stepMaxMs,Date.now()-stepStart);
+        if(step.done){
+          const chunk=step.value;
+          cache.set(chunk.cx+','+chunk.cz,chunk);
+          job=undefined;
+        }
+        if(Date.now()-start>=5)break;
+      }
+      const elapsed=Date.now()-start;
+      haloMs+=elapsed;genMaxMs=Math.max(genMaxMs,elapsed);
+      if(elapsed>5)beyondDeadline++;
+      const nextReady=owners.filter(available).length;
+      if(nextReady!==readyCount){
+        milestones.push({ticks:generationSlices,owners:nextReady});
+        readyCount=nextReady;
+      }
+      if(generationSlices===80)after80={cache:cache.size,owners:readyCount};
+    }
+    if(cache.size!==25||readyCount!==9)throw Error('Expected all owned halos inside fixed capacity');
+    after80??={cache:cache.size,owners:readyCount};
+    const raw=[...cache.values()];
+    log('GLOWSTONE BUDGET PASS '+JSON.stringify({baseTicks,baseReadyMs,totalHaloWallMs:Date.now()-stageWall,warmWorstMs,warmWrites,warmOwners:readyA.length,haloMs,genMaxMs,stepMaxMs,beyondDeadline,generationSlices,after80,milestones,maxRawChunks:cache.size}));
     const key=t=>'grproof:glowstone_' + t.cx + '_' + t.cz;
     const state={
       read:t=>world.getDynamicProperty(key(t)),
