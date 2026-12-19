@@ -171,7 +171,11 @@ describe("Beta 1.7.3 Biome Tints - Resource Pack Client Biomes", () => {
                 assert.equal(file, "beta_nether_climate.client_biome.json");
                 assert.equal(content["minecraft:client_biome"].components["minecraft:fog_appearance"].fog_identifier,
                     "goldenrock:beta_nether_haze");
-                assert.equal(content["minecraft:client_biome"].components["minecraft:biome_music"].music_definition, "game");
+                const music = content["minecraft:client_biome"].components["minecraft:biome_music"].music_definition;
+                assert.equal(music, "goldenrock_beta_nether");
+                const definitions = JSON.parse(readFileSync(resolve(clientBiomesDir, "../sounds/music_definitions.json"), "utf-8"));
+                assert.deepEqual(definitions[music], { event_name: "music.game.nether_wastes", min_delay: 60, max_delay: 180 });
+                assert.equal(definitions.game.event_name, "music.game");
                 const haze = JSON.parse(readFileSync(resolve(clientBiomesDir, "../fogs/beta_nether_haze.json"), "utf-8"));
                 assert.deepEqual(haze["minecraft:fog_settings"].distance.air, {
                     fog_start: 0.18, fog_end: 0.8, fog_color: "#4A1515", render_distance_type: "render",
