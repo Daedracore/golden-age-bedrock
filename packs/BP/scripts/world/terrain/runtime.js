@@ -37,7 +37,7 @@ let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, 
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true, splitPopulation=false;
 const discoverWritableFrontier=true, guardedReveal=true;
-let adaptiveArrivalBudget=true, arrivalRadius=4;
+let adaptiveArrivalBudget=true, arrivalRadius=5;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -737,6 +737,8 @@ async function holdStartArea(d,center,work,radius=1,minRadius=1) {
   const optionsFor=r=>({dimension:d,from:point(x,z,-r*16,64,-r*16),to:point(x,z,r*16+15,64,r*16+15)});
   let options=optionsFor(radius);
   if(!manager){
+    // Commands allow at most 100 chunks per area; Script API capacity is separate.
+    if(radius>4){radius=4;options=optionsFor(radius);}
     const {from,to}=options;
     return area(d,'grlive_boot',`${from.x} 64 ${from.z} ${to.x} 64 ${to.z}`,()=>work(radius));
   }
