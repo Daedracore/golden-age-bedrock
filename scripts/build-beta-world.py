@@ -323,9 +323,9 @@ def main():
             walk_probe_assets(alternate/"behavior_packs"/"BP","phased",expect_skyline=True)
             (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
             bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","SKYLINE AUTO PASS")],match=True)
-            if os.getenv("GOLDENROCK_STARTUP_POPULATION_AB","1")=="1":
+            if os.getenv("GOLDENROCK_FULL_HORIZON_PROBE","1")=="1":
                 for candidate_seed in (-351748306235158001,):
-                    label=f"GoldenrockSplitArrival-{candidate_seed}"
+                    label=f"GoldenrockFullHorizon-{candidate_seed}"
                     scene=run/"worlds"/label
                     scene.mkdir(parents=True)
                     raw=metadata(candidate_seed,label)
@@ -338,7 +338,7 @@ def main():
                     bp=scene/"behavior_packs"/"BP"
                     walk_probe_assets(bp,"phased",expect_skyline=True)
                     with (bp/"scripts"/"world"/"terrain"/"runtime.js").open("a") as script:
-                        script.write("\nsplitPopulation=true;\n")
+                        script.write("\narrivalRadius=7;\n")
                     (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
                     bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","SKYLINE AUTO PASS")],match=True)
             camera_modes=(False,True) if os.getenv('GOLDENROCK_CAMERA_STRIP_AB')=='1' else (False,)
