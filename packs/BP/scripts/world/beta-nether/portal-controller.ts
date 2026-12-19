@@ -110,12 +110,16 @@ function currentPortal(player: Player): PortalFrame | null | undefined {
 export type TransferPlayer = (
     player: Player,
     origin: PortalFrame,
+    entry: GridPoint,
     stillInOrigin: () => boolean,
 ) => Promise<void>;
 
-type Session = { contact: PortalContact; busy: boolean };
+type Session = { contact: PortalContact; busy: boolean; entry?: GridPoint };
 
-export function installBetaPortalController(transferPlayer: TransferPlayer) {
+export function installBetaPortalController(
+    transferPlayer: TransferPlayer,
+    rememberPortal: (frame: PortalFrame) => void,
+) {
     const sessions = new Map<string, Session>();
     world.afterEvents.playerLeave.subscribe(({ playerId }) => { sessions.delete(playerId); });
 
@@ -149,7 +153,10 @@ export function installBetaPortalController(transferPlayer: TransferPlayer) {
         event.cancel = true;
         system.run(() => {
             if (!player.isValid || player.dimension.id !== dimensionId) return;
-            try { lightPortal(dimension, { ...frame, dimension: dimensionId }); }
+            const endpoint = { ...frame, dimension: dimensionId };
+            try {
+                if (lightPortal(dimension, endpoint)) rememberPortal(endpoint);
+            }
             catch (error) { console.warn("Goldenrock could not light the Beta portal: " + String(error)); }
         });
     });
@@ -165,7 +172,14 @@ export function installBetaPortalController(transferPlayer: TransferPlayer) {
                 sessions.set(player.id, session);
             }
             const ticks = player.getGameMode() === GameMode.Creative ? 0 : DWELL_SURVIVAL_TICKS;
-            const step = advancePortalContact(session.contact, frame === null ? null : key(frame), system.currentTick, ticks);
+            const frameKey = frame === null ? null : key(frame);
+            const previous = session.contact;
+            const step = advancePortalContact(previous, frameKey, system.currentTick, ticks);
+            if (frame && previous.kind !== "locked" &&
+                (previous.kind !== "dwelling" || previous.frameKey !== frameKey)) {
+                session.entry = { ...player.location };
+            }
+            if (!frame) session.entry = undefined;
             session.contact = step.state;
             if (!step.travel || !frame) continue;
             const active = session;
@@ -176,7 +190,7 @@ export function installBetaPortalController(transferPlayer: TransferPlayer) {
                 const current = currentPortal(player);
                 return !!current && key(current) === sourceKey;
             };
-            void transferPlayer(player, frame, stillInOrigin)
+            void transferPlayer(player, frame, session.entry ?? frame.origin, stillInOrigin)
                 .catch((error: unknown) => {
                     if (stillInOrigin()) player.onScreenDisplay.setActionBar("Could not open a safe way through. Step out and try again.");
                     console.warn("Goldenrock Beta portal transfer did not finish: " + String(error));
