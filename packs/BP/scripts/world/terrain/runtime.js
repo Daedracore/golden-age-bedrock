@@ -37,7 +37,7 @@ let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, 
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true, splitPopulation=false;
 const discoverWritableFrontier=true, guardedReveal=true;
-let adaptiveArrivalBudget=true, arrivalRadius=7, compactArrivalQueue=false, slicedPopulationSources=false, cachedVeinGeometry=false;
+let adaptiveArrivalBudget=true, arrivalRadius=7, compactArrivalQueue=false, slicedPopulationSources=false, cachedVeinGeometry=false, overlapArrivalCompute=false;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -731,7 +731,7 @@ async function chooseStartChunk(seed) {
   world.setDynamicProperty(START_CHUNK,JSON.stringify(center));
   return center;
 }
-async function holdStartArea(d,center,work,radius=1,minRadius=1) {
+async function holdStartArea(d,center,work,radius=1,minRadius=1,onLoading) {
   const {x,z}=center, id=minRadius>1?'grlive:arrival_view':'grlive:arrival_core';
   const manager=world.tickingAreaManager;
   const optionsFor=r=>({dimension:d,from:point(x,z,-r*16,64,-r*16),to:point(x,z,r*16+15,64,r*16+15)});
@@ -747,7 +747,13 @@ async function holdStartArea(d,center,work,radius=1,minRadius=1) {
   let timer;
   try {
     const timeout=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('Beta spawn area did not load: '+id+' radius '+radius)),minRadius>1?400:200);});
-    await Promise.race([manager.createTickingArea(id,options),timeout]);
+    const loading=Promise.race([manager.createTickingArea(id,options),timeout]);
+    if(onLoading){
+      let settled=false;
+      void loading.then(()=>{settled=true;},()=>{settled=true;});
+      await onLoading(()=>settled);
+    }
+    await loading;
     system.clearRun(timer);
     timer=undefined;
     return await work(radius);
@@ -905,8 +911,40 @@ function oceanLanding(d,center){
   if(floor==='minecraft:air')d.fillBlocks(new BlockVolume({x:a.x-1,y:a.y,z:a.z-1},{x:a.x+1,y:a.y,z:a.z+1}),BlockPermutation.resolve('minecraft:oak_planks'));
   return {x:a.x+.5,y:a.y+1,z:a.z+.5};
 }
+async function warmDataDuringReservation(p,x,z,settled){
+  const candidates=near(x,z,0,0,2);
+  let builtAhead=0;
+  for(const q of candidates){
+    if(settled()||!p.isValid)return builtAhead;
+    if(isVisible(q.x,q.z))continue;
+    const key=q.x+','+q.z;
+    if(generated.has(key))continue;
+    core();
+    const job=cooperative(q.x,q.z);
+    while(!settled()&&p.isValid){
+      const end=time()+8;
+      while(time()<end&&!settled()){
+        const part=job.next();
+        if(part.done){
+          if(generated.size>=48){
+            const oldest=generated.keys().next().value;
+            generated.delete(oldest);queuedData.delete(oldest);
+          }
+          generated.set(key,part.value);
+          builtAhead++;
+          break;
+        }
+      }
+      if(generated.has(key))break;
+      await wait();
+    }
+    if(!generated.has(key))job.return?.();
+  }
+  return builtAhead;
+}
 async function revealWithTerrain(d,p,center,arrive,progress){
   const began=system.currentTick, {x,z}=center;
+  let builtAhead=0;
   return holdStartArea(d,center,async(radius)=>{
     const plan=near(x,z,0,0,radius).map(q=>({
       ...q,intent:Math.max(Math.abs(q.x-x),Math.abs(q.z-z))<=2?'full':'surface'
@@ -933,8 +971,8 @@ async function revealWithTerrain(d,p,center,arrive,progress){
     }
     const entry=scanLanding(d,x,z,0)??oceanLanding(d,center);
     if(!entry||!near(x,z,0,0,1).every(q=>done(q.x,q.z)))throw Error('Arrival ground is not ready');
-    return await arrive(entry,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-began,radius,adaptiveArrivalBudget,slicedPopulationSources,cachedVeinGeometry,compactArrivalQueue,budget,smoothTick,peakPlanStep,maxChunkCount:world.tickingAreaManager?.maxChunkCount});
-  },arrivalRadius,4);
+    return await arrive(entry,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-began,radius,adaptiveArrivalBudget,slicedPopulationSources,cachedVeinGeometry,compactArrivalQueue,overlapArrivalCompute,builtAhead,budget,smoothTick,peakPlanStep,maxChunkCount:world.tickingAreaManager?.maxChunkCount});
+  },arrivalRadius,4,overlapArrivalCompute?async settled=>{builtAhead=await warmDataDuringReservation(p,x,z,settled);}:undefined);
 }
 async function enter(p,input,fresh=false) {
   if(!p.isValid||p.dimension.id===ID||bootstrap)return;
