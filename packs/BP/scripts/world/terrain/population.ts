@@ -97,6 +97,16 @@ export class BetaPopulation {
     return new JavaRandom(this.seed^(BigInt(x)*341873128712n+BigInt(z)*132897987541n)^channel);
   }
 
+  private *boundedDensity(cx:number,cz:number,climate:ReturnType<BetaTerrain['climate']>){
+    const work=this.terrain.densitySteps(cx,cz,climate);
+    let started=Date.now();
+    for(;;){
+      const part=work.next();
+      if(part.done)return part.value;
+      if(Date.now()-started>=4){yield;started=Date.now();}
+    }
+  }
+
   private *sourceSteps(cx:number,cz:number):Generator<void,Source> {
     const key=cx+','+cz;
     const prior=this.sources.get(key);
@@ -117,7 +127,6 @@ export class BetaPopulation {
     };
     for(let n=0;n<20;n++)pockets.push(vein(p,3,32,128));
     for(let n=0;n<10;n++)pockets.push(vein(p,13,32,128));
-    if(this.slicedSources)yield;
     for(const rule of oreRules)for(let n=0;n<rule.attempts;n++)ores.push(vein(o,rule.id,rule.size,rule.height));
     if(this.slicedSources)yield;
 
@@ -140,7 +149,7 @@ export class BetaPopulation {
       for(const tree of grove)if(Math.abs(tree.x-x)<=2&&Math.abs(tree.z-z)<=2)continue candidate;
       const grid=this.grid(tcx,tcz);
       if(!grid.field)grid.field=this.slicedSources
-        ?yield* this.terrain.densitySteps(tcx,tcz,grid.climate)
+        ?yield* this.boundedDensity(tcx,tcz,grid.climate)
         :this.terrain.densityFieldForPopulation(tcx,tcz,grid.climate);
       const data=grid.field;
       const y=top(data,lx,lz)+1;
