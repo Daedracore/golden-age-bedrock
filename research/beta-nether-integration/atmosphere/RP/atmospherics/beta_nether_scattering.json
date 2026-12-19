@@ -1,0 +1,13 @@
+{
+  "format_version": "1.21.40",
+  "minecraft:atmosphere_settings": {
+    "description": {
+      "identifier": "goldenrock:beta_nether_scattering"
+    },
+    "rayleigh_strength": 0,
+    "sun_mie_strength": 0,
+    "moon_mie_strength": 0,
+    "sky_zenith_color": "#180707",
+    "sky_horizon_color": "#330B0C"
+  }
+}
