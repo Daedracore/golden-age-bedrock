@@ -1,7 +1,7 @@
-name: Research beta nether native glowstone
+name: Research beta nether glowstone budget
 on:
   push:
-    branches: [research/beta-nether-glowstone-native]
+    branches: [research/beta-nether-glowstone-budget]
 jobs:
   proof:
     runs-on: ubuntu-latest
