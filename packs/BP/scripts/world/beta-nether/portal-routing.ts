@@ -18,18 +18,18 @@ export type PortalDestination =
   | Readonly<{ kind: "reuse"; frame: PortalFrame }>
   | Readonly<{ kind: "find-safe-site"; dimension: PortalDimension; near: BlockPosition }>;
 
-export function portalDestinationHint(source: PortalFrame) {
-  const { x, y, z } = source.origin;
-  if (source.dimension === BETA_OVERWORLD) {
-    return {
-      dimension: BETA_NETHER,
-      near: { x: Math.floor(x / NETHER_SCALE), y, z: Math.floor(z / NETHER_SCALE) },
-    } as const;
-  }
+export function portalDestinationFromPoint(dimension: PortalDimension, point: GridPoint) {
+  const toNether = dimension === BETA_OVERWORLD;
+  const scale = toNether ? 1 / NETHER_SCALE : NETHER_SCALE;
+  // Conversion produces a block search target; the eventual exit can move for a safe or existing frame.
   return {
-    dimension: BETA_OVERWORLD,
-    near: { x: x * NETHER_SCALE, y, z: z * NETHER_SCALE },
+    dimension: toNether ? BETA_NETHER : BETA_OVERWORLD,
+    near: { x: Math.floor(point.x * scale), y: Math.floor(point.y), z: Math.floor(point.z * scale) },
   } as const;
+}
+
+export function portalDestinationHint(source: PortalFrame) {
+  return portalDestinationFromPoint(source.dimension, source.origin);
 }
 
 function sameFrame(a: PortalFrame, b: PortalFrame): boolean {
