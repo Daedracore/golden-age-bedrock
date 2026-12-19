@@ -33,7 +33,10 @@ const probeEqual = (a,b) => a.x===b.x&&a.y===b.y&&a.z===b.z;
 let probeFixture;
 world.beforeEvents.playerInteractWithBlock.subscribe(e=>{
   const f=probeFixture;
-  if(!f||e.player.id!==f.player.id||e.player.dimension.id!==ID||
+  if(!f||e.player.id!==f.player.id)return;
+  f.interactions.push({dimension:e.player.dimension.id,block:e.block.location,face:e.blockFace,
+    item:e.itemStack?.typeId,cancelled:e.cancel});
+  if(e.player.dimension.id!==ID||
      e.itemStack?.typeId!=='minecraft:flint_and_steel' || e.blockFace!==Direction.Up ||
      !probeEqual(e.block.location,probePos(probeOrigin,0,-1)))return;
   f.observed++;
@@ -81,7 +84,7 @@ async function probeMain(test) {
     await mgr.createTickingArea(id,{dimension:d,from:probePos(origin,-4,-2,-4),to:probePos(origin,4,4,4)});
     ids.push(id);
   };
-  const f={player:p,target:probeScale(probeOrigin),observed:0,customIgnitions:0,routeMoves:0,dwell:0,changes:[],linked:false};
+  const f={player:p,target:probeScale(probeOrigin),observed:0,customIgnitions:0,routeMoves:0,dwell:0,changes:[],interactions:[],linked:false};
   probeFixture=f;
   const waitFor=async(condition,limit)=>{
     for(let t=0;t<limit;t++){
@@ -90,9 +93,25 @@ async function probeMain(test) {
     }
     return condition();
   };
-  const ignite=(floor)=>{
+  const ignitionActions=[
+    ['interact',()=>p.interact()],
+    ['useItemInSlotOnBlock(world)',floor=>p.useItemInSlotOnBlock(0,floor,Direction.Up,{x:.5,y:1,z:.5})],
+    ['useItemOnBlock(world)',floor=>p.useItemOnBlock(new ItemStack('minecraft:flint_and_steel'),floor,Direction.Up)],
+    ['useItemInSlotOnBlock(relative)',floor=>p.useItemInSlotOnBlock(0,test.relativeBlockLocation(floor),Direction.Up)]
+  ];
+  const ignite=async(origin,dimension,condition)=>{
+    p.teleport(probeInside(origin),{dimension,rotation:{x:89,y:0}});
+    await probeDelay(5);
+    p.selectedSlotIndex=0;
     p.getComponent('minecraft:inventory').container.setItem(0,new ItemStack('minecraft:flint_and_steel'));
-    return p.useItemInSlotOnBlock(0,floor,Direction.Up,{x:.5,y:1,z:.5});
+    const reported=[];
+    for(const [name,action] of ignitionActions){
+      try{reported.push([name,action(probePos(origin,0,-1))]);}catch(err){reported.push([name,String(err)]);}
+      if(await waitFor(condition,12))return {effective:name,reported};
+      p.stopInteracting();
+      p.stopUsingItem();
+    }
+    return {effective:null,reported};
   };
   try {
     if(!probeEqual(f.target,{x:-17,y:81,z:17}))throw Error('Signed X/Z ratio is wrong');
@@ -100,27 +119,22 @@ async function probeMain(test) {
     const native={x:10,y:145,z:10};
     await reserve(overworld,native,'grprobe:portal_native');
     probeFrame(overworld,native);
-    p.teleport(probeStand(native),{dimension:overworld});
-    await probeDelay(5);
-    const vanillaUse=ignite(probePos(native,0,-1));
-    if(!await waitFor(()=>overworld.getBlock(native)?.typeId==='minecraft:portal',20))
-      throw Error('Native Flint & Steel control did not ignite any vanilla portal: '+vanillaUse+
-        ', block='+overworld.getBlock(native)?.typeId+', player='+p.location.x+','+p.location.y+','+p.location.z);
+    const vanillaUse=await ignite(native,overworld,()=>overworld.getBlock(native)?.typeId==='minecraft:portal');
+    const nativeEvidence={action:vanillaUse,block:overworld.getBlock(native)?.typeId,events:f.interactions.slice()};
     if(f.observed!==0)throw Error('Native action was unexpectedly intercepted');
-    log('NETHER PROOF NATIVE IGNITION PASS');
+    log('NETHER PROOF NATIVE IGNITION '+JSON.stringify(nativeEvidence));
 
     await reserve(beta,probeOrigin,'grprobe:portal_beta');
     await reserve(nether,f.target,'grprobe:portal_nether');
     probeFrame(beta,probeOrigin);
-    p.teleport(probeStand(probeOrigin),{dimension:beta});
-    await probeDelay(5);
-    const scriptedUse=ignite(probePos(probeOrigin,0,-1));
-    if(!await waitFor(()=>f.customIgnitions===1,20))
-      throw Error('Custom Flint & Steel did not enter a cancellable event: '+scriptedUse+
-        ', eventCount='+f.observed+', inside='+beta.getBlock(probeOrigin)?.typeId);
+    const scriptedUse=await ignite(probeOrigin,beta,()=>f.customIgnitions===1);
+    if(!scriptedUse.effective)
+      throw Error('Custom Flint & Steel did not enter a cancellable event: '+JSON.stringify(scriptedUse)+
+        ', events='+JSON.stringify(f.interactions)+', inside='+beta.getBlock(probeOrigin)?.typeId);
+    if(!vanillaUse.effective)throw Error('Native Flint & Steel comparator did not ignite the vanilla portal');
     if(f.observed!==1||!probeValidFrame(beta,probeOrigin,probePlane))
       throw Error('Expected exactly one cancellation and pass-through interior');
-    log('NETHER PROOF CUSTOM IGNITION PASS');
+    log('NETHER PROOF CUSTOM IGNITION PASS '+JSON.stringify({action:scriptedUse,events:f.interactions}));
     const pulse=async ticks=>{for(let i=0;i<ticks;i++){probeTickRoute(f);await wait();}};
     p.teleport(probeInside(probeOrigin),{dimension:beta});
     await pulse(19);
@@ -128,7 +142,8 @@ async function probeMain(test) {
     await pulse(1);
     if(p.dimension.id!==probeNether||f.routeMoves!==1||!probeValidFrame(nether,f.target,probePlane))
       throw Error('Custom portal did not build and arrive at the scaled target');
-    if(Math.floor(p.location.x)!==f.target.x||Math.floor(p.location.y)!==f.target.y)
+    if(Math.floor(p.location.x)!==f.target.x||Math.floor(p.location.y)!==f.target.y||
+       Math.floor(p.location.z)!==f.target.z+1)
       throw Error('Landing did not match the expected scaled coordinates');
     await pulse(25);
     if(p.dimension.id!==probeNether||f.routeMoves!==1)throw Error('Uncommanded bounce');
@@ -138,6 +153,9 @@ async function probeMain(test) {
       throw Error('Return did not reach the original portal');
     if(f.changes.some(v=>v.includes('minecraft:nether')))
       throw Error('The player visited the real Nether');
+    if(!f.changes.some(([from,to])=>from===ID&&to===probeNether)||
+       !f.changes.some(([from,to])=>from===probeNether&&to===ID))
+      throw Error('Missing observed custom dimension transition');
     log('NETHER PORTAL PROOF PASS '+JSON.stringify({
       vanillaIgnition:true,customIgnitions:f.customIgnitions,origin:probeOrigin,target:f.target,
       routeMoves:f.routeMoves,changes:f.changes,originalReturn:true
