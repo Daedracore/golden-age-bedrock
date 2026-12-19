@@ -205,3 +205,52 @@ register('grwalk','stream',test=>{
   },1);
 }).structureName('grwalk:marker').maxTicks(GAMETEST_TICKS);
 """.replace("WALK_TICKS","2400" if long_run else "500").replace("GAMETEST_TICKS","4400" if long_run else "2200"))
+
+
+def late_join_probe_assets(bp):
+    """Exercise the real initialSpawn callback with two distinct players."""
+    walk_probe_assets(bp, "phased")
+    runtime = bp/"scripts"/"world"/"terrain"/"runtime.js"
+    with runtime.open("a") as script:
+        script.write(r"""
+register('grwalk','late_join',test=>{
+  const host=test.spawnSimulatedPlayer({x:0,y:1,z:0},'GoldenrockHost');
+  const entered=p=>p.isValid&&p.dimension.id===ID&&p.getDynamicProperty(ARRIVED)===true;
+  let guest, hostAt, hostTick, guestTick, seed, guestArrivalTicks, returnedAt;
+  const timer=system.runInterval(()=>{
+    if(!host.isValid){
+      system.clearRun(timer);test.fail('Host became invalid during late join');return;
+    }
+    if(!guest){
+      if(!entered(host)||bootstrap)return;
+      hostTick??=system.currentTick;
+      if(system.currentTick-hostTick<40)return;
+      hostAt={...host.location};
+      seed=savedSeed();
+      guest=test.spawnSimulatedPlayer({x:1,y:1,z:0},'GoldenrockGuest');
+      guestTick=system.currentTick;
+      return;
+    }
+    const fail=message=>{system.clearRun(timer);test.fail(message);};
+    if(!guest.isValid)return fail('Guest became invalid during late join');
+    if(savedSeed()!==seed||host.dimension.id!==ID||
+       Math.hypot(host.location.x-hostAt.x,host.location.z-hostAt.z)>1)
+      return fail('Guest arrival disturbed the host or changed the shared seed');
+    if(returnedAt!==undefined){
+      if(guest.dimension.id!=='minecraft:overworld')return fail('Explicit return was overridden');
+      if(system.currentTick-returnedAt>=40){
+        log('LATE JOIN PASS '+JSON.stringify({seed,host:host.name,guest:guest.name,guestArrivalTicks,explicitReturn:true}));
+        system.clearRun(timer);test.succeed();
+      }
+      return;
+    }
+    if(system.currentTick-guestTick>1200)return fail('Guest never entered the Beta dimension');
+    if(!entered(guest)||bootstrap)return;
+    const {x,z}=guest.location;
+    if(!done(coord(x),coord(z)))return fail('Guest arrived in an unfinished spawn chunk');
+    guestArrivalTicks=system.currentTick-guestTick;
+    exit(guest);
+    returnedAt=system.currentTick;
+  },1);
+}).structureName('grwalk:marker').maxTicks(4200);
+""")
