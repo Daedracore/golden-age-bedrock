@@ -7,6 +7,7 @@ import { BETA_NETHER, BETA_OVERWORLD } from "./portal-routing.js";
 import { chunkAt, chunkRing, withWritableRegion, type ChunkPoint } from "./region-lease.js";
 import { type WithPortalRegion } from "./portal-transfer.js";
 import { startSurvivalFrontier } from "./survival-frontier.js";
+import { nextStreamRequest } from "./stream-fairness.js";
 
 const ARRIVAL_RADIUS = 1;
 const STREAM_RADIUS = 3;
@@ -105,25 +106,28 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
 
     function startBackgroundStreaming() {
         startSurvivalFrontier(built);
+        let lastServed: string | undefined;
         system.runInterval(() => {
             if (reserved > 0) return;
             const players = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
-            for (const player of players) {
+            const selection = nextStreamRequest(players, lastServed, (player) => {
                 const center = chunkAt(player.location);
                 const heading = player.getViewDirection();
                 const priority = ({ x, z }: ChunkPoint) => {
                     const dx = x - center.x, dz = z - center.z;
                     return 4 * (dx * dx + dz * dz) - (dx * heading.x + dz * heading.z);
                 };
-                const next = chunkRing(center, STREAM_RADIUS)
+                return chunkRing(center, STREAM_RADIUS)
                     .sort((a, b) => priority(a) - priority(b)).find((chunk) => !built(chunk));
-                if (!next) continue;
-                const d = player.dimension;
-                void useOrdered(() => withWritableRegion(d, next, 0,
-                    () => generateRegion(d, worldGenerator(), [next])))
-                    .catch((error: unknown) => console.warn("Goldenrock Nether stream: " + String(error)));
-                return;
-            }
+            });
+            if (!selection) return;
+            const { player, request: next } = selection;
+            const d = player.dimension;
+            // Advance even on a failed lease so one player's unavailable chunk cannot stall the other.
+            lastServed = player.id;
+            void useOrdered(() => withWritableRegion(d, next, 0,
+                () => generateRegion(d, worldGenerator(), [next])))
+                .catch((error: unknown) => console.warn("Goldenrock Nether stream: " + String(error)));
         }, 10);
     }
 
