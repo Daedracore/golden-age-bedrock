@@ -16,6 +16,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -36,3 +39,9 @@ jobs:
           assert len(file) == 20 + 3 * 32768
           print("GRN1 capture contract PASS")
           PY
+          idx=0
+          for input in "gargamel 0 0" "gargamel -3 2" "0 1 0" "0 0 1" "918247736932172523 -1 0" "-351748306235158001 17 -29" "-351748306235158001 -101 96"; do
+            read -r seed x z <<< "$input"
+            java -Xmx512m -cp "$temp:$temp/beta.jar" NetherReference "$seed" "$x" "$z" "$temp/density-$((++idx)).grn"
+          done
+          node --import ./tests/mocks/register.mjs "$src/compare.mjs" "$temp"/density-*.grn
