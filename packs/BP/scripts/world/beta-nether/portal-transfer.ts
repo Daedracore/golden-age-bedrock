@@ -1,20 +1,29 @@
 import { system, world, type Dimension, type Player } from "@minecraft/server";
 import { lightPortal, readPortalFrame, type TransferPlayer } from "./portal-controller.js";
-import { canBuildPortal, frameRim, portalSites, safeStandingPoint } from "./portal-landing.js";
-import { BETA_OVERWORLD, portalDestinationFromPoint, type BlockPosition, type PortalDimension, type PortalFrame } from "./portal-routing.js";
+import {
+    INITIAL_NETHER_PORTAL_RADIUS, canBuildPortal, frameRim, portalChunkBounds, portalSiteInside, portalSites, safeStandingPoint,
+} from "./portal-landing.js";
+import { type PortalFrame as FrameGeometry } from "./portal-frame.js";
+import { BETA_NETHER, BETA_OVERWORLD, portalDestinationFromPoint, type BlockPosition, type PortalDimension, type PortalFrame } from "./portal-routing.js";
 import { createPortalStore } from "./world-portal-store.js";
 import { type createPortalCatalog } from "./portal-catalog.js";
 
 const PORTAL_LINKS = "goldenrock:beta_nether_portal_links_v1";
 const SITE_RADIUS = 19;
 const REUSE_RADIUS = 128;
+const EXPANDED_NETHER_PORTAL_RADIUS = 2;
+
+export interface PortalRegionOptions {
+    readonly existingOnly?: boolean;
+    readonly radius?: 1 | 2;
+}
 
 /** Hold the destination writable for the entire callback, after finishing its terrain. */
 export type WithPortalRegion = <T>(
     dimension: PortalDimension,
     center: BlockPosition,
     work: (target: Dimension) => Promise<T>,
-    existingOnly?: boolean,
+    options?: PortalRegionOptions,
 ) => Promise<T>;
 
 function blockAt(d: Dimension, p: BlockPosition) {
@@ -38,11 +47,23 @@ function buildFrame(d: Dimension, frame: PortalFrame) {
     }
 }
 
-async function findSite(d: Dimension, hint: BlockPosition, keepSearching: () => boolean) {
+async function findSite(
+    d: Dimension, hint: BlockPosition, keepSearching: () => boolean,
+    inSearchArea: (site: FrameGeometry) => boolean = () => true,
+) {
     const read = (p: BlockPosition) => blockAt(d, p)?.typeId;
     let deadline = Date.now() + 4;
+    let lastOrigin: BlockPosition | undefined;
+    let openingIsAir = false;
     for (const site of portalSites(hint, SITE_RADIUS)) {
-        if (canBuildPortal(site, read)) return site;
+        if (inSearchArea(site)) {
+            // The generator shares one origin object across its two orientations.
+            if (site.origin !== lastOrigin) {
+                lastOrigin = site.origin;
+                openingIsAir = read(site.origin) === "minecraft:air";
+            }
+            if (openingIsAir && canBuildPortal(site, read)) return site;
+        }
         if (Date.now() >= deadline) {
             if (!keepSearching()) return undefined;
             await system.waitTicks(1);
@@ -108,7 +129,7 @@ export function createBetaTransfer(withRegion: WithPortalRegion, catalog: Return
                         if (status !== "valid") return status;
                         await arrive(player, d, frame, inOrigin);
                         return "arrived";
-                    }, true);
+                    }, { existingOnly: true });
                     if (outcome === "arrived") return;
                     if (outcome === "unavailable") { hadUnavailable = true; continue; }
                     catalog.forget(frame);
@@ -122,16 +143,43 @@ export function createBetaTransfer(withRegion: WithPortalRegion, catalog: Return
 
             if (!inOrigin()) return;
             if (hadUnavailable) throw new Error("Nearby portals could not be verified safe yet");
-            await withRegion(target.dimension, target.near, async (d) => {
-                const site = await findSite(d, target.near, inOrigin);
-                if (!inOrigin()) return;
-                if (!site) throw new Error("No local dry portal site");
-                const frame = { ...site, dimension: target.dimension };
-                if (!buildFrame(d, frame)) throw new Error("Portal site changed");
-                catalog.remember(frame);
-                links.connect(source, frame);
-                await arrive(player, d, frame, inOrigin);
-            });
+            const initial = target.dimension === BETA_NETHER
+                ? portalChunkBounds(target.near, INITIAL_NETHER_PORTAL_RADIUS)
+                : undefined;
+            let uncovered = false;
+            const tryArea = (radius: 1 | 2, search: (site: FrameGeometry) => boolean) =>
+                withRegion(target.dimension, target.near, async (d) => {
+                    if (!inOrigin()) return true;
+                    const status = radius === INITIAL_NETHER_PORTAL_RADIUS
+                        ? "Finding a safe portal exit..." : "Checking nearby caverns for a safe exit...";
+                    player.onScreenDisplay.setActionBar(status);
+                    const refresh = system.runInterval(() => {
+                        if (inOrigin()) player.onScreenDisplay.setActionBar(status);
+                    }, 30);
+                    let site;
+                    try { site = await findSite(d, target.near, inOrigin, search); }
+                    finally { system.clearRun(refresh); }
+                    if (!inOrigin()) return true;
+                    if (!site) return false;
+                    const frame = { ...site, dimension: target.dimension };
+                    if (!buildFrame(d, frame)) throw new Error("Portal site changed");
+                    catalog.remember(frame);
+                    links.connect(source, frame);
+                    await arrive(player, d, frame, inOrigin);
+                    return true;
+                }, { radius });
+            if (await tryArea(INITIAL_NETHER_PORTAL_RADIUS, (site) => {
+                if (!initial || portalSiteInside(site, initial)) return true;
+                uncovered = true;
+                return false;
+            })) return;
+            if (!inOrigin()) return;
+            if (initial && uncovered) {
+                const expanded = portalChunkBounds(target.near, EXPANDED_NETHER_PORTAL_RADIUS);
+                if (await tryArea(EXPANDED_NETHER_PORTAL_RADIUS,
+                    (site) => !portalSiteInside(site, initial) && portalSiteInside(site, expanded))) return;
+            }
+            if (inOrigin()) throw new Error("No local dry portal site");
         });
         tail = trip.catch(() => undefined);
         return trip;

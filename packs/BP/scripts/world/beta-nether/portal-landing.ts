@@ -64,8 +64,8 @@ export function* portalSites(hint: GridPoint, horizontalRadius: number): Iterabl
             for (const y of samples) {
                 if (y < 2 || y > 123) continue;
                 for (let dx = -radius; dx <= radius; dx++) {
-                    for (let dz = -radius; dz <= radius; dz++) {
-                        if (Math.max(Math.abs(dx), Math.abs(dz)) !== radius) continue;
+                    const edgeStep = Math.abs(dx) === radius ? 1 : 2 * radius;
+                    for (let dz = -radius; dz <= radius; dz += edgeStep) {
                         const origin = { x: hint.x + dx, y, z: hint.z + dz };
                         yield { origin, axis: "x" };
                         yield { origin, axis: "z" };
@@ -74,4 +74,27 @@ export function* portalSites(hint: GridPoint, horizontalRadius: number): Iterabl
             }
         }
     }
+}
+
+export interface PortalSiteBounds {
+    readonly minX: number;
+    readonly maxX: number;
+    readonly minZ: number;
+    readonly maxZ: number;
+}
+
+export const INITIAL_NETHER_PORTAL_RADIUS = 1;
+
+export function portalChunkBounds(hint: GridPoint, radius: number): PortalSiteBounds {
+    const x = Math.floor(hint.x / 16) * 16, z = Math.floor(hint.z / 16) * 16;
+    const pad = radius * 16;
+    return { minX: x - pad, maxX: x + pad + 15, minZ: z - pad, maxZ: z + pad + 15 };
+}
+
+/** The rim and standing cells must all lie in prepared terrain. */
+export function portalSiteInside(frame: PortalFrame, bounds: PortalSiteBounds): boolean {
+    const { x, z } = frame.origin;
+    return x - 1 >= bounds.minX && z - 1 >= bounds.minZ &&
+        x + (frame.axis === "x" ? 2 : 1) <= bounds.maxX &&
+        z + (frame.axis === "z" ? 2 : 1) <= bounds.maxZ;
 }
