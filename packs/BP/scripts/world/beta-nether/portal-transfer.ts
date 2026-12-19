@@ -1,17 +1,20 @@
 import { system, world, type Dimension, type Player } from "@minecraft/server";
 import { lightPortal, readPortalFrame, type TransferPlayer } from "./portal-controller.js";
 import { canBuildPortal, frameRim, portalSites, safeStandingPoint } from "./portal-landing.js";
-import { BETA_OVERWORLD, portalDestinationHint, type BlockPosition, type PortalDimension, type PortalFrame } from "./portal-routing.js";
+import { BETA_OVERWORLD, portalDestinationFromPoint, type BlockPosition, type PortalDimension, type PortalFrame } from "./portal-routing.js";
 import { createPortalStore } from "./world-portal-store.js";
+import { type createPortalCatalog } from "./portal-catalog.js";
 
 const PORTAL_LINKS = "goldenrock:beta_nether_portal_links_v1";
-const SEARCH_RADIUS = 19;
+const SITE_RADIUS = 19;
+const REUSE_RADIUS = 128;
 
 /** Hold the destination writable for the entire callback, after finishing its terrain. */
 export type WithPortalRegion = <T>(
     dimension: PortalDimension,
     center: BlockPosition,
     work: (target: Dimension) => Promise<T>,
+    existingOnly?: boolean,
 ) => Promise<T>;
 
 function blockAt(d: Dimension, p: BlockPosition) {
@@ -38,7 +41,7 @@ function buildFrame(d: Dimension, frame: PortalFrame) {
 async function findSite(d: Dimension, hint: BlockPosition, keepSearching: () => boolean) {
     const read = (p: BlockPosition) => blockAt(d, p)?.typeId;
     let deadline = Date.now() + 4;
-    for (const site of portalSites(hint, SEARCH_RADIUS)) {
+    for (const site of portalSites(hint, SITE_RADIUS)) {
         if (canBuildPortal(site, read)) return site;
         if (Date.now() >= deadline) {
             if (!keepSearching()) return undefined;
@@ -73,36 +76,59 @@ async function arrive(player: Player, d: Dimension, frame: PortalFrame, inOrigin
     }
 }
 
-export function createBetaTransfer(withRegion: WithPortalRegion): TransferPlayer {
+function sameEndpoint(a: PortalFrame, b: PortalFrame) {
+    return a.dimension === b.dimension && a.axis === b.axis &&
+        a.origin.x === b.origin.x && a.origin.y === b.origin.y && a.origin.z === b.origin.z;
+}
+
+export function createBetaTransfer(withRegion: WithPortalRegion, catalog: ReturnType<typeof createPortalCatalog>): TransferPlayer {
     const links = createPortalStore(world, PORTAL_LINKS);
-    // Serialize construction and linking. Recheck player contact after waiting.
+    // Serialize travel and construction; recheck contact after waiting.
     let tail: Promise<void> = Promise.resolve();
 
-    return (player, source, inOrigin) => {
+    return (player, source, entry, inOrigin) => {
         const trip = tail.then(async () => {
             if (!inOrigin()) return;
+            const target = portalDestinationFromPoint(source.dimension, entry);
             player.onScreenDisplay.setActionBar(
                 source.dimension === BETA_OVERWORLD ? "Preparing the Beta Nether..." : "Preparing the Beta Overworld...",
             );
+            catalog.remember(source);
             const partner = links.lookup(source);
-            if (partner) {
-                const reused = await withRegion(partner.dimension, partner.origin, async (d) => {
-                    const result = links.inspect(source, (candidate) => readPortalFrame(d, candidate));
-                    if (result.kind === "unavailable") throw new Error("Saved portal is temporarily unavailable");
-                    if (result.kind !== "ready") return false;
-                    await arrive(player, d, result.frame, inOrigin);
-                    return true;
-                });
-                if (reused || !inOrigin()) return;
+            if (partner) catalog.remember(partner);
+            const nearby = catalog.nearby(target.dimension, target.near, REUSE_RADIUS);
+            if (partner && !nearby.some((frame) => sameEndpoint(frame, partner))) nearby.push(partner);
+
+            let hadUnavailable = false;
+            for (const frame of nearby) {
+                if (!inOrigin()) return;
+                try {
+                    const outcome = await withRegion(frame.dimension, frame.origin, async (d) => {
+                        const status = readPortalFrame(d, frame);
+                        if (status !== "valid") return status;
+                        await arrive(player, d, frame, inOrigin);
+                        return "arrived";
+                    }, true);
+                    if (outcome === "arrived") return;
+                    if (outcome === "unavailable") { hadUnavailable = true; continue; }
+                    catalog.forget(frame);
+                    if (partner && sameEndpoint(frame, partner)) links.inspect(source, () => "broken");
+                } catch (error) {
+                    // A frame may be loading or temporarily unsafe; do not place a duplicate beside it.
+                    hadUnavailable = true;
+                    console.warn("Goldenrock could not reuse a recorded portal: " + String(error));
+                }
             }
 
-            const target = portalDestinationHint(source);
+            if (!inOrigin()) return;
+            if (hadUnavailable) throw new Error("Nearby portals could not be verified safe yet");
             await withRegion(target.dimension, target.near, async (d) => {
                 const site = await findSite(d, target.near, inOrigin);
                 if (!inOrigin()) return;
                 if (!site) throw new Error("No local dry portal site");
                 const frame = { ...site, dimension: target.dimension };
                 if (!buildFrame(d, frame)) throw new Error("Portal site changed");
+                catalog.remember(frame);
                 links.connect(source, frame);
                 await arrive(player, d, frame, inOrigin);
             });
