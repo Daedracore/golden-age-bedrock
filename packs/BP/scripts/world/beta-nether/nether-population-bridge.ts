@@ -22,7 +22,9 @@ async function drain<T>(work: Generator<void, T>): Promise<T> {
 export class NetherPopulationPlanner {
     private readonly generator: BetaNetherGenerator;
     private readonly raw = new Map<string, NetherChunk>();
-    constructor(private readonly seed: bigint) {
+    private readonly seed: bigint;
+    constructor(seed: bigint) {
+        this.seed = seed;
         this.generator = new BetaNetherGenerator(seed);
     }
 
