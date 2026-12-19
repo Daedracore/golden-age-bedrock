@@ -114,6 +114,15 @@ function savedSeed(){
   }
   return seedSnapshot;
 }
+export function selectedBetaTerrainSeed(){
+  const seed=savedSeed();
+  return typeof seed==='string'?BigInt(seed):undefined;
+}
+export async function prepareBetaOverworldPortalTerrain(d,center){
+  if(d.id!==ID)throw Error('Expected the Beta Overworld dimension');
+  const chunks=near(center.x,center.z,0,0,1);
+  await construct(d,chunks,600,8);
+}
 function selectSeed(input) {
   const parsed=betaSeed(input).toString();
   const saved=savedSeed();
