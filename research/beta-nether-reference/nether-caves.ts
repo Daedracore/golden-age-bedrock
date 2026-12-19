@@ -21,7 +21,10 @@ export class NetherCaves {
   private readonly xSalt: bigint;
   private readonly zSalt: bigint;
 
-  constructor(private readonly seed: bigint) {
+  private readonly seed: bigint;
+
+  constructor(seed: bigint) {
+    this.seed = seed;
     const rng = new JavaRandom(seed);
     const odd = () => rng.nextLong() / 2n * 2n + 1n;
     this.xSalt = odd();
