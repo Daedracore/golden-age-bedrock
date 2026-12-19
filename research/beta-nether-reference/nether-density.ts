@@ -4,7 +4,7 @@ import {JavaRandom} from '../../packs/BP/scripts/world/terrain/java-random.js';
 import {PerlinOctaves} from '../../packs/BP/scripts/world/terrain/noise.js';
 
 const GRID_XZ = 5, GRID_Y = 17, WIDTH = 16, HEIGHT = 128;
-const NETHERRACK = 87, STILL_LAVA = 11;
+const NETHERRACK = 87, STILL_LAVA = 11, BEDROCK = 7, GRAVEL = 13, SOUL_SAND = 88;
 const LAVA_HEIGHT = 32;
 const HORIZONTAL_FREQUENCY = 684.412;
 const VERTICAL_FREQUENCY = 2053.236;
@@ -22,12 +22,16 @@ export class NetherDensity {
   private readonly lower:PerlinOctaves;
   private readonly upper:PerlinOctaves;
   private readonly choice:PerlinOctaves;
+  private readonly deposits:PerlinOctaves;
+  private readonly mantleThickness:PerlinOctaves;
 
   constructor(seed:bigint){
     const rng=new JavaRandom(seed);
     this.lower=new PerlinOctaves(rng,16);
     this.upper=new PerlinOctaves(rng,16);
     this.choice=new PerlinOctaves(rng,8);
+    this.deposits=new PerlinOctaves(rng,4);
+    this.mantleThickness=new PerlinOctaves(rng,4);
   }
 
   grid(cx:number,cz:number){
@@ -68,6 +72,44 @@ export class NetherDensity {
           near+=da;far+=db;
         }
         za+=va;zb+=vb;zc+=vc;zd+=vd;
+      }
+    }
+    return blocks;
+  }
+
+  surface(cx:number,cz:number,blocks=this.base(cx,cz)){
+    const originX=cx*WIDTH,originZ=cz*WIDTH,frequency=1/32;
+    const soulBands=this.deposits.grid(originX,originZ,0,WIDTH,WIDTH,1,frequency,frequency,1);
+    const gravelBands=this.deposits.grid(originX,109.0134,originZ,WIDTH,1,WIDTH,frequency,1,frequency);
+    const mantle=this.mantleThickness.grid(originX,originZ,0,WIDTH,WIDTH,1,frequency*2,frequency*2,frequency*2);
+    const rng=new JavaRandom(BigInt(cx)*341873128712n+BigInt(cz)*132897987541n);
+    // The legacy traversal makes the bedrock caps and cover choices share one
+    // chunk-local random stream. In particular the roof short-circuits the floor roll.
+    for(let z=0;z<WIDTH;z++)for(let x=0;x<WIDTH;x++){
+      const column=x*WIDTH+z;
+      const addSoul=soulBands[column]+rng.nextDouble()*.2>0;
+      const addGravel=gravelBands[column]+rng.nextDouble()*.2>0;
+      const depth=Math.trunc(mantle[column]/3+3+rng.nextDouble()*.25);
+      let layer=-1,cover=NETHERRACK,fill=NETHERRACK;
+      for(let y=HEIGHT-1;y>=0;y--){
+        const i=column*HEIGHT+y;
+        if(y>=HEIGHT-1-rng.nextInt(5)||y<=rng.nextInt(5)){blocks[i]=BEDROCK;continue;}
+        const id=blocks[i];
+        if(id===0){layer=-1;continue;}
+        if(id!==NETHERRACK)continue;
+        if(layer===-1){
+          if(depth<=0){cover=0;fill=NETHERRACK;}
+          else if(y>=60&&y<=65){
+            fill=addSoul?SOUL_SAND:NETHERRACK;
+            cover=addSoul?SOUL_SAND:addGravel?GRAVEL:NETHERRACK;
+          }
+          if(y<64&&cover===0)cover=STILL_LAVA;
+          layer=depth;
+          blocks[i]=y>=63?cover:fill;
+        }else if(layer>0){
+          layer--;
+          blocks[i]=fill;
+        }
       }
     }
     return blocks;
