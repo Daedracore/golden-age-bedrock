@@ -1,0 +1,25 @@
+{
+  "format_version": "1.26.0",
+  "minecraft:lighting_settings": {
+    "description": {
+      "identifier": "goldenrock:beta_nether_light"
+    },
+    "directional_lights": {
+      "orbital": {
+        "sun": {
+          "illuminance": 0,
+          "color": "#FF9A84"
+        },
+        "moon": {
+          "illuminance": 0,
+          "color": "#FF9A84"
+        },
+        "orbital_offset_degrees": 0
+      }
+    },
+    "ambient": {
+      "illuminance": 0.02,
+      "color": "#D48981"
+    }
+  }
+}
