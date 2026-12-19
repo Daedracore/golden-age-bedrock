@@ -360,6 +360,7 @@ export const world = {
         return dim;
     },
     beforeEvents: {
+        explosion: createEventSignal(registeredBeforeEvents, "explosion"),
         playerInteractWithBlock: createEventSignal(registeredBeforeEvents, "playerInteractWithBlock"),
         playerInteractWithEntity: createEventSignal(registeredBeforeEvents, "playerInteractWithEntity"),
         playerBreakBlock: createEventSignal(registeredBeforeEvents, "playerBreakBlock"),
