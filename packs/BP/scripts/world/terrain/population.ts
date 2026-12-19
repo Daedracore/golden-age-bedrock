@@ -38,7 +38,7 @@ export const trees={oak:[17,18],birch:[130,131],spruce:[132,133]} as const;
 type Species=keyof typeof trees;
 type Tree={x:number,y:number,z:number,height:number,species:Species,pattern:number,spruce?:SpruceProfile};
 type Vein={id:number,x:number,y:number,z:number,size:number,theta:number,dy1:number,dy2:number,shape:number[],radiusScale?:number};
-const STONE_VARIANT_RADIUS_SCALE=1.10;
+const STONE_VARIANT_RADIUS_SCALE=1.07;
 type Source={pockets:Vein[],ores:Vein[],stoneVariants:Vein[],trees:Tree[]};
 const chunk=(v:number)=>Math.floor(v/16);
 const field=(x:number,y:number,z:number)=>(x*5+z)*17+y;
