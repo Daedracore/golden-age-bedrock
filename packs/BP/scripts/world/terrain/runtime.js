@@ -37,7 +37,7 @@ let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, 
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true, splitPopulation=false;
 const discoverWritableFrontier=true, guardedReveal=true;
-let adaptiveArrivalBudget=true, arrivalRadius=7, compactArrivalQueue=false, slicedPopulationSources=false, cachedVeinGeometry=false, overlapArrivalCompute=false, extendFirstView=false, completeOuterRing=false;
+let adaptiveArrivalBudget=true, arrivalRadius=7, compactArrivalQueue=false, slicedPopulationSources=false, cachedVeinGeometry=false, overlapArrivalCompute=false, extendFirstView=false, completeOuterRing=true;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -947,9 +947,10 @@ async function arrivalLens(d,x,z,held,plan){
   if(!manager)return;
   // The arrival yaw is 30 degrees: cover the unobstructed forward arc outside the base square.
   const strips=completeOuterRing?[[-8,-8,8,-8],[-8,8,8,8],[-8,-7,-8,7],[8,-7,8,7]]:[[-8,8,1,10],[-11,3,-8,7]];
+  const before=plan.length;
   for(const [x0,z0,x1,z1] of strips){
     const options={dimension:d,from:point(x+x0,z+z0,0,64,0),to:point(x+x1,z+z1,15,64,15)};
-    if(!manager.hasCapacity(options))continue;
+    if(!manager.hasCapacity(options))break;
     const id='grlive:arrive_outer_'+held.length;
     let timer,expired=false;
     const remove=()=>{try{if(manager.hasTickingArea(id))manager.removeTickingArea(id);}catch{}};
@@ -967,6 +968,11 @@ async function arrivalLens(d,x,z,held,plan){
     }finally{
       if(timer!==undefined)system.clearRun(timer);
     }
+  }
+  if(completeOuterRing&&held.length!==strips.length){
+    for(const release of held)release();
+    held.length=0;
+    plan.length=before;
   }
 }
 async function revealWithTerrain(d,p,center,arrive,progress){
