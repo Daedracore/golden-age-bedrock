@@ -82,12 +82,20 @@ async function previewRoundTrip(test, p, source) {
             }
             if (!p.tryTeleport(ahead, { dimension: nether, checkForBlocks: true }) ||
                 Math.abs(p.location.x - ahead.x) > 1) throw new Error("Frontier fixture did not reach the void");
-            for (let tick = 0; tick < 6; tick++) await wait();
+            const crossing = system.currentTick;
+            let returnedAfterTicks;
+            for (let tick = 0; tick < 6; tick++) {
+                await wait();
+                if (Math.abs(p.location.x - location.x) < 2) {
+                    returnedAfterTicks = system.currentTick - crossing;
+                    break;
+                }
+            }
             const returnedToDry = previewCell(p.location);
             if (p.dimension.id !== BETA_NETHER ||
                 Math.abs(returnedToDry.x - location.x) > 1 || Math.abs(returnedToDry.z - location.z) > 1 ||
                 returnedToDry.y < location.y - 1) throw new Error("Survival crossed the unfinished Nether frontier");
-            log("NETHER FRONTIER PASS");
+            log("NETHER FRONTIER PASS " + JSON.stringify({ started: ahead, dry: returnedToDry, returnedAfterTicks }));
         });
     }
     p.teleport(previewInside(backThrough), { dimension: nether });
