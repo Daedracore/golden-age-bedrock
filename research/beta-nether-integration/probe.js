@@ -169,7 +169,7 @@ register('grwalk','nether_integration',test=>{
 }).structureName('grwalk:marker').maxTicks(3200);
 
 // New server process and new player identity; no in-memory prior fixture state.
-async function replayPersistedTrip(player, origin, ordinal) {
+async function replayPersistedTrip(player, origin, ordinal, beforeRelease = () => {}) {
   const source=asFrame(ID,origin);
   const target=portalStore.lookup(source);
   if(!target||target.dimension!==TEST_NETHER)throw Error('Saved destination is missing after server reboot');
@@ -189,6 +189,7 @@ async function replayPersistedTrip(player, origin, ordinal) {
       throw Error('Reopened round trip did not reach its original Beta frame');
     }
     log('PERSISTED NETHER TRIP PASS '+JSON.stringify({player:player.name, source, target, back}));
+    beforeRelease(source,target);
   }finally{
     stepOut(player);
     for(const release of releases.reverse())release();
@@ -232,23 +233,22 @@ async function rebootMain(test){
   const player=test.spawnSimulatedPlayer({x:0,y:1,z:0},'SeededNetherReopen',GameMode.Survival);
   bootstrap=true;
   try {
-    await replayPersistedTrip(player,SOURCES[0],0);
-    await replayPersistedTrip(player,SOURCES[1],1);
     const a=asFrame(ID,SOURCES[0]), c=asFrame(ID,SOURCES[1]);
     const b=portalStore.lookup(a), d=portalStore.lookup(c);
     const retained=portalStore.inspect(a,()=> 'unavailable');
     if(retained.kind!=='unavailable'||!portalStore.lookup(a))throw Error('An unobserved endpoint was removed');
-    const nether=world.getDimension(TEST_NETHER);
-    const release=await reserve(world.tickingAreaManager,nether,frameBox(b.origin),'grprobe:replay_break');
-    try{
-      if(frameStatus(b)!=='valid')throw Error('Cannot break a frame that was not loaded');
-      writeAt(nether,relative(b.origin,-1,1),'minecraft:air');
-      const result=portalStore.inspect(a,frameStatus);
+    await replayPersistedTrip(player,SOURCES[0],0,(source,target)=>{
+      // Break the first frame while both its real tickets are still held.
+      const nether=world.getDimension(TEST_NETHER);
+      if(frameStatus(target)!=='valid')throw Error('Cannot break a frame that was not loaded');
+      writeAt(nether,relative(target.origin,-1,1),'minecraft:air');
+      const result=portalStore.inspect(source,frameStatus);
       if(result.kind!=='broken'||portalStore.lookup(a)||portalStore.lookup(b))
         throw Error('Loaded broken frame was not unlinked in both directions');
       if(!sameBlock(portalStore.lookup(c).origin,d.origin)||
           !sameBlock(portalStore.lookup(d).origin,c.origin))throw Error('An unrelated link changed');
-    }finally{release();}
+    });
+    await replayPersistedTrip(player,SOURCES[1],1);
   } finally {
     bootstrap=false;
     stepOut(player);
