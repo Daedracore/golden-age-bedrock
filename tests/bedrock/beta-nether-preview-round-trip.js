@@ -71,7 +71,7 @@ async function repairPreviewPortal(test, player, d, center) {
     return frame.origin;
 }
 
-async function previewRoundTrip(test, p, source, goal, floorMaterial) {
+async function previewRoundTrip(test, p, source, goal, floorMaterial, expected = {}) {
     const beta = world.getDimension(ID);
     const center = previewChunkAt(source.origin);
     await previewLease(beta, center, 1, async () => {
@@ -99,7 +99,7 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial) {
     const location = previewCell(p.location);
     const hint = portalDestinationHint(source).near;
     if (hint.x !== goal.x || hint.y !== goal.y || hint.z !== goal.z) throw new Error("Incorrect signed 8:1 mapping");
-    if (Math.abs(location.x - goal.x) > 20 || Math.abs(location.z - goal.z) > 20) {
+    if (!expected.reuse && (Math.abs(location.x - goal.x) > 20 || Math.abs(location.z - goal.z) > 20)) {
         throw new Error("Portal arrival not near scaled X and Z");
     }
     if (nether.getBiome(location)?.id !== "goldenrock:beta_nether_climate" ||
@@ -111,9 +111,17 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial) {
         throw new Error("Nether arrival must be naturally supported: " + floor);
     }
     let backThrough = nearbyPreviewAperture(nether, p);
+    const destination = previewLitFrame(backThrough, (position) => previewBlock(nether, position), BETA_PORTAL_BLOCK);
+    if (!destination) throw new Error("Could not identify the actual destination frame");
+    if (expected.reuse) {
+        if (JSON.stringify(destination) !== JSON.stringify(expected.reuse)) {
+            throw new Error("A nearby source generated a duplicate instead of reusing its destination");
+        }
+        log("NETHER PORTAL SHARED DESTINATION PASS " + JSON.stringify({ source, goal, destination }));
+    }
     for (let i = 0; i < 6; i++) await wait();
     if (p.dimension.id !== BETA_NETHER) throw new Error("Portal arrival bounced");
-    if (source.axis === "x") {
+    if (expected.frontier) {
         // Force one attempted step far beyond the generated area while the void
         // chunk is writable. The controller must return Survival players to dry
         // ground, not silently succeed because an unloaded teleport never ran.
@@ -140,14 +148,16 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial) {
             log("NETHER FRONTIER PASS " + JSON.stringify({ started: ahead, dry: returnedToDry, returnedAfterTicks }));
         });
     }
-    if (source.axis === "x") backThrough = await repairPreviewPortal(test, p, nether, backThrough);
+    if (expected.frontier) backThrough = await repairPreviewPortal(test, p, nether, backThrough);
     p.teleport(previewInside(backThrough), { dimension: nether });
     await waitPreview(p, ID);
     const returned = previewCell(p.location);
-    if (Math.abs(returned.x - source.origin.x) > 2 || Math.abs(returned.z - source.origin.z) > 2 || returned.y !== source.origin.y) {
+    const expectedReturn = expected.returnFrame?.origin ?? source.origin;
+    if (Math.abs(returned.x - expectedReturn.x) > 2 || Math.abs(returned.z - expectedReturn.z) > 2 || returned.y !== expectedReturn.y) {
         throw new Error("Did not return to the exact source frame");
     }
-    log("NETHER TEMPLATE TRIP PASS " + JSON.stringify({ source, goal, location, returned, floor }));
+    log("NETHER TEMPLATE TRIP PASS " + JSON.stringify({ source, goal, location, destination, returned, floor }));
+    return destination;
 }
 
 register("grwalk", "nether_template", (test) => {
@@ -157,10 +167,13 @@ register("grwalk", "nether_template", (test) => {
     p.setGameMode(GameMode.Survival);
     void (async () => {
         try {
-            await previewRoundTrip(test, p, { dimension: ID, origin: { x: -129, y: 81, z: 137 }, axis: "x" },
-                { x: -17, y: 81, z: 17 }, "minecraft:netherrack");
-            await previewRoundTrip(test, p, { dimension: ID, origin: { x: 257, y: 81, z: 249 }, axis: "z" },
-                { x: 32, y: 81, z: 31 }, "minecraft:oak_planks");
+            const source = { dimension: ID, origin: { x: -129, y: 81, z: 137 }, axis: "x" };
+            const first = await previewRoundTrip(test, p, source,
+                { x: -17, y: 81, z: 17 }, "minecraft:netherrack", { frontier: true });
+            await previewRoundTrip(test, p, { dimension: ID, origin: { x: 32, y: 81, z: 137 }, axis: "x" },
+                { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnFrame: source });
+            await previewRoundTrip(test, p, { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" },
+                { x: 160, y: 81, z: 31 }, "minecraft:oak_planks");
             log("NETHER TEMPLATE PASS");
             test.succeed();
         } catch (error) {
@@ -168,4 +181,4 @@ register("grwalk", "nether_template", (test) => {
             test.fail(String(error));
         } finally { bootstrap = false; }
     })();
-}).structureName("grwalk:marker").maxTicks(2400);
+}).structureName("grwalk:marker").maxTicks(3000);
