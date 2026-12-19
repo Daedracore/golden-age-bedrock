@@ -4,6 +4,7 @@ from book import prepare_book
 from rocks import add_rocks
 from archive_assets import add_archive
 from atmosphere import add_atmosphere
+from nether_preview_packaging import PREVIEW_LABEL, preview_enabled, preview_pack_identity
 import hashlib
 import io, json, os, posixpath, re, zipfile
 
@@ -63,7 +64,11 @@ def pack(kind):
     manifest = json.loads(files["manifest.json"])
     if kind == "RP":
         add_atmosphere(files, manifest)
-    manifest["header"]["name"] = f"Goldenrock {label} {kind}"
+    flavor = ""
+    if preview_enabled():
+        preview_pack_identity(manifest)
+        flavor = f" {PREVIEW_LABEL}"
+    manifest["header"]["name"] = f"Goldenrock {label}{flavor} {kind}"
     for entry in [manifest["header"], *manifest["modules"]]:
         entry["version"] = version
     if kind == "BP":
