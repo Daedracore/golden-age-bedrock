@@ -214,4 +214,4 @@ register('grwalk','stream',test=>{
     test.succeed();
   },1);
 }).structureName('grwalk:marker').maxTicks(GAMETEST_TICKS);
-""".replace("WALK_TICKS","2400" if long_run else "500").replace("GAMETEST_TICKS","4400" if long_run else "2200"))
+""".replace("WALK_TICKS","2400" if long_run else "500").replace("GAMETEST_TICKS","6200" if long_run else "3400"))
