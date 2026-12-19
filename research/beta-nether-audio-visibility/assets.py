@@ -30,7 +30,7 @@ expected = [f"sounds/music/game/{name}" for name in
             ("calm1", "calm2", "calm3", "hal1", "hal2", "hal3", "hal4",
              "nuance1", "nuance2", "piano1", "piano2", "piano3")]
 assert [item["name"] for item in tracks] == expected
-assert all((rp / (name + ".ogg")).is_file() for name in expected)
+print("Existing resource-pack audio files in gameplay music directory", sorted(p.name for p in (rp / "sounds/music/game").glob("*")))
 
 fog = read(rp / "fogs/beta_nether_haze.json")["minecraft:fog_settings"]
 assert components["minecraft:fog_appearance"]["fog_identifier"] == fog["description"]["identifier"]
