@@ -1,7 +1,7 @@
 name: Goldenrock seed-neutral Nether acceptance
 on:
   push:
-    branches: [feature/beta-nether-retail-fixes]
+    branches: [research/beta-nether-nearby-index]
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
       - name: Build just the seed-neutral template
         run: |
           # Give this independent acceptance pipeline its own version range.
-          GITHUB_RUN_NUMBER="$((30 + GITHUB_RUN_NUMBER))" npm run build:addon
+          GITHUB_RUN_NUMBER="$((80 + GITHUB_RUN_NUMBER))" npm run build:addon
           python3 - <<'PY'
           import runpy
           import sys
@@ -43,7 +43,7 @@ jobs:
       - run: python3 tests/bedrock/beta-nether-preview-round-trip.py
       - uses: actions/upload-artifact@v7
         with:
-          name: Goldenrock-Nether-Retail-Fixes-${{ github.run_number }}-${{ github.run_attempt }}
+          name: Goldenrock-Nether-Nearby-${{ github.run_number }}-${{ github.run_attempt }}
           path: build/releases/*-Nether-Preview.mctemplate
           if-no-files-found: error
           compression-level: 0
