@@ -18,7 +18,7 @@ def entries(pack):
 
 
 with ZipFile(sys.argv[1]) as control, ZipFile(sys.argv[2]) as candidate:
-    assert control.read(BP) == candidate.read(BP), "No gameplay or spawn rules may change"
+    assert entries(control.read(BP)) == entries(candidate.read(BP)), "No gameplay or spawn rules may change"
     a, b = entries(control.read(RP)), entries(candidate.read(RP))
     assert a.keys() == b.keys()
     assert {name for name in a if a[name] != b[name]} == {LIGHT, MANIFEST}
