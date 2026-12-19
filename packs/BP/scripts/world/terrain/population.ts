@@ -37,7 +37,8 @@ export const oreRules=[
 export const trees={oak:[17,18],birch:[130,131],spruce:[132,133]} as const;
 type Species=keyof typeof trees;
 type Tree={x:number,y:number,z:number,height:number,species:Species,pattern:number,spruce?:SpruceProfile};
-type Vein={id:number,x:number,y:number,z:number,size:number,theta:number,dy1:number,dy2:number,shape:number[]};
+type Vein={id:number,x:number,y:number,z:number,size:number,theta:number,dy1:number,dy2:number,shape:number[],radiusScale?:number};
+const STONE_VARIANT_RADIUS_SCALE=1.10;
 type Source={pockets:Vein[],ores:Vein[],stoneVariants:Vein[],trees:Tree[]};
 const chunk=(v:number)=>Math.floor(v/16);
 const field=(x:number,y:number,z:number)=>(x*5+z)*17+y;
@@ -123,6 +124,8 @@ export class BetaPopulation {
     if(this.addStoneVariants)for(const id of [134,135])for(let n=0;n<2;n++){
       const v=vein(rock,id,18,52);
       v.y+=8;
+      // Widen just the cross section: keep the same centers, RNG draws and attempts.
+      v.radiusScale=STONE_VARIANT_RADIUS_SCALE;
       stoneVariants.push(v);
     }
     const rng=this.rng(cx,cz,0x6272616e63686573n);
@@ -167,8 +170,8 @@ export class BetaPopulation {
       yield;
     }
     const intersects=(v:Vein)=>{
-      const reach=8+3*v.size/16;
-      const radius=.5+v.size/16;
+      const radius=(.5+v.size/16)*(v.radiusScale??1);
+      const reach=7.5+v.size/8+radius;
       return (from===0&&to===128||v.y+5+radius>=from&&v.y+1-radius<to)&&
         Math.abs(v.x-(x0+7.5))<reach&&Math.abs(v.z-(z0+7.5))<reach;
     };
@@ -198,7 +201,7 @@ export class BetaPopulation {
     const wx=Math.sin(v.theta)*v.size/8,wz=Math.cos(v.theta)*v.size/8;
     for(let i=0;i<=v.size;i++){
       const f=i/v.size,x=v.x+mix(wx,-wx,f),y=v.y+mix(v.dy1,v.dy2,f),z=v.z+mix(wz,-wz,f);
-      const r=(1+(Math.sin(Math.PI*f)+1)*v.shape[i]*v.size/16)/2;
+      const r=(1+(Math.sin(Math.PI*f)+1)*v.shape[i]*v.size/16)/2*(v.radiusScale??1);
       for(let a=Math.max(x0,Math.floor(x-r));a<=Math.min(x0+15,Math.floor(x+r));a++){
         const dx=((a+.5-x)/r)**2;
         for(let b=Math.max(1,from,Math.floor(y-r));b<=Math.min(127,to-1,Math.floor(y+r));b++){
@@ -218,7 +221,7 @@ export class BetaPopulation {
     const sine=veinSines(v.size),zSquares=this.zSquares;
     for(let i=0;i<=v.size;i++){
       const f=i/v.size,x=v.x+mix(wx,-wx,f),y=v.y+mix(v.dy1,v.dy2,f),z=v.z+mix(wz,-wz,f);
-      const r=(1+sine[i]*v.shape[i]*v.size/16)/2;
+      const r=(1+sine[i]*v.shape[i]*v.size/16)/2*(v.radiusScale??1);
       const xa=Math.max(x0,Math.floor(x-r)),xb=Math.min(x0+15,Math.floor(x+r));
       const za=Math.max(z0,Math.floor(z-r)),zb=Math.min(z0+15,Math.floor(z+r));
       const ya=Math.max(1,from,Math.floor(y-r)),yb=Math.min(127,to-1,Math.floor(y+r));
