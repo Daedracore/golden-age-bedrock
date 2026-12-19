@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 import json
+import os
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -37,19 +38,22 @@ def unpack_preview(archive, save):
 
 def main():
     preview, = (ROOT / "build/releases").glob("*-Nether-Preview.mctemplate")
+    seed = int(os.environ.get("GOLDENROCK_PORTAL_TEST_SEED", "1024"))
+    assert -(1 << 63) <= seed < (1 << 63)
     with TemporaryDirectory(prefix="goldenrock-portable-nether-") as scratch:
         server = build.get_bds(Path(scratch))
         name = "PortableNetherPreview"
         save = server / "worlds" / name
         save.mkdir(parents=True)
         unpack_preview(preview, save)
-        (save / "level.dat").write_bytes(build.metadata(1024, name))
+        (save / "level.dat").write_bytes(build.metadata(seed, name))
         bp = save / "behavior_packs/BP"
         walk_probe_assets(bp, "phased", stream_windows=False)
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
-            runtime.write("\n" + (HERE / "beta-nether-preview-round-trip.js").read_text())
+            runtime.write(f"\nconst MULTISEED_PORTAL_SEED = {json.dumps(str(seed))};\n")
+            runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
         (server / "server.properties").write_text(
-            f"level-name={name}\nlevel-seed=1024\nallow-cheats=true\nonline-mode=false\n"
+            f"level-name={name}\nlevel-seed={seed}\nallow-cheats=true\nonline-mode=false\n"
             "server-port=19440\nserver-portv6=19441\ncontent-log-file-enabled=true\n"
             "difficulty=normal\ntick-distance=4\n"
         )
