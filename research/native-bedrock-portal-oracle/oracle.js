@@ -53,6 +53,7 @@ async function scenario(test) {
     }
     throw Error("No engine dimension change "+JSON.stringify({source,position:player.location,dimension:player.dimension.id,portal:hasPortal(d,p)}));
   };
+  const cooldown=async(d,p)=>{player.teleport(pos(p,.5,0,2.5),{dimension:d});await delay(320);};
   const isNear=(a,b)=>Math.abs(a.x-b.x)<4&&Math.abs(a.y-b.y)<4&&Math.abs(a.z-b.z)<4;
   try {
     // Source A scales to (-16.06, 84, 17.19). The nearer horizontal candidate is too high.
@@ -67,11 +68,38 @@ async function scenario(test) {
     log("TWO CANDIDATES",{aLanding,horizontalCloser,overallCloser,chosen:isNear(aLanding,overallCloser)?"better 3D match":"better XZ match"});
     // Separate fake player setup (one source at a time is re-used, not a direct crossing).
     // Clearing contact for at least 15 seconds prevents a previous portal cooldown contaminating the next measurement.
-    player.teleport(pos(b,.5,0,2.5),{dimension:over});
-    await delay(320);
+    await cooldown(over,b);
     const bLanding=await travel(over,b,hell,1/8);
     log("CONVERGENCE",{a,b,aLanding,bLanding,shared:isNear(aLanding,bLanding)});
-    log("ORACLE PASS",{signedReuse:true,usedNativePortalBlocks:true});
+    const usedFrame=isNear(bLanding,overallCloser)?overallCloser:horizontalCloser;
+    await cooldown(hell,usedFrame);
+    const returnLanding=await travel(hell,usedFrame,over,8);
+    log("RETURN",{usedFrame,returnLanding,chosen:isNear(returnLanding,b)?"B":isNear(returnLanding,a)?"A":"some other landing"});
+
+    // One existing portal within each horizontal axis's 128 bound, but outside a circle of radius 128.
+    const caseWide={x:2401,y:84,z:2401}, wideCandidate={x:400,y:84,z:395};
+    await prepareAndIgnite(hell,wideCandidate,"groracle:wide_candidate");
+    await prepareAndIgnite(over,caseWide,"groracle:wide_source");
+    await cooldown(over,caseWide);
+    const wide=await travel(over,caseWide,hell,1/8);
+    log("WIDE SEARCH",{source:caseWide,wideCandidate,landing:wide,reused:isNear(wide,wideCandidate)});
+
+    // A sole active decoy outside 128 on X. Check the real arrival for newly written purple blocks.
+    const caseCreate={x:5601,y:86,z:-3601}, outside={x:833,y:86,z:-451};
+    await prepareAndIgnite(hell,outside,"groracle:outer_decoy");
+    await prepareAndIgnite(over,caseCreate,"groracle:new_source");
+    await cooldown(over,caseCreate);
+    const made=await travel(over,caseCreate,hell,1/8);
+    const at={x:Math.floor(made.x),y:Math.floor(made.y),z:Math.floor(made.z)};
+    const purple=[];
+    for(let x=-3;x<=3;x++)for(let y=-2;y<=3;y++)for(let z=-3;z<=3;z++){
+      const cell=pos(at,x,y,z);
+      if(cell.y>=0&&cell.y<=127&&hasPortal(hell,cell))purple.push(cell);
+    }
+    const createdNew=!isNear(made,outside)&&purple.length>=6;
+    log("NEW FRAME",{source:caseCreate,existingOutside:outside,landing:made,createdNew,purple});
+    check(createdNew,"No native auto-created frame was found by the traveller");
+    log("ORACLE PASS",{signedReuse:true,usedNativePortalBlocks:true,createdNew});
   }finally{
     for(const id of leases)if(manager.hasTickingArea(id))manager.removeTickingArea(id);
   }
@@ -81,4 +109,4 @@ register("grwalk","native_portal_oracle",test=>{
     log("ORACLE ERROR",String(error));
     test.fail(String(error));
   });
-}).structureName("grwalk:marker").maxTicks(2200);
+}).structureName("grwalk:marker").maxTicks(3600);
