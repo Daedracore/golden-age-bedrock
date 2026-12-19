@@ -8,6 +8,7 @@ import shutil
 import struct
 from zipfile import ZipFile, ZIP_DEFLATED
 from uuid import UUID, uuid5
+from nether_preview_packaging import PREVIEW_LABEL, preview_enabled
 
 
 def nbt_name(value):
@@ -77,10 +78,17 @@ def package(addon,ready,destination,preview=False):
     version=versions[0]
     assert versions[1]==version
     label=".".join(map(str,version))
-    base=f"Goldenrock-{label}"
+    is_nether_preview=preview_enabled()
+    if is_nether_preview:
+        # Prevent accidentally repackaging a retail addon under a preview label.
+        for entry in ("behavior_packs/BP/manifest.json", "resource_packs/RP/manifest.json"):
+            assert PREVIEW_LABEL in json.loads(assets[entry])["header"]["name"]
+    suffix="-Nether-Preview" if is_nether_preview else ""
+    base=f"Goldenrock-{label}{suffix}"
     template_version=[version[0],version[1],max(version[2],1)]
     template_label=".".join(map(str,template_version))
-    title=f"Goldenrock {template_label} - New World"
+    title=(f"Goldenrock {template_label} - {PREVIEW_LABEL}" if is_nether_preview
+           else f"Goldenrock {template_label} - New World")
     # Windows can reject a newer version of a template sharing the same import UUID.
     # Salt the template only; existing worlds continue to use the same BP/RP IDs.
     fingerprint=hashlib.sha256(addon.read_bytes()).hexdigest()
@@ -93,10 +101,12 @@ def package(addon,ready,destination,preview=False):
                   "uuid":header_id,"allow_random_seed":True},
         "modules":[{"type":"world_template","version":template_version,"uuid":module_id}],
     }
-    shutil.copyfile(addon,destination/f"{base}.mcaddon")
-    if preview:
-        preview_addon(addon,destination/f"{base}-Preview-Settings.mcaddon")
-    path=destination/f"Goldenrock-{template_label}-New-World.mctemplate"
+    if not is_nether_preview:
+        shutil.copyfile(addon,destination/f"{base}.mcaddon")
+        if preview:
+            preview_addon(addon,destination/f"{base}-Preview-Settings.mcaddon")
+    template_suffix=suffix or "-New-World"
+    path=destination/f"Goldenrock-{template_label}{template_suffix}.mctemplate"
     with ZipFile(ready) as world, ZipFile(path,"w",ZIP_DEFLATED) as template:
         raw=world.read("level.dat")
         template.writestr("level.dat",patch_metadata(raw,title,True))
@@ -114,6 +124,10 @@ def package(addon,ready,destination,preview=False):
         header=json.loads(template.read("manifest.json"))["header"]
         assert header["allow_random_seed"] and not header["lock_template_options"]
         assert header["name"] == title and header["base_game_version"] == [1,26,70]
+    # The Nether preview is only for a fresh world, not for installing over a save.
+    if is_nether_preview:
+        print(path)
+        return
     # Keep the prebuilt world as a separate fallback, never as the setup template.
     with ZipFile(ready) as world, ZipFile(destination/f"{base}-Prebuilt.mcworld","w",ZIP_DEFLATED) as out:
         out.writestr("level.dat",patch_metadata(world.read("level.dat"),f"Goldenrock {label} - Prebuilt",False))
