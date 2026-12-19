@@ -37,7 +37,8 @@ let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, 
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true, splitPopulation=false;
 const discoverWritableFrontier=true, guardedReveal=true;
-let adaptiveArrivalBudget=true, arrivalRadius=7, compactArrivalQueue=false;
+// Preserve the tested 225-chunk symmetric arrival footprint when capacity allows.
+let adaptiveArrivalBudget=true, arrivalRadius=7;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -913,14 +914,14 @@ async function revealWithTerrain(d,p,center,arrive,progress){
     }));
     const needs=q=>q.intent==='full'?!done(q.x,q.z):!isVisible(q.x,q.z);
     const start=system.currentTick;
-    let budget=WARM_BUDGET, lastProgress=start, ready=-1, pending=plan;
+    let budget=WARM_BUDGET, lastProgress=start, ready=-1;
+    const pending=plan;
     const target=plan.length;
     while(pending.some(needs)){
       const tick=system.currentTick;
       if(!p.isValid||p.dimension.id!=='minecraft:overworld'){abandonActive();return false;}
       if(tick%8===0){
-        if(compactArrivalQueue)pending=pending.filter(needs);
-        const count=target-(compactArrivalQueue?pending.length:pending.filter(needs).length);
+        const count=target-pending.filter(needs).length;
         if(count>ready){ready=count;lastProgress=tick;}
         progress(ready,target);
       }
@@ -933,7 +934,7 @@ async function revealWithTerrain(d,p,center,arrive,progress){
     }
     const entry=scanLanding(d,x,z,0)??oceanLanding(d,center);
     if(!entry||!near(x,z,0,0,1).every(q=>done(q.x,q.z)))throw Error('Arrival ground is not ready');
-    return await arrive(entry,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-began,radius,adaptiveArrivalBudget,compactArrivalQueue,budget,smoothTick,maxChunkCount:world.tickingAreaManager?.maxChunkCount});
+    return await arrive(entry,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-began,radius,adaptiveArrivalBudget,budget,smoothTick,maxChunkCount:world.tickingAreaManager?.maxChunkCount});
   },arrivalRadius,4);
 }
 async function enter(p,input,fresh=false) {
