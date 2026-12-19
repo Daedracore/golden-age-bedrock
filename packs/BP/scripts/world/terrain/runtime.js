@@ -36,6 +36,7 @@ const LEAD_ID='grlive:lead';
 let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, uniformDensityCells=true, cameraStripEnabled=false;
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true, splitPopulation=false;
+const discoverWritableFrontier=true;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -466,6 +467,44 @@ function planStreamWindows(d,focus,safety){
     });
   }catch(e){log('Stream window skipped: '+e);}
 }
+function sweepWritableHorizon(d,anchor,cx,cz,look,offer){
+  let sweep=anchor.horizonSweep;
+  if(!sweep||sweep.cx!==cx||sweep.cz!==cz){
+    sweep={cx,cz,ring:5,cursor:0,occupied:false,empty:0,after:0,ready:new Map()};
+    anchor.horizonSweep=sweep;
+  }
+  const tick=system.currentTick;
+  if(tick>=sweep.after){
+    const stop=time()+2;
+    // Spread discovery across ticks; the engine's writable frontier sets the distance.
+    for(let probes=0;probes<24&&time()<stop;probes++){
+      const r=sweep.ring,span=2*r,i=sweep.cursor,edge=Math.floor(i/span),along=i%span;
+      const dx=edge===0?along-r:edge===1?r:edge===2?r-along:-r;
+      const dz=edge===0?-r:edge===1?along-r:edge===2?r:r-along;
+      const x=cx+dx,z=cz+dz,key=x+','+z;
+      if(loaded(d,x,z)){
+        sweep.occupied=true;
+        if(!isVisible(x,z))sweep.ready.set(key,{x,z});
+      }else sweep.ready.delete(key);
+      if(++sweep.cursor===span*4){
+        sweep.empty=sweep.occupied?0:sweep.empty+1;
+        sweep.ring++;
+        sweep.cursor=0;
+        sweep.occupied=false;
+        if(sweep.empty===2){
+          sweep.ring=5;sweep.empty=0;sweep.after=tick+20;
+          break;
+        }
+      }
+    }
+  }
+  for(const [key,q] of sweep.ready){
+    if(isVisible(q.x,q.z)){sweep.ready.delete(key);continue;}
+    const dx=q.x-cx,dz=q.z-cz,r=Math.max(Math.abs(dx),Math.abs(dz));
+    const facing=(dx*look.x+dz*look.z)/Math.hypot(dx,dz);
+    offer(q,340+r*18-facing*28,'surface');
+  }
+}
 function view(d) {
   const locations=new Map();
   const offer=(p,score,requested)=>{
@@ -537,10 +576,11 @@ function view(d) {
     }
     const heading=anchor?.farLook??{x:0,z:0};
     if(shouldAim)focus??={cx,cz,hx:vx||vz?vx:heading.x,hz:vx||vz?vz:heading.z,lookX:heading.x,lookZ:heading.z,moving:!!(vx||vz)};
+    if(discoverWritableFrontier&&shouldAim&&anchor&&testHorizonRadius===4)sweepWritableHorizon(d,anchor,cx,cz,heading,offer);
     const rect=streamWindowsEnabled?horizonWindow.held?.rect:undefined;
     if(rect)for(let x=rect.x0;x<=rect.x1;x++)for(let z=rect.z0;z<=rect.z1;z++){
       const r=Math.max(Math.abs(x-cx),Math.abs(z-cz));
-      if(r>=(rect.camera?2:5)&&r<=9&&!isVisible(x,z))offer({x,z},rect.camera?150+r*5:1000+r*24,'surface');
+      if(r>=(rect.camera?2:5)&&!isVisible(x,z))offer({x,z},rect.camera?150+r*5:1000+r*24,'surface');
     }
     if(stagedWriter()&&testHorizonRadius>4){
       const look=heading;
