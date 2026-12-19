@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aperture, frameAboveFloor, framePoint, isFrame, litFrameAt } from
+import { aperture, canRelightFrame, frameAboveFloor, frameAroundOpening, framePoint, isFrame, litFrameAt } from
     "../../packs/BP/scripts/world/beta-nether/portal-frame.ts";
 import type { GridPoint, PortalFrame } from "../../packs/BP/scripts/world/beta-nether/portal-frame.ts";
 
@@ -47,3 +47,21 @@ for (const axis of ["x", "z"] as const) {
         assert.equal(litFrameAt(framePoint(frame, 1, 0), read, PORTAL), undefined);
     });
 }
+
+test("can repair a partial portal, but not a broken rim, obstructed opening or unreadable chunk", () => {
+    const frame = { origin: { x: 6, y: 42, z: -17 }, axis: "z" as const };
+    const { cells, read, set } = mockFrame(frame);
+    set(0, 0, PORTAL);
+    const otherOpening = framePoint(frame, 1, 0);
+    assert.equal(isFrame(frame, read, PORTAL), false);
+    assert.equal(canRelightFrame(frame, read, PORTAL), true);
+    assert.deepEqual(frameAroundOpening(otherOpening, read, PORTAL), frame);
+    set(1, 1, "minecraft:water");
+    assert.equal(canRelightFrame(frame, read, PORTAL), false);
+    set(1, 1, AIR);
+    cells.delete(key(framePoint(frame, 1, 1)));
+    assert.equal(canRelightFrame(frame, read, PORTAL), false);
+    set(1, 1, AIR);
+    set(-1, 1, AIR);
+    assert.equal(canRelightFrame(frame, read, PORTAL), false);
+});
