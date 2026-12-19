@@ -170,8 +170,10 @@ register("grwalk", "nether_template", (test) => {
             const source = { dimension: ID, origin: { x: -129, y: 81, z: 137 }, axis: "x" };
             const first = await previewRoundTrip(test, p, source,
                 { x: -17, y: 81, z: 17 }, "minecraft:netherrack", { frontier: true });
-            await previewRoundTrip(test, p, { dimension: ID, origin: { x: 32, y: 81, z: 137 }, axis: "x" },
+            const second = { dimension: ID, origin: { x: 32, y: 81, z: 137 }, axis: "x" };
+            await previewRoundTrip(test, p, second,
                 { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnFrame: source });
+            world.setDynamicProperty("grprobe:nether_catalog_reopen", JSON.stringify({ second, first, source }));
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" },
                 { x: 160, y: 81, z: 31 }, "minecraft:oak_planks");
             log("NETHER TEMPLATE PASS");
@@ -182,3 +184,44 @@ register("grwalk", "nether_template", (test) => {
         } finally { bootstrap = false; }
     })();
 }).structureName("grwalk:marker").maxTicks(3000);
+
+register("grwalk", "nether_catalog_reopen", (test) => {
+    bootstrap = true;
+    const p = test.spawnSimulatedPlayer({ x: 0, y: 1, z: 0 }, "NetherCatalogReopenedVisitor");
+    p.setGameMode(GameMode.Survival);
+    void (async () => {
+        try {
+            const { second, first, source } = JSON.parse(world.getDynamicProperty("grprobe:nether_catalog_reopen"));
+            if (selectedBetaTerrainSeed()?.toString() !== "1024") throw new Error("Saved Beta seed was not restored");
+            const beta = world.getDimension(ID);
+            await previewLease(beta, previewChunkAt(second.origin), 1, async () => {
+                for (const point of previewAperture(second)) {
+                    if (previewBlock(beta, point) !== BETA_PORTAL_BLOCK) {
+                        throw new Error("Originally unpaired second entrance was not saved");
+                    }
+                }
+                p.teleport(previewInside(second.origin), { dimension: beta });
+            });
+            await waitPreview(p, BETA_NETHER);
+            const nether = p.dimension;
+            const cell = nearbyPreviewAperture(nether, p);
+            const actual = previewLitFrame(cell, (position) => previewBlock(nether, position), BETA_PORTAL_BLOCK);
+            if (JSON.stringify(actual) !== JSON.stringify(first)) {
+                throw new Error("Reopened save built an alternative instead of reusing the shared frame");
+            }
+            for (let i = 0; i < 6; i++) await wait();
+            p.teleport(previewInside(cell), { dimension: nether });
+            await waitPreview(p, ID);
+            const back = previewCell(p.location);
+            if (Math.abs(back.x - source.origin.x) > 2 ||
+                Math.abs(back.z - source.origin.z) > 2 || back.y !== source.origin.y) {
+                throw new Error("Reopened portal chose a different Overworld return");
+            }
+            log("NETHER CATALOG REOPEN PASS " + JSON.stringify({ second, actual, back }));
+            test.succeed();
+        } catch (error) {
+            log("ERROR NETHER CATALOG REOPEN " + String(error) + " " + error.stack);
+            test.fail(String(error));
+        } finally { bootstrap = false; }
+    })();
+}).structureName("grwalk:marker").maxTicks(1100);
