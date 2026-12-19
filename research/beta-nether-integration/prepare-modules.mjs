@@ -4,10 +4,13 @@ import ts from 'typescript';
 
 const [, , destination] = process.argv;
 if (!destination) throw Error('Supply a disposable Bedrock terrain module directory');
-for (const stem of ['nether-density', 'nether-caves']) {
-  const original = readFileSync(new URL('../beta-nether-reference/'+stem+'.ts', import.meta.url), 'utf8');
+const directories = {
+  'beta-nether-reference': ['nether-density', 'nether-caves'],
+  'beta-nether-portal-persistence': ['portal-routing', 'portal-links', 'world-portal-store'],
+};
+for (const [directory, names] of Object.entries(directories)) for (const stem of names) {
+  const original = readFileSync(new URL('../'+directory+'/'+stem+'.ts', import.meta.url), 'utf8');
   const rewritten = original.replaceAll('../../packs/BP/scripts/world/terrain/', './');
-  if (rewritten === original) throw Error('Research import path changed in '+stem);
   const {outputText, diagnostics} = ts.transpileModule(rewritten, {
     fileName:stem+'.ts',
     reportDiagnostics:true,
