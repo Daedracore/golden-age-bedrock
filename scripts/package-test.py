@@ -78,6 +78,8 @@ def pack(kind):
                 for dep in re.findall(rb"""["'](\.[^"']+\.js)["']""", data):
                     assert posixpath.normpath(posixpath.join(posixpath.dirname(path), dep.decode())) in files, dep
         assert manifest["modules"][1]["entry"] in files
+        runtime = files["scripts/world/terrain/runtime.js"]
+        assert b"writerBench" not in runtime and b"grlive:writerbench" not in runtime, "Writer benchmark must stay test-only"
         # Native Overworld feature overrides are replaced by generator stages.
         for path in list(files):
             if path.startswith(("features/", "feature_rules/")):
