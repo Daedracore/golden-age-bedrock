@@ -2,7 +2,11 @@
 import { Direction, ItemStack, GameMode } from '@minecraft/server';
 import { prepareNetherArea, findDryFrame, netherChunkArea } from './nether-write.js';
 
-const TEST_NETHER = 'goldenrock:probe_nether';
+import { BETA_NETHER, portalDestinationHint } from './portal-routing.js';
+import { createPortalStore } from './world-portal-store.js';
+
+const TEST_NETHER = BETA_NETHER;
+const portalStore = createPortalStore(world,'grprobe:nether_links');
 const PORTAL = 'goldenrock:probe_portal';
 const DWELL_TICKS = 20;
 const SOURCES = [{ x:-129,y:81,z:137 },{ x:257,y:81,z:249 }];
@@ -10,7 +14,7 @@ const relative = (p, dx=0, dy=0, dz=0) => ({x:p.x+dx,y:p.y+dy,z:p.z+dz});
 const sameBlock = (a,b) => a.x===b.x&&a.y===b.y&&a.z===b.z;
 const stand = p => relative(p,.5,0,1.5);
 const inside = p => relative(p,.5,0,.5);
-const hintFor = p => ({ x:Math.floor(p.x/8), y:p.y, z:Math.floor(p.z/8) });
+const hintFor = p => portalDestinationHint(asFrame(ID,p)).near;
 const blockAt = (d,p) => d.getBlock(p)?.typeId;
 const writeAt = (d,p,id) => d.getBlock(p).setType(id);
 const isBedrock = (d,p) => blockAt(d,p)==='minecraft:bedrock';
@@ -117,6 +121,7 @@ async function travel(test,p,seed,source,expectedHint,ordinal){
     const naturalFloor=blockAt(nether,relative(target,0,-1,1));
     buildFrame(nether,target,true);
     if(!safeEntry(nether,target))throw Error('Generated Nether portal has no safe standing spot');
+    portalStore.connect(asFrame(ID,source),asFrame(TEST_NETHER,target));
     if(!p.tryTeleport(stand(target),{dimension:nether,checkForBlocks:true})||p.dimension.id!==nether.id)
       throw Error('Native Nether teleport rejected generated landing');
     const there={...p.location};
@@ -162,3 +167,109 @@ register('grwalk','nether_integration',test=>{
     test.fail(String(error));
   });
 }).structureName('grwalk:marker').maxTicks(3200);
+
+// New server process and new player identity; no in-memory prior fixture state.
+async function replayPersistedTrip(player, origin, ordinal) {
+  const source=asFrame(ID,origin);
+  const target=portalStore.lookup(source);
+  if(!target||target.dimension!==TEST_NETHER)throw Error('Saved destination is missing after server reboot');
+  const beta=world.getDimension(ID), nether=world.getDimension(TEST_NETHER), manager=world.tickingAreaManager;
+  const releases=[];
+  try{
+    releases.push(await reserve(manager,beta,frameBox(origin),'grprobe:replay_beta_'+ordinal));
+    releases.push(await reserve(manager,nether,frameBox(target.origin),'grprobe:replay_nether_'+ordinal));
+    if(frameStatus(source)!=='valid'||frameStatus(target)!=='valid')throw Error('A saved frame is missing');
+    if(!isBedrock(nether,{x:target.origin.x,y:127,z:target.origin.z}))throw Error('Saved Nether roof was not loaded');
+    player.teleport(inside(origin),{dimension:beta});
+    const there=await crossPersisted(player,source);
+    if(!sameBlock(there.origin,target.origin))throw Error('Reopened trip did not reuse its persisted Nether frame');
+    player.teleport(inside(there.origin),{dimension:nether});
+    const back=await crossPersisted(player,there);
+    if(!sameBlock(back.origin,origin)||!sameBlock(player.location,stand(origin))) {
+      throw Error('Reopened round trip did not reach its original Beta frame');
+    }
+    log('PERSISTED NETHER TRIP PASS '+JSON.stringify({player:player.name, source, target, back}));
+  }finally{
+    stepOut(player);
+    for(const release of releases.reverse())release();
+  }
+}
+
+function asFrame(dimension,origin){return {dimension,origin,axis:'x'};}
+function frameBox(origin){return {from:relative(origin,-4,-2,-4),to:relative(origin,4,4,4)};}
+function stepOut(player) {
+  if(player.isValid)player.teleport({x:0,y:151,z:0},{dimension:world.getDimension('overworld')});
+}
+
+function frameStatus(frame){
+  let status='valid';
+  try {
+    const d=world.getDimension(frame.dimension);
+    frameCells(frame.origin,(p,edge)=>{
+      const block=blockAt(d,p);
+      if(block===undefined){status='unavailable';return false;}
+      if(block!==(edge?'minecraft:obsidian':PORTAL))status='broken';
+    });
+  } catch {
+    return 'unavailable';
+  }
+  return status;
+}
+async function crossPersisted(player,source){
+  await dwell(player,world.getDimension(source.dimension),source.origin,DWELL_TICKS);
+  const link=portalStore.inspect(source,frameStatus);
+  if(link.kind!=='ready')throw Error('Saved link not available: '+link.kind);
+  const target=link.frame, worldTarget=world.getDimension(target.dimension);
+  if(!safeEntry(worldTarget,target.origin)||
+      !player.tryTeleport(stand(target.origin),{dimension:worldTarget,checkForBlocks:true})||
+      player.dimension.id!==target.dimension){
+    throw Error('Could not use the verified persisted link');
+  }
+  return target;
+}
+
+async function rebootMain(test){
+  const player=test.spawnSimulatedPlayer({x:0,y:1,z:0},'SeededNetherReopen',GameMode.Survival);
+  bootstrap=true;
+  try {
+    await replayPersistedTrip(player,SOURCES[0],0);
+    await replayPersistedTrip(player,SOURCES[1],1);
+    const a=asFrame(ID,SOURCES[0]), c=asFrame(ID,SOURCES[1]);
+    const b=portalStore.lookup(a), d=portalStore.lookup(c);
+    const retained=portalStore.inspect(a,()=> 'unavailable');
+    if(retained.kind!=='unavailable'||!portalStore.lookup(a))throw Error('An unobserved endpoint was removed');
+    const nether=world.getDimension(TEST_NETHER);
+    const release=await reserve(world.tickingAreaManager,nether,frameBox(b.origin),'grprobe:replay_break');
+    try{
+      if(frameStatus(b)!=='valid')throw Error('Cannot break a frame that was not loaded');
+      writeAt(nether,relative(b.origin,-1,1),'minecraft:air');
+      const result=portalStore.inspect(a,frameStatus);
+      if(result.kind!=='broken'||portalStore.lookup(a)||portalStore.lookup(b))
+        throw Error('Loaded broken frame was not unlinked in both directions');
+      if(!sameBlock(portalStore.lookup(c).origin,d.origin)||
+          !sameBlock(portalStore.lookup(d).origin,c.origin))throw Error('An unrelated link changed');
+    }finally{release();}
+  } finally {
+    bootstrap=false;
+    stepOut(player);
+  }
+  log('PORTAL LINKS REOPEN PASS two signed pairs, original returns, and isolated broken-pair removal');
+}
+
+function checkRemovalAfterRestart(){
+  const removed=asFrame(ID,SOURCES[0]), retained=asFrame(ID,SOURCES[1]), other=portalStore.lookup(retained);
+  if(portalStore.lookup(removed)||!other||!sameBlock(portalStore.lookup(other).origin,retained.origin))
+    throw Error('Reciprocal removal did not survive the second restart');
+  log('PORTAL LINKS REMOVAL REOPEN PASS');
+}
+
+function registerPersistenceTest(name,work){
+  register('grwalk',name,test=>{
+    Promise.resolve().then(()=>work(test)).then(()=>test.succeed(),error=>{
+      log('ERROR NETHER PERSISTENCE '+error+' '+error.stack);
+      test.fail(String(error));
+    });
+  }).structureName('grwalk:marker').maxTicks(1000);
+}
+registerPersistenceTest('nether_reopen',rebootMain);
+registerPersistenceTest('nether_reopen_removal',checkRemovalAfterRestart);
