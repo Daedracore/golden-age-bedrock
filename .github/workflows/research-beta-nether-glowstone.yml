@@ -20,3 +20,12 @@ jobs:
           python3 "$p/get_reference_client.py" "$cache/beta.jar"
           javac -cp "$cache/beta.jar" -d "$cache" "$p/GlowstoneReference.java"
           java -Xmx1g -cp "$cache:$cache/beta.jar" GlowstoneReference
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Check TypeScript planner on independently generated terrain
+        run: |
+          npx tsc --noEmit --strict --skipLibCheck --module NodeNext --target es2023 --types node research/beta-nether-glowstone/glowstone.test.ts
+          node --experimental-strip-types --import ./tests/mocks/register.mjs --test research/beta-nether-glowstone/glowstone.test.ts
