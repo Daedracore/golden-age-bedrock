@@ -140,7 +140,7 @@ async function mechMain(test){
     log('NETHER MECHANICS EVAPORATION PASS '+JSON.stringify({customUse,waterChanges:m.waterChanges,
       inventory:bucket.typeId,source:false,fizzCall:m.fizzCall,steamCall:m.steamCall}));
 
-    const placedNativeBed=await place(over,nativeBed,'minecraft:red_bed');
+    const placedNativeBed=await place(over,nativeBed,'minecraft:bed');
     check(await waitFor(()=>mechBedPair(over,nativeBed).length===2),'Native bed placement failed '+placedNativeBed);
     const nativePair=mechBedPair(over,nativeBed),beforeExpl=m.explosions.length;
     const usedNative=await useBed(over,nativePair[0]);
@@ -156,7 +156,7 @@ async function mechMain(test){
     check(oldSpawn&&oldSpawn.dimension===over.id,'Cannot force the independent respawn control');
     for(const [i,half] of ['foot','head'].entries()){
       const origin=mechNetherBeds[i];
-      const placed=await place(nether,origin,'minecraft:red_bed');
+      const placed=await place(nether,origin,'minecraft:bed');
       check(await waitFor(()=>mechBedPair(nether,origin).length===2),'Nether bed placement failed '+placed);
       const pair=mechBedPair(nether,origin);
       const at=pair.find(b=>Boolean(nether.getBlock(b).permutation.getState('head_piece_bit'))===(half==='head'));
