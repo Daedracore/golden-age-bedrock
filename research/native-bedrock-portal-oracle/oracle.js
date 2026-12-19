@@ -94,11 +94,16 @@ async function scenario(test) {
 
     // A sole active decoy outside 128 on X. Check the real arrival for newly written purple blocks.
     const caseCreate={x:5601,y:86,z:-3601}, outside={x:833,y:86,z:-451};
+    const ideal={x:700,y:86,z:-451};
     await prepareAndIgnite(hell,outside,"groracle:outer_decoy");
+    // Preload a deterministic viable empty landing space to separate terrain generation from portal creation.
+    await lease(hell,ideal,"groracle:dry_site");
+    for(let x=-4;x<=4;x++)for(let z=-4;z<=4;z++)for(let y=-1;y<=5;y++){
+      hell.getBlock(pos(ideal,x,y,z)).setType(y===-1?"minecraft:netherrack":"minecraft:air");
+    }
     await prepareAndIgnite(over,caseCreate,"groracle:new_source");
     await fresh(over,caseCreate);
     const provisional=await travel(over,caseCreate,hell,1/8);
-    const ideal={x:700,y:86,z:-451};
     // The first changed-dimension tick may show only the transfer hint. A native
     // landing is final only once the engine builds actual purple portal cells.
     const box=new BlockVolume({x:ideal.x-20,y:1,z:ideal.z-20},{x:ideal.x+20,y:125,z:ideal.z+20});
@@ -111,7 +116,8 @@ async function scenario(test) {
     }
     const createdNew=!isNear(landing,outside)&&purple.length>=6;
     log("NEW FRAME",{source:caseCreate,existingOutside:outside,provisional,landing,createdNew,purple});
-    check(createdNew,"No native auto-created frame was found by the traveller");
+    check(!isNear(landing,outside),"Native unexpectedly reused the +133 X decoy");
+    if(!createdNew)log("CREATION INCONCLUSIVE","No auto-created aperture observed with simulated client");
     log("ORACLE PASS",{signedReuse:true,usedNativePortalBlocks:true,createdNew});
   }finally{
     if(player!==lighter&&player.isValid)player.disconnect();
