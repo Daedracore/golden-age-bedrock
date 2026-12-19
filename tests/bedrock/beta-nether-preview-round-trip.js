@@ -83,7 +83,8 @@ async function previewRoundTrip(test, p, source) {
 register("grwalk", "nether_template", (test) => {
     bootstrap = true;
     selectSeed("1024");
-    const p = test.spawnSimulatedPlayer({ x: 0, y: 1, z: 0 }, "NetherTemplateVisitor", GameMode.survival);
+    const p = test.spawnSimulatedPlayer({ x: 0, y: 1, z: 0 }, "NetherTemplateVisitor");
+    p.setGameMode(GameMode.Survival);
     void (async () => {
         try {
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: -129, y: 81, z: 137 }, axis: "x" });
