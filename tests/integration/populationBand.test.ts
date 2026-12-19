@@ -12,7 +12,7 @@ test('bounded population exactly composes both bands in either order',()=>{
     for(const seed of [0n,-1623774494n,918247736932172523n,-351748306235158001n]){
         const terrain=new BetaTerrain(seed,true,true),caves=new BetaCaves(seed,true);
         const full=new BetaPopulation(seed,terrain,true,false);
-        const bounded=new BetaPopulation(seed,terrain,true,true,true);
+        const bounded=new BetaPopulation(seed,terrain,true,true,true,true);
         for(const [x,z] of [[0,0],[-1,0],[0,-1],[-1,-1],[1,2],[4,-5],[-12,14],[120301,-77794]]){
             const carved=caves.carve(x,z,terrain.surface(x,z));
             const want=full.populate(x,z,carved.slice()),upper=carved.slice(),lower=carved.slice();
