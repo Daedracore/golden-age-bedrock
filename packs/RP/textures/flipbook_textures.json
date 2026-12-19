@@ -140,5 +140,11 @@
             31
         ],
         "blend_frames": false
+    },
+    {
+        "flipbook_texture": "textures/blocks/portal",
+        "atlas_tile": "goldenrock_beta_portal",
+        "ticks_per_frame": 1,
+        "blend_frames": false
     }
 ]
