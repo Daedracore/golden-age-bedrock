@@ -2,11 +2,10 @@
 from pathlib import Path
 from queue import Empty, Queue
 from threading import Thread
-from urllib.request import Request, urlopen
 from zipfile import ZipFile, ZIP_DEFLATED
+from bds_download import download_bds_layer
 from world_version import enable_test_settings
 from terrain_walk_check import late_join_probe_assets, walk_probe_assets
-import hashlib
 import json
 import os
 import re
@@ -75,16 +74,8 @@ def get_bds(work):
         return run_dir
     # This pinned amd64 image layer carries the exact Bedrock server and stock assets.
     # Verify its content-address before unpacking; never ship the server with the world.
-    scope = "https://auth.docker.io/token?service=registry.docker.io&scope=repository:mbentley/minecraft:pull"
-    with urlopen(scope, timeout=25) as reply:
-        token = json.load(reply)["token"]
-    blob = f"https://registry-1.docker.io/v2/mbentley/minecraft/blobs/sha256:{LAYER}"
     tar = work / "bds-layer.tar.gz"
-    with urlopen(Request(blob, headers={"Authorization": f"Bearer {token}"}), timeout=90) as reply, tar.open("wb") as out:
-        shutil.copyfileobj(reply, out)
-    with tar.open("rb") as f:
-        if hashlib.file_digest(f, "sha256").hexdigest()!=LAYER:
-            raise RuntimeError("Bedrock server download checksum mismatch.")
+    download_bds_layer(LAYER, tar)
     with tarfile.open(tar) as source:
         source.extractall(work, members=(m for m in source if m.name.startswith("opt/minecraft/")), filter="data")
     return work / "opt/minecraft"
