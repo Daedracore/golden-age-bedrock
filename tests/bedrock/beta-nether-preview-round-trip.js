@@ -2,7 +2,7 @@
 import { Direction, GameMode, ItemStack } from "@minecraft/server";
 import { BETA_PORTAL_BLOCK } from "../beta-nether/portal-controller.js";
 import { frameRim } from "../beta-nether/portal-landing.js";
-import { aperture as previewAperture, framePoint as previewFramePoint } from "../beta-nether/portal-frame.js";
+import { aperture as previewAperture, framePoint as previewFramePoint, litFrameAt as previewLitFrame } from "../beta-nether/portal-frame.js";
 import { BETA_NETHER, portalDestinationHint } from "../beta-nether/portal-routing.js";
 import { chunkAt as previewChunkAt, withWritableRegion as previewLease } from "../beta-nether/region-lease.js";
 
@@ -28,6 +28,47 @@ function nearbyPreviewAperture(d, p) {
         if (previewBlock(d, cell) === BETA_PORTAL_BLOCK) return cell;
     }
     throw new Error("Arrival is not beside a generated portal");
+}
+
+async function repairPreviewPortal(test, player, d, center) {
+    const originCell = nearbyPreviewAperture(d, player);
+    const frame = previewLitFrame(originCell, (position) => previewBlock(d, position), BETA_PORTAL_BLOCK);
+    if (!frame) throw new Error("Blast test needs an intact destination frame");
+    const cells = [...previewAperture(frame)];
+    const remnant = d.getBlock(cells[0]).permutation;
+    player.addEffect("resistance", 240, { amplifier: 4, showParticles: false });
+    let struck = false;
+    const control = world.beforeEvents.explosion.subscribe((event) => {
+        if (event.dimension.id !== BETA_NETHER) return;
+        const before = event.getImpactedBlocks().filter((block) => block.typeId === BETA_PORTAL_BLOCK);
+        if (before.length === 0) return;
+        event.setImpactedBlocks([before[0]]);
+        struck = true;
+    });
+    try {
+        d.createExplosion({ x: center.x + .5, y: center.y + .5, z: center.z + .5 }, 4,
+            { breaksBlocks: true, causesFire: false });
+        for (let i = 0; i < 10; i++) await wait();
+    } finally { world.beforeEvents.explosion.unsubscribe(control); }
+    if (!struck || cells.some((cell) => previewBlock(d, cell) === BETA_PORTAL_BLOCK)) {
+        throw new Error("A partial native blast left portal remnants");
+    }
+    // Restore one stale cell like the previous retail build left behind.
+    d.getBlock(cells[0]).setPermutation(remnant);
+    player.teleport(previewInside(frame.origin), { dimension: d, rotation: { x: 89, y: 0 } });
+    player.stopUsingItem();
+    player.stopInteracting();
+    for (let i = 0; i < 24; i++) await wait();
+    const floor = previewFramePoint(frame, 0, -1);
+    const slot = player.selectedSlotIndex;
+    player.getComponent("minecraft:inventory").container.setItem(slot, new ItemStack("minecraft:flint_and_steel"));
+    player.useItemInSlotOnBlock(slot, test.relativeBlockLocation(floor), Direction.Up, { x: .5, y: 1, z: .5 });
+    for (let i = 0; i < 12; i++) await wait();
+    if (!cells.every((cell) => previewBlock(d, cell) === BETA_PORTAL_BLOCK)) {
+        throw new Error("Flint and Steel could not repair a single leftover portal cell");
+    }
+    log("NETHER PORTAL REPAIR PASS " + JSON.stringify({ frame, clearedRemnants: true, restoredCells: 6 }));
+    return frame.origin;
 }
 
 async function previewRoundTrip(test, p, source, goal, floorMaterial) {
@@ -69,9 +110,37 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial) {
     if (!["minecraft:netherrack", "minecraft:gravel", "minecraft:soul_sand"].includes(floor)) {
         throw new Error("Nether arrival must be naturally supported: " + floor);
     }
-    const backThrough = nearbyPreviewAperture(nether, p);
+    let backThrough = nearbyPreviewAperture(nether, p);
     for (let i = 0; i < 6; i++) await wait();
     if (p.dimension.id !== BETA_NETHER) throw new Error("Portal arrival bounced");
+    if (source.axis === "x") {
+        // Force one attempted step far beyond the generated area while the void
+        // chunk is writable. The controller must return Survival players to dry
+        // ground, not silently succeed because an unloaded teleport never ran.
+        const ahead = { x: location.x + 160.5, y: location.y, z: location.z + .5 };
+        await previewLease(nether, previewChunkAt(ahead), 0, async () => {
+            if (previewBlock(nether, { ...ahead, y: 127 }) !== "minecraft:air") {
+                throw new Error("Frontier fixture needs unfinished void");
+            }
+            if (!p.tryTeleport(ahead, { dimension: nether, checkForBlocks: true }) ||
+                Math.abs(p.location.x - ahead.x) > 1) throw new Error("Frontier fixture did not reach the void");
+            const crossing = system.currentTick;
+            let returnedAfterTicks;
+            for (let tick = 0; tick < 6; tick++) {
+                await wait();
+                if (Math.abs(p.location.x - location.x) < 2) {
+                    returnedAfterTicks = system.currentTick - crossing;
+                    break;
+                }
+            }
+            const returnedToDry = previewCell(p.location);
+            if (p.dimension.id !== BETA_NETHER ||
+                Math.abs(returnedToDry.x - location.x) > 1 || Math.abs(returnedToDry.z - location.z) > 1 ||
+                returnedToDry.y < location.y - 1) throw new Error("Survival crossed the unfinished Nether frontier");
+            log("NETHER FRONTIER PASS " + JSON.stringify({ started: ahead, dry: returnedToDry, returnedAfterTicks }));
+        });
+    }
+    if (source.axis === "x") backThrough = await repairPreviewPortal(test, p, nether, backThrough);
     p.teleport(previewInside(backThrough), { dimension: nether });
     await waitPreview(p, ID);
     const returned = previewCell(p.location);
