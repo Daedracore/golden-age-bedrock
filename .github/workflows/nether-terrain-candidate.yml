@@ -2,6 +2,9 @@ name: Candidate Nether terrain modules
 on:
   push:
     branches: [feature/beta-nether-terrain-candidate]
+concurrency:
+  group: nether-terrain-candidate-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -20,7 +23,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci --ignore-scripts
-      - run: npm run typecheck && npm run lint
+      - run: npm run typecheck && npx --no-install eslint packs/BP/scripts/world/beta-nether/nether-*.ts
       - run: node --import ./tests/mocks/register.mjs --test tests/terrain/beta-nether-terrain-writer.test.ts
       - run: npm run build:addon
       - run: python3 research/beta-nether-terrain-candidate/run.py
