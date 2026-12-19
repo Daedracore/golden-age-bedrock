@@ -904,8 +904,16 @@ function oceanLanding(d,center){
   return {x:a.x+.5,y:a.y+1,z:a.z+.5};
 }
 async function revealWithTerrain(d,p,center,arrive,progress){
-  const {x,z}=center;
-  return holdStartArea(d,center,async(radius)=>{
+  const began=system.currentTick;
+  const entry=await holdStartArea(d,center,async()=>{
+    await construct(d,near(center.x,center.z,0,0,1),900,WARM_BUDGET,(count,total)=>progress(count,total));
+    const {x,z}=center;
+    return (x===0&&z===0?landingForSeed(d,savedSeed()):scanLanding(d,x,z))??oceanLanding(d,center);
+  });
+  if(!entry)throw Error('Arrival ground is not ready');
+  if(!p.isValid||p.dimension.id!=='minecraft:overworld')return false;
+  const x=coord(entry.x),z=coord(entry.z);
+  return holdStartArea(d,{x,z},async(radius)=>{
     const plan=near(x,z,0,0,radius).map(q=>({
       ...q,intent:Math.max(Math.abs(q.x-x),Math.abs(q.z-z))<=2?'full':'surface'
     }));
@@ -927,9 +935,8 @@ async function revealWithTerrain(d,p,center,arrive,progress){
       step(d,plan,budget);
       await wait();
     }
-    const landing=(x===0&&z===0?landingForSeed(d,savedSeed()):scanLanding(d,x,z))??oceanLanding(d,center);
-    if(!landing||!near(coord(landing.x),coord(landing.z),0,0,1).every(q=>done(q.x,q.z)))throw Error('Arrival ground is not ready');
-    return await arrive(landing,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-start,radius,adaptiveArrivalBudget,budget,smoothTick,maxChunkCount:world.tickingAreaManager?.maxChunkCount});
+    if(!near(x,z,0,0,1).every(q=>done(q.x,q.z)))throw Error('Arrival ground is not ready');
+    return await arrive(entry,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-began,radius,adaptiveArrivalBudget,budget,smoothTick,maxChunkCount:world.tickingAreaManager?.maxChunkCount});
   },arrivalRadius,4);
 }
 async function enter(p,input,fresh=false) {
