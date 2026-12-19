@@ -33,3 +33,35 @@ export function* coalesce(blocks) {
     yield {id,x,y,z,x1:x1-1,y1:y1-1,z1:z1-1};
   }
 }
+
+export const EXPLICIT_AIR = 255;
+
+// Fill stone-dense slabs once; then patch exceptions instead of drawing hundreds of stone islands around every ore and cave.
+export function* baseAndPatch(blocks) {
+  const edits=blocks.slice();
+  const size=16;
+  let first=-1;
+  for(let low=0;low<128;low+=size){
+    let stone=0;
+    for(let x=0;x<16;x++)for(let y=low;y<low+size;y++){
+      const start=index(x,y,0);
+      for(let z=0;z<16;z++)if(blocks[start+z]===1)stone++;
+    }
+    if(stone>=.65*size*256){
+      if(first<0)first=low;
+      for(let x=0;x<16;x++)for(let y=low;y<low+size;y++){
+        const start=index(x,y,0);
+        for(let z=0;z<16;z++){
+          const i=start+z,id=blocks[i];
+          edits[i]=id===1?0:id===0?EXPLICIT_AIR:id;
+        }
+      }
+    }else if(first>=0){
+      yield {id:1,x:0,y:first,z:0,x1:15,y1:low-1,z1:15};
+      first=-1;
+    }
+    yield;
+  }
+  if(first>=0)yield {id:1,x:0,y:first,z:0,x1:15,y1:127,z1:15};
+  yield* coalesce(edits);
+}

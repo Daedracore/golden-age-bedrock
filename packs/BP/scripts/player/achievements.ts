@@ -14,7 +14,6 @@ import { BETA_HOSTILE_TYPES, BH_CAKE_ID, BH_CRAFTING_TABLE_ID } from "../policy/
 const ACHIEVEMENT_SWEEP_INTERVAL_TICKS = 100;
 
 const ACH = Object.freeze({
-    TAKING_INVENTORY: "inv",
     GETTING_WOOD: "wood",
     BENCHMARKING: "bench",
     TIME_TO_STRIKE: "sword",
@@ -35,7 +34,6 @@ const ACH = Object.freeze({
 type AchievementKey = typeof ACH[keyof typeof ACH];
 
 const INVENTORY_ACHIEVEMENT_KEYS: readonly AchievementKey[] = Object.freeze([
-    ACH.TAKING_INVENTORY,
     ACH.GETTING_WOOD,
     ACH.BENCHMARKING,
     ACH.TIME_TO_STRIKE,
@@ -51,7 +49,6 @@ const INVENTORY_ACHIEVEMENT_KEYS: readonly AchievementKey[] = Object.freeze([
 ]);
 
 const PARENTS: Readonly<Partial<Record<AchievementKey, AchievementKey>>> = Object.freeze({
-    [ACH.GETTING_WOOD]: ACH.TAKING_INVENTORY,
     [ACH.BENCHMARKING]: ACH.GETTING_WOOD,
     [ACH.TIME_TO_STRIKE]: ACH.BENCHMARKING,
     [ACH.TIME_TO_FARM]: ACH.BENCHMARKING,
@@ -69,7 +66,6 @@ const PARENTS: Readonly<Partial<Record<AchievementKey, AchievementKey>>> = Objec
 });
 
 const TITLES: Readonly<Record<AchievementKey, string>> = Object.freeze({
-    [ACH.TAKING_INVENTORY]: "Taking Inventory",
     [ACH.GETTING_WOOD]: "Getting Wood",
     [ACH.BENCHMARKING]: "Benchmarking",
     [ACH.TIME_TO_STRIKE]: "Time to Strike!",
@@ -116,12 +112,6 @@ class AchievementSystem {
                 this.openUI(sender);
             } else if (msg === "!achievements reset") {
                 this.resetAchievements(sender);
-            }
-        });
-
-        eventBus.onPlayerSpawn((ev) => {
-            if (ev.initialSpawn) {
-                this.grant(ev.player, ACH.TAKING_INVENTORY);
             }
         });
 
@@ -198,7 +188,6 @@ class AchievementSystem {
         const inv = invComp?.container;
         if (!inv) return;
 
-        this.grant(player, ACH.TAKING_INVENTORY);
 
         let hasLog = false;
         let hasLeather = false;

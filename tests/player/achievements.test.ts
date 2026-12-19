@@ -21,7 +21,6 @@ import { mockPlayers } from "../mocks/minecraftServer.js";
  * child stays unwritten because its parent has not landed yet. Nothing here proves a toast.
  */
 const ACH = Object.freeze({
-    TAKING_INVENTORY: "inv",
     GETTING_WOOD: "wood",
     BENCHMARKING: "bench",
     TIME_TO_STRIKE: "sword",
@@ -108,24 +107,17 @@ describe("Beta achievements", () => {
         resetMocks();
     });
 
-    it("grants the root only on a first join, and the log beyond it only once the root is there", () => {
-        const player = makePlayer(["minecraft:oak_log"]);
+    it("starts quietly and grants Getting Wood for the first log", () => {
+        const player = makePlayer();
 
         join(player, false);
-        assert.equal(unlocked(player, ACH.TAKING_INVENTORY), false, "a respawn is not the first join");
-
-        breakBlock(player, "minecraft:oak_log");
-        assert.equal(
-            unlocked(player, ACH.GETTING_WOOD),
-            false,
-            "the log sits behind the inventory achievement, which nothing has granted yet"
-        );
-
         join(player);
-        assert.equal(unlocked(player, ACH.TAKING_INVENTORY), true);
+        assert.equal(player.messagesSent.length, 0, "no achievement is announced on arrival");
+        assert.equal(unlocked(player, "inv"), false);
+        assert.equal(unlocked(player, ACH.GETTING_WOOD), false);
 
         breakBlock(player, "minecraft:oak_log");
-        assert.equal(unlocked(player, ACH.GETTING_WOOD), true, "and the same break lands on an unlocked parent");
+        assert.equal(unlocked(player, ACH.GETTING_WOOD), true, "wood is the root achievement");
 
         const announced = player.messagesSent.length;
         breakBlock(player, "minecraft:oak_log");
@@ -157,7 +149,7 @@ describe("Beta achievements", () => {
 
         // Every row here is behind at least one parent, and each one lands in the pass that read it.
         const earned = [
-            ACH.TAKING_INVENTORY, ACH.GETTING_WOOD, ACH.BENCHMARKING, ACH.TIME_TO_STRIKE,
+            ACH.GETTING_WOOD, ACH.BENCHMARKING, ACH.TIME_TO_STRIKE,
             ACH.TIME_TO_FARM, ACH.TIME_TO_MINE, ACH.COW_TIPPER, ACH.BAKE_BREAD, ACH.THE_LIE,
             ACH.GETTING_UPGRADE, ACH.HOT_TOPIC, ACH.ACQUIRE_HARDWARE, ACH.ON_A_RAIL
         ];
@@ -197,17 +189,16 @@ describe("Beta achievements", () => {
         // trigger: each attempt is made with the conditions the module tests for, and none lands.
         const player = makePlayer(["minecraft:iron_ingot"]);
 
-        breakBlock(player, "minecraft:oak_log");
+        breakBlock(player, "minecraft:stone");
         killHostile(player);
         fallWithRider(player);
 
-        assert.equal(unlocked(player, ACH.GETTING_WOOD), false, "a log with no inventory achievement");
+        assert.equal(unlocked(player, ACH.GETTING_WOOD), false, "stone does not earn Getting Wood");
         assert.equal(unlocked(player, ACH.MONSTER_HUNTER), false, "a kill with no sword");
         assert.equal(unlocked(player, ACH.WHEN_PIGS_FLY), false, "a pig fall with no leather");
 
         runSweep();
 
-        assert.equal(unlocked(player, ACH.TAKING_INVENTORY), true, "the pass still grants the root it can see");
         assert.equal(
             unlocked(player, ACH.ACQUIRE_HARDWARE),
             false,
@@ -219,21 +210,22 @@ describe("Beta achievements", () => {
         const player = makePlayer();
         join(player);
 
+        breakBlock(player, "minecraft:oak_log");
         chat(player, "!ach");
         const listing = player.messagesSent.join("\n");
         assert.ok(
-            listing.includes("Getting Wood") && listing.includes("Need: Getting Wood"),
-            "a child whose parent has landed is shown as reachable, and a grandchild names the parent it waits on"
+            listing.includes("[✔] Getting Wood") && listing.includes("[ ] Benchmarking") && !listing.includes("Taking Inventory"),
+            "wood is marked earned and opens Benchmarking without an inventory achievement"
         );
 
         chat(player, "!achievements reset");
-        assert.equal(unlocked(player, ACH.TAKING_INVENTORY), false, "the reset clears every flag");
+        assert.equal(unlocked(player, ACH.GETTING_WOOD), false, "the reset clears the earned root");
 
         const before = player.messagesSent.length;
         chat(player, "!ach");
         const afterReset = player.messagesSent.slice(before).join("\n");
         assert.ok(
-            afterReset.includes("Need: Taking Inventory"),
+            afterReset.includes("[ ] Getting Wood") && afterReset.includes("Need: Getting Wood"),
             "and the list shows the root as missing again, which it was not before the reset"
         );
     });
@@ -243,7 +235,7 @@ describe("Beta achievements", () => {
         join(player);
 
         const allKeys = [
-            ACH.TAKING_INVENTORY, ACH.GETTING_WOOD, ACH.BENCHMARKING,
+            ACH.GETTING_WOOD, ACH.BENCHMARKING,
             ACH.TIME_TO_STRIKE, ACH.TIME_TO_FARM, ACH.TIME_TO_MINE,
             ACH.GETTING_UPGRADE, ACH.COW_TIPPER, ACH.BAKE_BREAD,
             ACH.THE_LIE, ACH.DELICIOUS_FISH, ACH.HOT_TOPIC,
