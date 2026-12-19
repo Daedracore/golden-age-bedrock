@@ -95,7 +95,11 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
             if (previewBlock(beta, cell) !== BETA_PORTAL_BLOCK) throw new Error("Genuine Flint and Steel did not light this frame");
         }
     });
+    const portalWaitStarted = system.currentTick;
     await waitPreview(p, BETA_NETHER);
+    if (expected.frontier) {
+        log("NETHER FIRST ARRIVAL TICKS " + JSON.stringify({ mode: livePopulationMode, ticks: system.currentTick - portalWaitStarted }));
+    }
     const nether = p.dimension;
     const location = previewCell(p.location);
     const hint = portalDestinationHint(source).near;
@@ -149,7 +153,10 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
             log("NETHER FRONTIER PASS " + JSON.stringify({ started: ahead, dry: returnedToDry, returnedAfterTicks }));
         });
     }
-    if (expected.frontier) backThrough = await repairPreviewPortal(test, p, nether, backThrough);
+    if (expected.frontier) {
+        backThrough = await repairPreviewPortal(test, p, nether, backThrough);
+        if (livePopulationMode === "enabled") await previewNaturalPopulation(p, nether);
+    }
     p.teleport(previewInside(backThrough), { dimension: nether });
     await waitPreview(p, ID);
     const returned = previewCell(p.location);
@@ -226,6 +233,37 @@ async function previewStreamFairness(test, host, expectation) {
     }));
 }
 
+async function previewNaturalPopulation(player, d) {
+    const evidence = globalThis.goldenrockNativePopulationEvidence;
+    const lightAt = (p) => {
+        try { return d.getBlock(p)?.getLightLevel() ?? 0; }
+        catch { return 0; }
+    };
+    const lava = (p) => ["minecraft:lava", "minecraft:flowing_lava"].includes(previewBlock(d, p));
+    const around = (p) => [
+        { ...p, y: p.y - 1 }, { ...p, x: p.x + 1 }, { ...p, x: p.x - 1 },
+        { ...p, z: p.z + 1 }, { ...p, z: p.z - 1 },
+    ];
+    // No manufactured terrain or source at these locations: these are runtime
+    // writes belonging to the normal fresh chunks streamed around the traveller.
+    for (let ticks = 0; ticks < 750; ticks++) {
+        await wait();
+        if (ticks % 10 !== 0) continue;
+        const glow = evidence.find((p) => p.kind === "glowstone" && around(p).some((q) =>
+            previewBlock(d, q) === "minecraft:air" && lightAt(q) > 0));
+        const spring = evidence.find((p) => p.kind === "spring" && p.y > 31 && lava(p) && around(p).some(lava));
+        if (glow && spring) {
+            const foot = previewCell(player.location);
+            if (lava(foot) || !["minecraft:bedrock", "minecraft:air"].includes(
+                previewBlock(d, { ...foot, y: 127 }))) throw new Error("Native population interfered with the traveller");
+            log("NETHER NATURAL POPULATION PASS " + JSON.stringify({ glow, spring, ticks, placements: evidence.length }));
+            return;
+        }
+    }
+    throw new Error("No naturally placed upper flow and light in allotted time; observed " +
+        JSON.stringify(evidence.reduce((counts, p) => ({ ...counts, [p.kind]: (counts[p.kind] ?? 0) + 1 }), {})));
+}
+
 async function previewNetherPopulation() {
     const d = world.getDimension(BETA_NETHER);
     const spring = { x: -503, y: 80, z: 521, kind: "spring", replaces: "air" };
@@ -257,6 +295,7 @@ async function previewNetherPopulation() {
 register("grwalk", "nether_template", (test) => {
     bootstrap = true;
     selectSeed("1024");
+    globalThis.goldenrockNativePopulationEvidence = [];
     const p = test.spawnSimulatedPlayer({ x: 0, y: 1, z: 0 }, "NetherTemplateVisitor");
     p.setGameMode(GameMode.Survival);
     void (async () => {
@@ -277,4 +316,4 @@ register("grwalk", "nether_template", (test) => {
             test.fail(String(error));
         } finally { bootstrap = false; }
     })();
-}).structureName("grwalk:marker").maxTicks(3000);
+}).structureName("grwalk:marker").maxTicks(4200);

@@ -50,7 +50,15 @@ def main():
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
             expectation = os.environ.get("GOLDENROCK_STREAM_FAIRNESS_FIXTURE", "")
             runtime.write("\nconst streamFairnessExpectation = " + json.dumps(expectation) + ";\n")
+            population = os.environ.get("GOLDENROCK_LIVE_POPULATION_PROOF", "")
+            runtime.write("\nconst livePopulationMode = " + json.dumps(population) + ";\n")
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
+        if population == "enabled":
+            writer = bp / "scripts/world/beta-nether/nether-population-bridge.js"
+            compiled = writer.read_text()
+            line = '        target.setType(p.kind === "spring" ? "minecraft:flowing_lava" : "minecraft:glowstone");'
+            assert compiled.count(line) == 1
+            writer.write_text(compiled.replace(line, line + "\n        globalThis.goldenrockNativePopulationEvidence?.push(p);"))
         (server / "server.properties").write_text(
             f"level-name={name}\nlevel-seed=1024\nallow-cheats=true\nonline-mode=false\n"
             "server-port=19440\nserver-portv6=19441\ncontent-log-file-enabled=true\n"

@@ -11,10 +11,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        expectation: [fair]
+        population: [enabled, control]
     env:
       GOLDENROCK_NETHER_PREVIEW: "1"
-      GOLDENROCK_STREAM_FAIRNESS_FIXTURE: ${{ matrix.expectation }}
+      GOLDENROCK_STREAM_FAIRNESS_FIXTURE: "fair"
+      GOLDENROCK_LIVE_POPULATION_PROOF: ${{ matrix.population }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +30,9 @@ jobs:
           python-version: "3.12"
       - run: npm ci --ignore-scripts
       - run: npm run check
+      - name: Use the identical pre-population runtime for the control
+        if: matrix.population == 'control'
+        run: git show f6fd7be14aa4047349bc7a1fbb0ac09494e00b48:packs/BP/scripts/world/beta-nether/nether-region.ts > packs/BP/scripts/world/beta-nether/nether-region.ts
       - name: Build just the seed-neutral template
         run: |
           # Give this independent acceptance pipeline its own version range.
