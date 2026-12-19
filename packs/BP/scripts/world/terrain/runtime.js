@@ -37,7 +37,7 @@ let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, 
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true, splitPopulation=false;
 const discoverWritableFrontier=true, guardedReveal=true;
-let adaptiveArrivalBudget=true, arrivalRadius=7;
+let adaptiveArrivalBudget=true, arrivalRadius=7, compactArrivalQueue=false;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -913,25 +913,27 @@ async function revealWithTerrain(d,p,center,arrive,progress){
     }));
     const needs=q=>q.intent==='full'?!done(q.x,q.z):!isVisible(q.x,q.z);
     const start=system.currentTick;
-    let budget=WARM_BUDGET, lastProgress=start, ready=-1;
-    while(plan.some(needs)){
+    let budget=WARM_BUDGET, lastProgress=start, ready=-1, pending=plan;
+    const target=plan.length;
+    while(pending.some(needs)){
       const tick=system.currentTick;
       if(!p.isValid||p.dimension.id!=='minecraft:overworld'){abandonActive();return false;}
       if(tick%8===0){
-        const count=plan.filter(q=>!needs(q)).length;
+        if(compactArrivalQueue)pending=pending.filter(needs);
+        const count=target-(compactArrivalQueue?pending.length:pending.filter(needs).length);
         if(count>ready){ready=count;lastProgress=tick;}
-        progress(ready,plan.length);
+        progress(ready,target);
       }
       if(tick-lastProgress>240){abandonActive();throw Error('Arrival terrain stopped making progress. Staying in the staging world.');}
       if(adaptiveArrivalBudget&&system.currentTick%4===0){
         budget=smoothTick>60?Math.max(6,budget-4):smoothTick>53?Math.max(8,budget-2):Math.min(28,budget+2);
       }
-      step(d,plan,budget);
+      if(pending.length)step(d,pending,budget);
       await wait();
     }
     const entry=scanLanding(d,x,z,0)??oceanLanding(d,center);
     if(!entry||!near(x,z,0,0,1).every(q=>done(q.x,q.z)))throw Error('Arrival ground is not ready');
-    return await arrive(entry,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-began,radius,adaptiveArrivalBudget,budget,smoothTick,maxChunkCount:world.tickingAreaManager?.maxChunkCount});
+    return await arrive(entry,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-began,radius,adaptiveArrivalBudget,compactArrivalQueue,budget,smoothTick,maxChunkCount:world.tickingAreaManager?.maxChunkCount});
   },arrivalRadius,4);
 }
 async function enter(p,input,fresh=false) {
