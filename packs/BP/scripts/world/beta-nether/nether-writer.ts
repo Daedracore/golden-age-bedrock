@@ -14,11 +14,7 @@ export interface NetherWriteProgress {
   readonly remaining: number;
 }
 
-/**
- * One resumable writer for one phase of one chunk. The owner runs rigid across
- * the entire reserved region, then gravel across the region, then lava.
- * Completion here is not a chunk-ready mark, landing decision, or save commit.
- */
+/** A chunk phase cursor; the owner sequences rigid, gravel and lava across the region. */
 export class NetherChunkPhaseWriter {
   private cursor = 0;
   private readonly boxes: readonly NetherVolume[];
