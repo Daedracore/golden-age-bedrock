@@ -37,7 +37,7 @@ let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, 
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true, splitPopulation=false;
 const discoverWritableFrontier=true, guardedReveal=true;
-let adaptiveArrivalBudget=true, arrivalRadius=7, compactArrivalQueue=false;
+let adaptiveArrivalBudget=true, arrivalRadius=7, compactArrivalQueue=false, slicedPopulationSources=false;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -128,7 +128,7 @@ function core() {
   if(typeof seed!=='string') return;
   if(!generator){
     const value=BigInt(seed), terrain=new BetaTerrain(value,useCache,uniformDensityCells,hoistedNoiseAxis), caves=new BetaCaves(value,useCache);
-    const population=new BetaPopulation(value,terrain,true,fastVeins);
+    const population=new BetaPopulation(value,terrain,true,fastVeins,slicedPopulationSources);
     generator=(x,z)=>population.populate(x,z,caves.carve(x,z,terrain.surface(x,z)));
     cooperative=function*(x,z,profile,from=0,to=128,carved){
       if(!carved){
@@ -933,7 +933,7 @@ async function revealWithTerrain(d,p,center,arrive,progress){
     }
     const entry=scanLanding(d,x,z,0)??oceanLanding(d,center);
     if(!entry||!near(x,z,0,0,1).every(q=>done(q.x,q.z)))throw Error('Arrival ground is not ready');
-    return await arrive(entry,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-began,radius,adaptiveArrivalBudget,compactArrivalQueue,budget,smoothTick,maxChunkCount:world.tickingAreaManager?.maxChunkCount});
+    return await arrive(entry,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-began,radius,adaptiveArrivalBudget,slicedPopulationSources,compactArrivalQueue,budget,smoothTick,peakPlanStep,maxChunkCount:world.tickingAreaManager?.maxChunkCount});
   },arrivalRadius,4);
 }
 async function enter(p,input,fresh=false) {
