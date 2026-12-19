@@ -1,0 +1,19 @@
+name: Native Bedrock portal oracle
+on:
+  push:
+    branches: [research/native-bedrock-portal-oracle]
+permissions:
+  contents: read
+jobs:
+  oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:addon
+      - run: python3 research/native-bedrock-portal-oracle/run.py
