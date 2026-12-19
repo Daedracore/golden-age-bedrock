@@ -99,13 +99,27 @@ async function mechMain(test){
     return used;
   };
   const useBed=async(d,at)=>{
-    p.teleport(probeStand(at),{dimension:d,rotation:{x:30,y:180}});
-    // A previous simulated use can retain the normal item-use cooldown.
+    // Aim at the top surface while standing directly over the requested half.
+    p.teleport(probePos(at,.5,1,.5),{dimension:d,rotation:{x:89,y:0}});
     p.stopUsingItem();
     p.stopInteracting();
     await probeDelay(24);
-    mechSlot(p).setItem(0,undefined);
-    return p.interactWithBlock(test.relativeBlockLocation(at),Direction.Up);
+    p.selectedSlotIndex=0;
+    const inv=mechSlot(p),start=m.events.length,coord=test.relativeBlockLocation(at);
+    const seen=()=>m.events.slice(start).some(e=>e.dimension===d.id&&probeEqual(e.position,at));
+    inv.setItem(0,undefined);
+    const ray=p.interact();
+    if(await waitFor(seen,4))return {mode:'empty-hand ray',ray};
+    p.stopInteracting();
+    const direct=p.interactWithBlock(coord,Direction.Up);
+    if(await waitFor(seen,4))return {mode:'empty-hand relative',ray,direct};
+    p.stopInteracting();
+    await probeDelay(20);
+    // Inert held item still uses the bed normally, but exercises the input
+    // path that reliably dispatches a before-event for simulated clients.
+    inv.setItem(0,new ItemStack('minecraft:stick'));
+    const item=p.useItemInSlotOnBlock(0,coord,Direction.Up,{x:.5,y:.5,z:.5});
+    return {mode:await waitFor(seen,4)?'inert-held-item relative':'no observed interaction',ray,direct,item};
   };
   const check=(condition,message)=>{if(!condition)throw Error(message+' '+JSON.stringify({
     events:m.events,explosions:m.explosions,bedChanges:m.bedChanges,waterChanges:m.waterChanges,
@@ -145,11 +159,11 @@ async function mechMain(test){
     const nativePair=mechBedPair(over,nativeBed),beforeExpl=m.explosions.length;
     const usedNative=await useBed(over,nativePair[0]);
     await probeDelay(10);
-    check(usedNative&&nativePair.every(at=>mechIsBed(over.getBlock(at)))&&m.explosions.length===beforeExpl,
+    check(usedNative.mode!=='no observed interaction'&&nativePair.every(at=>mechIsBed(over.getBlock(at)))&&m.explosions.length===beforeExpl,
       'Native bed did not remain after interaction');
     check(m.events.some(row=>row.dimension===over.id&&(row.block==='minecraft:bed'||row.block.endsWith('_bed'))&&!row.cancelled),
       'Native bed interaction event was not observed');
-    log('NETHER MECHANICS NATIVE BED PASS');
+    log('NETHER MECHANICS NATIVE BED PASS '+JSON.stringify(usedNative));
 
     p.setSpawnPoint(spawnPosition);
     const oldSpawn=mechSpawn(p);
@@ -164,7 +178,7 @@ async function mechMain(test){
       m.activeBed=pair;
       const previous=m.bedChanges.length,priorExplosions=m.explosions.length;
       const used=await useBed(nether,at);
-      check(await waitFor(()=>m.bedChanges.length===previous+1),'No scoped '+half+' explosion; use result '+used);
+      check(await waitFor(()=>m.bedChanges.length===previous+1),'No scoped '+half+' explosion; use result '+JSON.stringify(used));
       await probeDelay(8);
       check(m.bedChanges.length===previous+1&&m.bedChanges[previous].half===half&&m.bedChanges[previous].ok,
         'Wrong or duplicate explosion for '+half);
@@ -173,6 +187,7 @@ async function mechMain(test){
       check(pair.every(b=>!mechIsBed(nether.getBlock(b))),'A bed half survived');
       check(JSON.stringify(mechSpawn(p))===JSON.stringify(oldSpawn),'The original respawn changed');
       m.activeBed=undefined;
+      log('NETHER MECHANICS '+half.toUpperCase()+' BED INPUT '+JSON.stringify(used));
     }
     check(nativePair.every(at=>mechIsBed(over.getBlock(at)))&&mechIsWater(over.getBlock(nativeWater)),
       'Overworld control was modified by a Nether action');
