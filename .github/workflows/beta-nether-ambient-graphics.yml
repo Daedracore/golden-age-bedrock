@@ -1,0 +1,37 @@
+name: Nether ambient research package comparison
+on:
+  push:
+    branches: [research/beta-nether-ambient-graphics]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --ignore-scripts
+      - name: Build control and opt-in candidate
+        run: |
+          export GOLDENROCK_NETHER_PREVIEW=1
+          npm run build:addon
+          cp build/Golden-Age.mcaddon build/ambient-control.mcaddon
+          GOLDENROCK_NETHER_AMBIENT_PROBE=1 python3 scripts/package-test.py
+          cp build/Golden-Age.mcaddon build/ambient-candidate.mcaddon
+          python3 tests/bedrock/beta-nether-ambient-package.py build/ambient-control.mcaddon build/ambient-candidate.mcaddon
+      - name: Reject non-preview activation
+        run: |
+          if GOLDENROCK_NETHER_AMBIENT_PROBE=1 python3 scripts/package-test.py > /tmp/ambient-probe.txt 2>&1; then
+            echo 'Ambient probe leaked into a regular pack'
+            exit 1
+          fi
+          grep -F 'The ambient probe requires a disposable Nether preview' /tmp/ambient-probe.txt

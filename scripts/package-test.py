@@ -4,7 +4,7 @@ from book import prepare_book
 from rocks import add_rocks
 from archive_assets import add_archive
 from atmosphere import add_atmosphere
-from nether_preview_packaging import PREVIEW_LABEL, preview_enabled, preview_pack_identity
+from nether_preview_packaging import PREVIEW_LABEL, preview_enabled, preview_pack_identity, apply_ambient_probe
 import hashlib
 import io, json, os, posixpath, re, zipfile
 
@@ -64,6 +64,7 @@ def pack(kind):
     manifest = json.loads(files["manifest.json"])
     if kind == "RP":
         add_atmosphere(files, manifest)
+        apply_ambient_probe(files, manifest)
     flavor = ""
     if preview_enabled():
         preview_pack_identity(manifest)
