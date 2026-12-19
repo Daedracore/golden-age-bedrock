@@ -6,10 +6,10 @@ import { NetherChunkPhaseWriter } from "./nether-writer.js";
 import { BETA_NETHER, BETA_OVERWORLD } from "./portal-routing.js";
 import { chunkAt, chunkRing, withWritableRegion, type ChunkPoint } from "./region-lease.js";
 import { type WithPortalRegion } from "./portal-transfer.js";
+import { INITIAL_NETHER_PORTAL_RADIUS } from "./portal-landing.js";
 import { startSurvivalFrontier } from "./survival-frontier.js";
 import { nextStreamRequest } from "./stream-fairness.js";
 
-const ARRIVAL_RADIUS = 1;
 const STREAM_RADIUS = 3;
 
 function chunkSlot({ x, z }: ChunkPoint) {
@@ -92,13 +92,15 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
         return generator;
     }
 
-    const withRegion: WithPortalRegion = (dimension, point, work, existingOnly = false) => useOrdered(async () => {
+    const withRegion: WithPortalRegion = (dimension, point, work,
+        { existingOnly = false, radius = INITIAL_NETHER_PORTAL_RADIUS } = {},
+    ) => useOrdered(async () => {
         const d = world.getDimension(dimension);
         const center = chunkAt(point);
-        return withWritableRegion(d, center, ARRIVAL_RADIUS, async () => {
+        return withWritableRegion(d, center, radius, async () => {
             if (!existingOnly) {
                 if (dimension === BETA_OVERWORLD) await prepareOverworld(d, center);
-                else await generateRegion(d, worldGenerator(), chunkRing(center, ARRIVAL_RADIUS));
+                else await generateRegion(d, worldGenerator(), chunkRing(center, radius));
             }
             return work(d);
         });

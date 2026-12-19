@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { framePoint, type GridPoint, type PortalFrame } from
     "../../packs/BP/scripts/world/beta-nether/portal-frame.js";
-import { canBuildPortal, frameRim, portalSites, safeStandingPoint } from
+import { canBuildPortal, frameRim, portalChunkBounds, portalSiteInside, portalSites, safeStandingPoint } from
     "../../packs/BP/scripts/world/beta-nether/portal-landing.js";
 
 const frame: PortalFrame = { origin: { x: -16, y: 40, z: 7 }, axis: "x" };
@@ -39,4 +39,33 @@ test("portal search preserves signed X/Z and stays inside the buildable height",
     assert.deepEqual(found[0], { origin: { ...hint, y: 123 }, axis: "x" });
     assert.ok(found.every(({ origin }) =>
         origin.y >= 2 && origin.y <= 123 && Math.abs(origin.x - hint.x) <= 1 && Math.abs(origin.z - hint.z) <= 1));
+});
+
+test("an outer dry landing is unavailable in three signed chunks wide, but valid after expanding", () => {
+    const hint = { x: -32, y: 40, z: -32 };
+    const outer = { axis: "x", origin: { x: -51, y: 40, z: -32 } } as const;
+    const inThree = portalChunkBounds(hint, 1);
+    const inFive = portalChunkBounds(hint, 2);
+    const floor = { x: -51, y: 39, z: -31 };
+    const sample = (b: ReturnType<typeof portalChunkBounds>) => (p: GridPoint) => {
+        if (p.x < b.minX || p.x > b.maxX || p.z < b.minZ || p.z > b.maxZ) return undefined;
+        if (key(p) === key(floor)) return "minecraft:netherrack";
+        if (p.x >= -52 && p.x <= -49 && p.z >= -33 && p.z <= -31 && p.y >= 39 && p.y <= 43) {
+            return "minecraft:air";
+        }
+        return "minecraft:obsidian";
+    };
+    assert.ok(!portalSiteInside(outer, inThree));
+    assert.ok(portalSiteInside(outer, inFive));
+    assert.ok(!canBuildPortal(outer, sample(inThree)));
+    assert.ok(canBuildPortal(outer, sample(inFive)));
+});
+
+test("a site on the seam needs both standing side and the whole rim to fit", () => {
+    const b = portalChunkBounds({ x: -32, y: 50, z: 15 }, 1);
+    assert.deepEqual(b, { minX: -48, maxX: -1, minZ: -16, maxZ: 31 });
+    assert.ok(portalSiteInside({ origin: { x: -3, y: 50, z: 29 }, axis: "x" }, b));
+    assert.ok(!portalSiteInside({ origin: { x: -2, y: 50, z: 29 }, axis: "x" }, b));
+    assert.ok(portalSiteInside({ origin: { x: -2, y: 50, z: 29 }, axis: "z" }, b));
+    assert.ok(!portalSiteInside({ origin: { x: -2, y: 50, z: 30 }, axis: "z" }, b));
 });
