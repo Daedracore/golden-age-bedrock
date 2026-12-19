@@ -1,0 +1,22 @@
+{
+  "format_version": "1.26.0",
+  "minecraft:client_biome": {
+    "description": {
+      "identifier": "goldenrock:beta_nether_climate"
+    },
+    "components": {
+      "minecraft:fog_appearance": {
+        "fog_identifier": "goldenrock:beta_nether_haze"
+      },
+      "minecraft:sky_color": {
+        "sky_color": "#180707"
+      },
+      "minecraft:atmosphere_identifier": {
+        "atmosphere_identifier": "goldenrock:beta_nether_scattering"
+      },
+      "minecraft:lighting_identifier": {
+        "lighting_identifier": "goldenrock:beta_nether_light"
+      }
+    }
+  }
+}
