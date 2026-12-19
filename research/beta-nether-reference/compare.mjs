@@ -42,4 +42,4 @@ for(const {gen,cx,cz,surface,carved} of earlier.reverse()){
   if(!Buffer.from(repeated).equals(carved))throw Error('Cave output depends on chunk order');
 }
 if(!carvedBlocks)throw Error('No cave blocks changed; capture set does not exercise carving.');
-console.log('NETHER PROTOTYPE PASS '+JSON.stringify({chunks:earlier.length,carvedBlocks,reverseOrder:true,bedrockCaps:true}));
+if (!process.exitCode) console.log('NETHER PROTOTYPE PASS '+JSON.stringify({chunks:earlier.length,carvedBlocks,reverseOrder:true,bedrockCaps:true}));
