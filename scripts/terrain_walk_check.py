@@ -94,6 +94,10 @@ register('grwalk','stream',test=>{
           }
           skyline.push({radius,total:ring.length,ready,writable});
         }
+        if(guardedReveal&&completeOuterRing&&world.tickingAreaManager?.maxChunkCount>=289&&skyline.find(r=>r.radius===8)?.writable!==64){
+          test.fail('The complete eighth arrival ring is missing despite sufficient native capacity');
+          system.clearRun(steps);return;
+        }
         const outer=fromPlayer.filter(q=>{
           const dx=q.x-cx,dz=q.z-cz,r=Math.max(Math.abs(dx),Math.abs(dz));
           const forward=-.5*dx+.8660254037844386*dz,side=Math.abs(.8660254037844386*dx+.5*dz);
