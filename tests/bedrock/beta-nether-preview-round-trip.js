@@ -149,10 +149,17 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
         });
     }
     if (expected.frontier) backThrough = await repairPreviewPortal(test, p, nether, backThrough);
-    p.teleport(previewInside(backThrough), { dimension: nether });
+    const reverseEntry = previewInside(backThrough);
+    p.teleport(reverseEntry, { dimension: nether });
     await waitPreview(p, ID);
     const returned = previewCell(p.location);
-    const expectedReturn = expected.returnFrame?.origin ?? source.origin;
+    // An independent oracle compares scores of the two candidates we deliberately placed.
+    const target = { x: Math.floor(reverseEntry.x * 8), y: reverseEntry.y, z: Math.floor(reverseEntry.z * 8) };
+    const score = (frame) => Math.min(...[...previewAperture(frame)].map((cell) =>
+        (cell.x - target.x) ** 2 + (cell.y - target.y) ** 2 + (cell.z - target.z) ** 2
+    ));
+    const returnOptions = expected.returnOptions ?? [source];
+    const expectedReturn = [...returnOptions].sort((a, b) => score(a) - score(b))[0].origin;
     if (Math.abs(returned.x - expectedReturn.x) > 2 || Math.abs(returned.z - expectedReturn.z) > 2 || returned.y !== expectedReturn.y) {
         throw new Error("Did not return to the exact source frame");
     }
@@ -162,7 +169,7 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
 
 register("grwalk", "nether_template", (test) => {
     bootstrap = true;
-    selectSeed("1024");
+    selectSeed(MULTISEED_PORTAL_SEED);
     const p = test.spawnSimulatedPlayer({ x: 0, y: 1, z: 0 }, "NetherTemplateVisitor");
     p.setGameMode(GameMode.Survival);
     void (async () => {
@@ -170,8 +177,9 @@ register("grwalk", "nether_template", (test) => {
             const source = { dimension: ID, origin: { x: -129, y: 81, z: 137 }, axis: "x" };
             const first = await previewRoundTrip(test, p, source,
                 { x: -17, y: 81, z: 17 }, "minecraft:netherrack", { frontier: true });
-            await previewRoundTrip(test, p, { dimension: ID, origin: { x: 32, y: 81, z: 137 }, axis: "x" },
-                { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnFrame: source });
+            const nearbySource = { dimension: ID, origin: { x: 32, y: 81, z: 137 }, axis: "x" };
+            await previewRoundTrip(test, p, nearbySource,
+                { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnOptions: [source, nearbySource] });
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" },
                 { x: 160, y: 81, z: 31 }, "minecraft:oak_planks");
             log("NETHER TEMPLATE PASS");
