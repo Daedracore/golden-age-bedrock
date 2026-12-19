@@ -1,7 +1,7 @@
-name: Disposable Nether portal proof
+name: Disposable Nether mechanics proof
 on:
   push:
-    branches: [research/beta-nether-portal-proof]
+    branches: [research/beta-nether-mechanics-proof]
 permissions:
   contents: read
 jobs:
