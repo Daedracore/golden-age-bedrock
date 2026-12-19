@@ -8,8 +8,7 @@ export type PortalDimension = typeof BETA_OVERWORLD | typeof BETA_NETHER;
 export type BlockPosition = GridPoint;
 export type PortalFrame = FrameGeometry & Readonly<{ dimension: PortalDimension }>;
 
-// The adapter supplies only complete, lit and usable frames. An occupied frame
-// keeps its reciprocal partner; a third portal cannot silently hijack a link.
+// An occupied, usable frame keeps its reciprocal partner.
 export type ValidatedDestination = Readonly<{
   frame: PortalFrame;
   linkedTo?: PortalFrame;
@@ -46,8 +45,7 @@ function byDistanceThenPosition(a: PortalFrame, b: PortalFrame, center: BlockPos
     (a.axis === b.axis ? 0 : a.axis === "x" ? -1 : 1);
 }
 
-// A valid reciprocal link wins. Without one, look for the nearest available
-// frame in a horizontal search box and leave safe construction to the adapter.
+// A valid reciprocal link wins; otherwise prefer the closest unclaimed frame.
 export function choosePortalDestination(
   source: PortalFrame,
   candidates: ReadonlyArray<ValidatedDestination>,
