@@ -37,7 +37,7 @@ let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, 
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true, splitPopulation=false;
 const discoverWritableFrontier=true, guardedReveal=true;
-let adaptiveArrivalBudget=true, arrivalRadius=8;
+let adaptiveArrivalBudget=true, arrivalRadius=7;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -732,7 +732,7 @@ async function chooseStartChunk(seed) {
   return center;
 }
 async function holdStartArea(d,center,work,radius=1,minRadius=1) {
-  const {x,z}=center, id='grlive:arrival';
+  const {x,z}=center, id=minRadius>1?'grlive:arrival_view':'grlive:arrival_core';
   const manager=world.tickingAreaManager;
   const optionsFor=r=>({dimension:d,from:point(x,z,-r*16,64,-r*16),to:point(x,z,r*16+15,64,r*16+15)});
   let options=optionsFor(radius);
@@ -746,11 +746,13 @@ async function holdStartArea(d,center,work,radius=1,minRadius=1) {
   if(minRadius>1&&!manager.hasCapacity(options))throw Error('Bedrock could not reserve the complete arrival area');
   let timer;
   try {
-    const timeout=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('Beta spawn area did not load.')),200);});
+    const timeout=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('Beta spawn area did not load: '+id+' radius '+radius)),minRadius>1?400:200);});
     await Promise.race([manager.createTickingArea(id,options),timeout]);
+    system.clearRun(timer);
+    timer=undefined;
     return await work(radius);
   } finally {
-    system.clearRun(timer);
+    if(timer!==undefined)system.clearRun(timer);
     if(manager.hasTickingArea(id))manager.removeTickingArea(id);
   }
 }
