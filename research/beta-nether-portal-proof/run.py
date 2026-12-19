@@ -46,12 +46,13 @@ def main():
         (bp / "blocks/probe_portal.json").write_text(json.dumps(block))
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
             runtime.write("\n" + (HERE / "probe.js").read_text())
+            runtime.write("\n" + (HERE / "mechanics.js").read_text())
         (server / "server.properties").write_text(
             f"level-name={name}\nlevel-seed=1024\nallow-cheats=true\nonline-mode=false\n"
             "server-port=19420\nserver-portv6=19421\ncontent-log-file-enabled=true\n"
         )
-        build.bds(server, [("execute in overworld positioned 0 150 0 run gametest run grwalk:nether_proof",
-                           "NETHER PORTAL PROOF PASS")], match=True)
+        build.bds(server, [("execute in overworld positioned 0 150 0 run gametest run grwalk:nether_mechanics",
+                           "NETHER MECHANICS PROOF PASS")], match=True)
 
 
 if __name__ == "__main__":
