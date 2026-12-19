@@ -36,7 +36,7 @@ const LEAD_ID='grlive:lead';
 let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, uniformDensityCells=true, cameraStripEnabled=false;
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
 let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true, splitPopulation=false;
-const discoverWritableFrontier=true;
+const discoverWritableFrontier=true, guardedReveal=true;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
@@ -730,7 +730,7 @@ async function chooseStartChunk(seed) {
   world.setDynamicProperty(START_CHUNK,JSON.stringify(center));
   return center;
 }
-async function holdStartArea(d,center,work,radius=1) {
+async function holdStartArea(d,center,work,radius=1,minRadius=1) {
   const {x,z}=center, id='grlive:arrival';
   const manager=world.tickingAreaManager;
   const optionsFor=r=>({dimension:d,from:point(x,z,-r*16,64,-r*16),to:point(x,z,r*16+15,64,r*16+15)});
@@ -739,7 +739,8 @@ async function holdStartArea(d,center,work,radius=1) {
     const {from,to}=options;
     return area(d,'grlive_boot',`${from.x} 64 ${from.z} ${to.x} 64 ${to.z}`,()=>work(radius));
   }
-  while(radius>1&&!manager.hasCapacity(options))options=optionsFor(--radius);
+  while(radius>minRadius&&!manager.hasCapacity(options))options=optionsFor(--radius);
+  if(minRadius>1&&!manager.hasCapacity(options))throw Error('Bedrock could not reserve the complete arrival area');
   let timer;
   try {
     const timeout=new Promise((_,reject)=>{timer=system.runTimeout(()=>reject(Error('Beta spawn area did not load.')),200);});
@@ -899,6 +900,26 @@ function oceanLanding(d,center){
   if(floor==='minecraft:air')d.fillBlocks(new BlockVolume({x:a.x-1,y:a.y,z:a.z-1},{x:a.x+1,y:a.y,z:a.z+1}),BlockPermutation.resolve('minecraft:oak_planks'));
   return {x:a.x+.5,y:a.y+1,z:a.z+.5};
 }
+async function revealWithTerrain(d,p,center,arrive,progress){
+  const {x,z}=center;
+  return holdStartArea(d,center,async(radius)=>{
+    const plan=near(x,z,0,0,radius).map(q=>({
+      ...q,intent:Math.max(Math.abs(q.x-x),Math.abs(q.z-z))<=2?'full':'surface'
+    }));
+    const needs=q=>q.intent==='full'?!done(q.x,q.z):!isVisible(q.x,q.z);
+    const start=system.currentTick;
+    while(plan.some(needs)){
+      if(!p.isValid||p.dimension.id!==ID&&p.dimension.id!=='minecraft:overworld')return false;
+      if(system.currentTick-start>=1400)throw Error('Arrival terrain did not finish. Staying in the staging world.');
+      step(d,plan,WARM_BUDGET);
+      if(system.currentTick%8===0)progress(plan.filter(q=>!needs(q)).length,plan.length);
+      await wait();
+    }
+    const landing=(x===0&&z===0?landingForSeed(d,savedSeed()):scanLanding(d,x,z))??oceanLanding(d,center);
+    if(!landing||!near(coord(landing.x),coord(landing.z),0,0,1).every(q=>done(q.x,q.z)))throw Error('Arrival ground is not ready');
+    return await arrive(landing,{guarded:true,ready:plan.length,target:plan.length,ticks:system.currentTick-start,radius});
+  },4,4);
+}
 async function enter(p,input,fresh=false) {
   if(!p.isValid||p.dimension.id===ID||bootstrap)return;
   const seed=selectSeed(input||savedSeed()||worldSeed());
@@ -928,13 +949,25 @@ async function enter(p,input,fresh=false) {
       progressLabel='Entering Beta';
       if(showing)renderProgress();
       p.setDynamicProperty(RETURN,JSON.stringify(from));
+      if(warm.guarded){
+        try{p.camera.fade({fadeColor:{red:0,green:0,blue:0},fadeTime:{fadeInTime:.2,holdTime:1.8,fadeOutTime:.25}});}catch{}
+        for(let tick=0;tick<4;tick++)await wait();
+        if(!p.isValid||p.dimension.id!==from.dimension)return false;
+      }
       p.teleport(landing,{dimension:d,rotation:{x:5,y:30}});
       anchors.set(p.id,{safe:landing,last:landing});
       p.setDynamicProperty(ARRIVED,true);
       log('PLAYER ARRIVED '+JSON.stringify({seed,...warm,landing}));
-      await wait();await wait();
+      for(let tick=0;tick<(warm.guarded?36:2);tick++)await wait();
       return true;
     };
+    if(guardedReveal&&startupSkylineEnabled&&seed!==GARGAMEL&&(fresh||typeof world.getDynamicProperty(AUTO)==='string')){
+      await revealWithTerrain(d,p,center,arrive,(ready,total)=>{
+        progressLabel='Landscape '+ready+' / '+total+' chunks';
+        if(showing)renderProgress();
+      });
+      return;
+    }
     if(startupSkylineEnabled&&fresh&&seed!==GARGAMEL){
       try{
         const joined=await frontWarmProbe(d,center,true,arrive,(core,front)=>{
