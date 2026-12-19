@@ -64,7 +64,36 @@ def main():
                 '        world.setDynamicProperty(key, Number(world.getDynamicProperty(key) ?? 0) + 1);\n'
                 '    }\n'
             )
-            leases.write_text(source.replace(needle, audit + needle))
+            def instrument(code, anchor, insert):
+                assert code.count(anchor) == 1, anchor
+                return code.replace(anchor, insert + anchor)
+
+            audited_leases = source.replace(needle, audit + needle)
+            audited_leases = instrument(
+                audited_leases, "    const manager = world.tickingAreaManager;",
+                '    if (d.id === "goldenrock:beta_nether" && center.x < -20) console.warn("FRINGE TRACE lease request " + radius + " tick=" + system.currentTick);\n',
+            )
+            audited_leases = instrument(
+                audited_leases, "        return await use();",
+                '        if (d.id === "goldenrock:beta_nether" && center.x < -20) console.warn("FRINGE TRACE lease writable " + radius + " tick=" + system.currentTick);\n',
+            )
+            leases.write_text(audited_leases)
+            transfer = bp / "scripts/world/beta-nether/portal-transfer.js"
+            trace = transfer.read_text()
+            trace = instrument(
+                trace, "        const trip = tail.then(async () => {",
+                '        if (source.origin.x < -4000) console.warn("FRINGE TRACE transfer queued tick=" + system.currentTick);\n',
+            )
+            trace = instrument(
+                trace, "    for (const site of portalSites(hint, SITE_RADIUS)) {",
+                '    let fixtureChecks = 0;\n'
+                '    const traceFixture = hint.x < -400 && hint.x > -600;\n'
+                '    if (traceFixture) console.warn("FRINGE TRACE search started tick=" + system.currentTick);\n',
+            )
+            loop = "    for (const site of portalSites(hint, SITE_RADIUS)) {"
+            trace = trace.replace(loop, loop + '\n'
+                '        if (traceFixture && ++fixtureChecks % 50000 === 0) console.warn("FRINGE TRACE scanned " + fixtureChecks + " tick=" + system.currentTick);')
+            transfer.write_text(trace)
         (server / "server.properties").write_text(
             f"level-name={name}\nlevel-seed=1024\nallow-cheats=true\nonline-mode=false\n"
             "server-port=19440\nserver-portv6=19441\ncontent-log-file-enabled=true\n"
