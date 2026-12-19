@@ -1,0 +1,22 @@
+name: Beta Nether audio and visibility reference
+on:
+  push:
+    branches: [research/beta-nether-audio-visibility]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Verify original Java behavior using disposable Mojang launcher artifact
+        run: |
+          cd research/beta-nether-audio-visibility
+          client="$(mktemp -d)/b173.jar"
+          python3 get_reference_client.py "$client"
+          python3 audit.py "$client"
