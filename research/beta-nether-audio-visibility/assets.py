@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 
+from get_reference_client import fetch
+
 root = Path(__file__).resolve().parents[2]
 rp = root / "packs/RP"
 bp = root / "packs/BP"
@@ -30,7 +32,17 @@ expected = [f"sounds/music/game/{name}" for name in
             ("calm1", "calm2", "calm3", "hal1", "hal2", "hal3", "hal4",
              "nuance1", "nuance2", "piano1", "piano2", "piano3")]
 assert [item["name"] for item in tracks] == expected
-print("Existing resource-pack audio files in gameplay music directory", sorted(p.name for p in (rp / "sounds/music/game").glob("*")))
+# Match the base-game paths against Mojang's published definitions; no audio is fetched.
+base_url = ("https://raw.githubusercontent.com/Mojang/bedrock-samples/"
+            "8f675ac1018d3c170a8cc1027421275c7867ad2b/resource_pack/sounds/sound_definitions.json")
+base_defs = json.loads(fetch(base_url).decode("utf-8-sig"))["sound_definitions"]
+base_paths = {sound["name"] if isinstance(sound, dict) else sound
+              for definition in base_defs.values()
+              for sound in definition.get("sounds", [])
+              if isinstance(sound, str) or isinstance(sound, dict) and "name" in sound}
+assert set(expected) <= base_paths, sorted(set(expected) - base_paths)
+assert not list((rp / "sounds/music/game").glob("*")), "Do not bundle gameplay audio"
+print("ALL 12 INHERITED MUSIC PATHS AGREE WITH MOJANG BASE-GAME DEFINITIONS")
 
 fog = read(rp / "fogs/beta_nether_haze.json")["minecraft:fog_settings"]
 assert components["minecraft:fog_appearance"]["fog_identifier"] == fog["description"]["identifier"]
