@@ -1,0 +1,38 @@
+name: Disposable Java Nether reference
+on:
+  push:
+    branches: [research/beta-nether-reference]
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify original reference without storing binaries or captures
+        run: |
+          set -euo pipefail
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          src=research/beta-nether-reference
+          python3 "$src/get_reference_client.py" "$temp/beta.jar"
+          javac -cp "$temp/beta.jar" -d "$temp" "$src/NetherReference.java"
+          java -Xmx512m -cp "$temp:$temp/beta.jar" NetherReference --verify
+          java -Xmx512m -cp "$temp:$temp/beta.jar" NetherReference gargamel -3 2 "$temp/sample.grn"
+          python3 - "$temp/sample.grn" <<'PY'
+          import pathlib, struct, sys
+          file = pathlib.Path(sys.argv[1]).read_bytes()
+          assert struct.unpack_from(">4sqii", file) == (b"GRN1", -1623774494, -3, 2)
+          assert len(file) == 20 + 3 * 32768
+          print("GRN1 capture contract PASS")
+          PY
