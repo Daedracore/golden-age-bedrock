@@ -1,7 +1,7 @@
-name: Disposable generated Nether atmosphere scope
+name: Disposable generated Nether natural spawning
 on:
   push:
-    branches: [research/beta-nether-atmosphere]
+    branches: [research/beta-nether-natural-spawn]
 permissions:
   contents: read
 jobs:
