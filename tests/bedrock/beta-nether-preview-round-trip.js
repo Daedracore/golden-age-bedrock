@@ -1,5 +1,5 @@
 // Injected only into a disposable Bedrock server copy by the preview CI.
-import { BlockPermutation, BlockVolume, Direction, GameMode, ItemStack } from "@minecraft/server";
+import { BlockPermutation as FringePermutation, BlockVolume as FringeVolume, Direction, GameMode, ItemStack } from "@minecraft/server";
 import { BETA_PORTAL_BLOCK } from "../beta-nether/portal-controller.js";
 import { frameRim } from "../beta-nether/portal-landing.js";
 import { aperture as previewAperture, framePoint as previewFramePoint, litFrameAt as previewLitFrame } from "../beta-nether/portal-frame.js";
@@ -241,8 +241,8 @@ async function previewPortalFringe(test, player) {
             const chunk = { x: center.x + dx, z: center.z + dz };
             const x = chunk.x * 16, z = chunk.z * 16;
             for (let y = 0; y < 128; y += 32) {
-                const box = new BlockVolume({ x, y, z }, { x: x + 15, y: y + 31, z: z + 15 });
-                d.fillBlocks(box, BlockPermutation.resolve("minecraft:obsidian"));
+                const box = new FringeVolume({ x, y, z }, { x: x + 15, y: y + 31, z: z + 15 });
+                d.fillBlocks(box, FringePermutation.resolve("minecraft:obsidian"));
                 await wait();
             }
             streamFairnessMarkCenter(chunk);
