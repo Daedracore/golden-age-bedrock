@@ -1,0 +1,146 @@
+import {
+    BlockPermutation, Direction, GameMode, system, world,
+    type Dimension, type Player,
+} from "@minecraft/server";
+import { advancePortalContact, CLEAR, type PortalContact } from "./portal-contact.js";
+import { aperture, frameAroundOpening, isFrame, litFrameAt, type GridPoint } from "./portal-frame.js";
+import { BETA_NETHER, BETA_OVERWORLD, type PortalDimension, type PortalFrame } from "./portal-routing.js";
+
+export const BETA_PORTAL_BLOCK = "goldenrock:beta_portal";
+const DWELL_SURVIVAL_TICKS = 80;
+
+const offsets: Readonly<Record<Direction, GridPoint>> = {
+    [Direction.East]: { x: 1, y: 0, z: 0 },
+    [Direction.West]: { x: -1, y: 0, z: 0 },
+    [Direction.Up]: { x: 0, y: 1, z: 0 },
+    [Direction.Down]: { x: 0, y: -1, z: 0 },
+    [Direction.South]: { x: 0, y: 0, z: 1 },
+    [Direction.North]: { x: 0, y: 0, z: -1 },
+};
+
+function isBetaDimension(id: string): id is PortalDimension {
+    return id === BETA_OVERWORLD || id === BETA_NETHER;
+}
+
+function blockAt(dimension: Dimension, point: GridPoint) {
+    try { return dimension.getBlock(point); }
+    catch { return undefined; }
+}
+
+export function readPortalFrame(dimension: Dimension, frame: PortalFrame) {
+    let unavailable = false;
+    const intact = isFrame(frame, (point) => {
+        const block = blockAt(dimension, point);
+        if (!block) unavailable = true;
+        return block?.typeId;
+    }, BETA_PORTAL_BLOCK);
+    return intact ? "valid" : unavailable ? "unavailable" : "broken";
+}
+
+/** Only place portal cells in a complete, writable frame that still contains air. */
+export function lightPortal(dimension: Dimension, frame: PortalFrame) {
+    if (!isFrame(frame, (point) => blockAt(dimension, point)?.typeId, "minecraft:air")) return false;
+    const permutation = BlockPermutation.resolve(BETA_PORTAL_BLOCK, { "goldenrock:portal_axis": frame.axis });
+    const written: GridPoint[] = [];
+    try {
+        for (const point of aperture(frame)) {
+            const block = blockAt(dimension, point);
+            if (!block) throw new Error("Portal block became unavailable");
+            block.setPermutation(permutation);
+            written.push(point);
+        }
+        return true;
+    } catch (error) {
+        for (const point of written) {
+            const block = blockAt(dimension, point);
+            if (block?.typeId === BETA_PORTAL_BLOCK) block.setType("minecraft:air");
+        }
+        throw error;
+    }
+}
+
+function key(frame: PortalFrame) {
+    const { origin, axis, dimension } = frame;
+    return `${dimension}:${origin.x}:${origin.y}:${origin.z}:${axis}`;
+}
+
+function currentPortal(player: Player): PortalFrame | null | undefined {
+    const dimension = player.dimension;
+    if (!isBetaDimension(dimension.id)) return null;
+    const p = player.location;
+    const cell = { x: Math.floor(p.x), y: Math.floor(p.y), z: Math.floor(p.z) };
+    const hit = blockAt(dimension, cell);
+    if (!hit) return undefined;
+    if (hit.typeId !== BETA_PORTAL_BLOCK) return null;
+    let unavailable = false;
+    const frame = litFrameAt(cell, (point) => {
+        const block = blockAt(dimension, point);
+        if (!block) unavailable = true;
+        return block?.typeId;
+    }, BETA_PORTAL_BLOCK);
+    if (!frame) return unavailable ? undefined : null;
+    return { ...frame, dimension: dimension.id };
+}
+
+export type TransferPlayer = (
+    player: Player,
+    origin: PortalFrame,
+    stillInOrigin: () => boolean,
+) => Promise<void>;
+
+type Session = { contact: PortalContact; busy: boolean };
+
+export function installBetaPortalController(transferPlayer: TransferPlayer) {
+    const sessions = new Map<string, Session>();
+    world.afterEvents.playerLeave.subscribe(({ playerId }) => { sessions.delete(playerId); });
+
+    world.beforeEvents.playerInteractWithBlock.subscribe((event) => {
+        const { player, block, blockFace, itemStack } = event;
+        if (event.cancel || itemStack?.typeId !== "minecraft:flint_and_steel" ||
+            block.typeId !== "minecraft:obsidian" || !isBetaDimension(player.dimension.id)) return;
+        const dimension = player.dimension;
+        const dimensionId = dimension.id as PortalDimension;
+        const { x, y, z } = block.location;
+        const delta = offsets[blockFace];
+        const opening = { x: x + delta.x, y: y + delta.y, z: z + delta.z };
+        const frame = frameAroundOpening(opening, (point) => blockAt(dimension, point)?.typeId);
+        if (!frame) return;
+        event.cancel = true;
+        system.run(() => {
+            if (!player.isValid || player.dimension.id !== dimensionId) return;
+            try { lightPortal(dimension, { ...frame, dimension: dimensionId }); }
+            catch (error) { console.warn("Goldenrock could not light the Beta portal: " + String(error)); }
+        });
+    });
+
+    system.runInterval(() => {
+        for (const player of world.getAllPlayers()) {
+            let session = sessions.get(player.id);
+            if (session?.busy) continue;
+            const frame = currentPortal(player);
+            if (frame === undefined || (!session && frame === null)) continue;
+            if (!session) {
+                session = { contact: CLEAR, busy: false };
+                sessions.set(player.id, session);
+            }
+            const ticks = player.getGameMode() === GameMode.Creative ? 0 : DWELL_SURVIVAL_TICKS;
+            const step = advancePortalContact(session.contact, frame === null ? null : key(frame), system.currentTick, ticks);
+            session.contact = step.state;
+            if (!step.travel || !frame) continue;
+            const active = session;
+            const sourceKey = key(frame);
+            active.busy = true;
+            const stillInOrigin = () => {
+                if (!player.isValid || sessions.get(player.id) !== active) return false;
+                const current = currentPortal(player);
+                return !!current && key(current) === sourceKey;
+            };
+            void transferPlayer(player, frame, stillInOrigin)
+                .catch((error: unknown) => {
+                    if (stillInOrigin()) player.onScreenDisplay.setActionBar("Could not open a safe way through. Step out and try again.");
+                    console.warn("Goldenrock Beta portal transfer did not finish: " + String(error));
+                })
+                .finally(() => { active.busy = false; });
+        }
+    }, 1);
+}
