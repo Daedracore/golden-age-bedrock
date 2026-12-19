@@ -83,9 +83,9 @@ register('grwalk','stream',test=>{
           test.fail('Fresh world arrived before the complete terrain footprint was ready');
           system.clearRun(steps);return;
         }
-        const fromPlayer=near(cx,cz,0,0,8),d=player.dimension;
+        const fromPlayer=near(cx,cz,0,0,11),d=player.dimension;
         const skyline=[];
-        for(let radius=4;radius<=8;radius++){
+        for(let radius=4;radius<=11;radius++){
           const ring=fromPlayer.filter(q=>Math.max(Math.abs(q.x-cx),Math.abs(q.z-cz))===radius);
           let ready=0,writable=0;
           for(const q of ring)if(isVisible(q.x,q.z)){
@@ -94,7 +94,13 @@ register('grwalk','stream',test=>{
           }
           skyline.push({radius,total:ring.length,ready,writable});
         }
-        log('SKYLINE AUTO PASS '+JSON.stringify({seed:savedSeed(),front,full,visible,guardedReveal,skyline}));
+        const outer=fromPlayer.filter(q=>{
+          const dx=q.x-cx,dz=q.z-cz,r=Math.max(Math.abs(dx),Math.abs(dz));
+          const forward=-.5*dx+.8660254037844386*dz,side=Math.abs(.8660254037844386*dx+.5*dz);
+          return r>=8&&forward>0&&side<=forward;
+        });
+        const forwardOuter={total:outer.length,ready:outer.filter(q=>isVisible(q.x,q.z)&&loaded(d,q.x,q.z)).length};
+        log('SKYLINE AUTO PASS '+JSON.stringify({seed:savedSeed(),front,full,visible,guardedReveal,skyline,forwardOuter}));
       }
     }
     elapsed++;
