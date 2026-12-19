@@ -14,6 +14,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - run: python3 research/beta-nether-audio-visibility/assets.py
       - name: Verify original Java behavior using disposable Mojang launcher artifact
         run: |
           cd research/beta-nether-audio-visibility
