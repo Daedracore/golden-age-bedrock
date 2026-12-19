@@ -54,8 +54,7 @@ export async function applyNetherPopulation(
     plan: readonly NetherFeature[],
     wasEdited: (position: NetherFeature) => boolean,
 ) {
-    // Springs need their live matching opening. Place them before glowstone
-    // can legitimately share a neighbor, and use the native flow material.
+    // A glowstone neighbor can close a valid spring opening; apply springs first.
     const ordered = [...plan].sort((a, b) => Number(b.kind === "spring") - Number(a.kind === "spring"));
     let visited = 0;
     for (const p of ordered) {

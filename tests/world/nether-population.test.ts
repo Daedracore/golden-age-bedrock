@@ -5,7 +5,7 @@ import { BetaNetherGenerator } from "../../packs/BP/scripts/world/beta-nether/ne
 import { planNetherPopulation, populationHalo, springMaterial } from "../../packs/BP/scripts/world/beta-nether/nether-population.js";
 
 test("lava spring accepts one dry exit in a netherrack wall or ceiling", () => {
-    const points = new Map([
+    const points = new Map<string, number>([
         ["0,71,0", block.NETHERRACK], ["0,70,0", block.AIR],
         ["-1,70,0", block.NETHERRACK], ["1,70,0", block.NETHERRACK],
         ["0,70,-1", block.NETHERRACK], ["0,70,1", block.NETHERRACK],

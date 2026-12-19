@@ -147,8 +147,7 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             const [key, { chunk, edits }] = entry;
             const d = players[0].dimension;
             populating = true;
-            // The CPU-only plan holds no travel ticket. The eventual native write
-            // runs through a single-chunk lease after any travel already queued.
+            // Planning holds no travel ticket; native writes use a one-chunk lease.
             void population.plan(chunk).then((plan) => {
                 if (pendingPopulation.get(key)?.edits !== edits || plan.length === 0) return;
                 return useOrdered(() => withWritableRegion(d, chunk, 0, () => {

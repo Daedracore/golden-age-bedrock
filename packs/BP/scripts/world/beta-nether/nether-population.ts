@@ -34,12 +34,7 @@ export function populationHalo(owner: PopulationChunk): PopulationChunk[] {
     return chunks;
 }
 
-/**
- * Populate one owner against immutable raw terrain, never another source's paint.
- * A source starts at local x/z 8..23; glowstone spreads at most 7 blocks.
- * Only four source chunks can write into this owner. Plan order doesn't affect ownership.
- * Beta placement rules and attempt counts, but independent deterministic source RNG.
- */
+/** Four deterministic source chunks paint only their writes owned by this chunk. */
 export function* planNetherPopulation(
     seed: bigint, owner: PopulationChunk, terrain: ReadonlyArray<NetherChunk>,
 ): Generator<void, readonly NetherFeature[]> {
