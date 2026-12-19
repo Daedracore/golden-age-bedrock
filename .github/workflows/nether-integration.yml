@@ -1,7 +1,7 @@
-name: Disposable generated Nether portal integration
+name: Disposable Nether portal persistence
 on:
   push:
-    branches: [research/beta-nether-integration]
+    branches: [research/beta-nether-portal-persistence]
 permissions:
   contents: read
 jobs:
@@ -19,6 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: node --import ./tests/mocks/register.mjs --test research/beta-nether-portal-persistence/portal-links.test.ts
       - run: npm ci --ignore-scripts
       - run: npm run build:addon
       - run: python3 research/beta-nether-integration/run.py
