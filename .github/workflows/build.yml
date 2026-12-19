@@ -16,6 +16,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      release_artifact: ${{ steps.imports.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,14 +34,66 @@ jobs:
       - run: npm run build
         env:
           WORLD_SEED: ${{ inputs.seed || 'gargamel' }}
+          GOLDENROCK_LONG_WALK: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+          GOLDENROCK_PROFILE: ${{ github.event_name == 'pull_request' && '1' || '0' }}
           WORLD_RADIUS: ${{ github.event_name == 'pull_request' && '3' || '24' }}
       - run: python3 scripts/check-book.py build/Golden-Age-Beta.mcworld
       - uses: actions/upload-artifact@v7
-        name: Upload add-on and ready Beta world
+        id: imports
+        name: Upload versioned Goldenrock imports
         with:
           name: Golden-Age-Beta-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
-            build/Golden-Age.mcaddon
-            build/Golden-Age-Beta.mcworld
+            build/releases/*.mcaddon
+            build/releases/*.mcworld
+            build/releases/*.mctemplate
           if-no-files-found: error
           compression-level: 0
+  draft_release:
+    name: Stage GitHub release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.release_artifact }}
+          path: release-assets
+      - name: Save versioned downloads as a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="5.19.${GITHUB_RUN_NUMBER}"
+          tag="goldenrock-v${version}"
+          stem="Goldenrock-${version}"
+          files=("release-assets/${stem}.mcaddon"
+                 "release-assets/${stem}-New-World.mctemplate"
+                 "release-assets/${stem}-Prebuilt.mcworld")
+          for asset in "${files[@]}"; do
+            test -s "$asset"
+          done
+
+          # Reruns never replace a published release or an existing download.
+          if ! release="$(gh release view "$tag" --json url,isDraft,assets 2>/dev/null)"; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" \
+              --title "Goldenrock ${version}" \
+              --notes 'Use New World for a new random seed, Prebuilt for the ready-to-play world, or the add-on to install the packs manually.'
+            release="$(gh release view "$tag" --json url,isDraft,assets)"
+          fi
+          if jq -e '.isDraft' <<<"$release" >/dev/null; then
+            for asset in "${files[@]}"; do
+              if ! jq -e --arg name "${asset##*/}" '.assets | any(.name == $name)' <<<"$release" >/dev/null; then
+                gh release upload "$tag" "$asset"
+              fi
+            done
+          fi
+          release="$(gh release view "$tag" --json url,assets)"
+          for asset in "${files[@]}"; do
+            jq -e --arg name "${asset##*/}" '.assets | any(.name == $name and .size > 0)' <<<"$release" >/dev/null
+          done
+          printf 'Release: %s\n' "$(jq -r '.url' <<<"$release")" >> "$GITHUB_STEP_SUMMARY"

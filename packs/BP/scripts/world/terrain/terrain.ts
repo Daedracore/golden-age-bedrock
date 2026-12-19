@@ -20,11 +20,19 @@ export class BetaTerrain {
   private humidity:ClimateOctaves;
   private variation:ClimateOctaves;
 
-  constructor(seed:bigint) {
+  private readonly reuse:boolean;
+  private readonly climates=new Map<string,{temperature:Float64Array,humidity:Float64Array}>();
+  private readonly fields=new WeakMap<object,Float64Array>();
+
+  private readonly uniformCells:boolean;
+
+  constructor(seed:bigint,reuse=false,uniformCells=false,hoistY=false) {
+    this.reuse=reuse;
+    this.uniformCells=uniformCells;
     const rng=new JavaRandom(seed);
-    this.low=new PerlinOctaves(rng,16);
-    this.high=new PerlinOctaves(rng,16);
-    this.selector=new PerlinOctaves(rng,8);
+    this.low=new PerlinOctaves(rng,16,hoistY);
+    this.high=new PerlinOctaves(rng,16,hoistY);
+    this.selector=new PerlinOctaves(rng,8,hoistY);
     this.beaches=new PerlinOctaves(rng,4);
     this.soil=new PerlinOctaves(rng,4);
     this.rough=new PerlinOctaves(rng,10);
@@ -35,6 +43,8 @@ export class BetaTerrain {
   }
 
   climate(cx:number,cz:number) {
+    const key=cx+','+cz, cached=this.reuse?this.climates.get(key):undefined;
+    if(cached)return cached;
     const x=cx*16,z=cz*16;
     const temperature=this.temp.grid(x,z,16,Math.fround(.025),.25);
     const humidity=this.humidity.grid(x,z,16,Math.fround(.05),1/3);
@@ -45,7 +55,12 @@ export class BetaTerrain {
       temperature[i]=clamp(1-(1-t)*(1-t));
       humidity[i]=clamp((humidity[i]*.15+.5)*.998+moisture*.002);
     }
-    return {temperature,humidity};
+    const climate={temperature,humidity};
+    if(this.reuse){
+      this.climates.set(key,climate);
+      if(this.climates.size>128)this.climates.delete(this.climates.keys().next().value!);
+    }
+    return climate;
   }
 
   densityFieldForPopulation(cx:number,cz:number,climate=this.climate(cx,cz)){
@@ -53,6 +68,9 @@ export class BetaTerrain {
   }
 
   *densitySteps(cx:number,cz:number,climate=this.climate(cx,cz)){
+    const canonical=this.reuse&&this.climates.get(cx+','+cz)===climate;
+    const cached=canonical?this.fields.get(climate):undefined;
+    if(cached)return cached;
     const x=cx*4,z=cz*4, d=684.412;
     const scaleField=this.rough.grid(x,10,z,5,1,5,1.121,1,1.121);
     yield;
@@ -93,6 +111,7 @@ export class BetaTerrain {
         field[i]=density;
       }
     }
+    if(canonical)this.fields.set(climate,field);
     return field;
   }
 
@@ -108,6 +127,21 @@ export class BetaTerrain {
       const aa0=fieldIndex(ix,iy,iz),ab0=aa0+17,ba0=aa0+85,bb0=ba0+17;
       const a0=a[aa0],a1=a[aa0+1],b0=a[ab0],b1=a[ab0+1];
       const c0=a[ba0],c1=a[ba0+1],d0=a[bb0],d1=a[bb0+1];
+      if(this.uniformCells){
+        const low=Math.min(a0,a1,b0,b1,c0,c1,d0,d1), high=Math.max(a0,a1,b0,b1,c0,c1,d0,d1);
+        // Uniform corner sign survives interpolation; the margin protects rounding.
+        const scale=Math.max(1,Math.abs(low),Math.abs(high));
+        const margin=1e-10*scale;
+        if(scale<1e300&&(low>margin||high< -margin)){
+          const solid=low>margin, y=iy*8;
+          if(solid||y<64)for(let dx=0;dx<4;dx++)for(let dz=0;dz<4;dz++){
+            const x=ix*4+dx,z=iz*4+dz,start=blockIndex(x,y,z);
+            blocks.fill(solid?1:9,start,start+8);
+            if(!solid&&y===56&&climate.temperature[x*16+z]<.5)blocks[start+7]=79;
+          }
+          continue;
+        }
+      }
       for(let dy=0;dy<8;dy++){
         const w=dy/8,y=iy*8+dy;
         const aa=mix(a0,a1,w),ab=mix(b0,b1,w),ba=mix(c0,c1,w),bb=mix(d0,d1,w);

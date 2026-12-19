@@ -32,28 +32,30 @@ function releasePendingScreen(playerId: string, generation: number): boolean {
 
 function applyScreenResponse(
     player: Player,
+    playerId: string,
     generation: number,
     handlers: DeathScreenHandlers,
     response: ActionFormResponse
 ): void {
-    if (!releasePendingScreen(player.id, generation)) return;
-    if (response.canceled) return;
+    if (!releasePendingScreen(playerId, generation)) return;
+    if (response.canceled || !player.isValid) return;
 
     if (response.selection === 0) handlers.onRespawn(player);
     else if (response.selection === 1) handlers.onTitleMenu(player);
 }
 
-function reportScreenFailure(player: Player, generation: number, error: unknown): void {
-    releasePendingScreen(player.id, generation);
-    reportError({ system: "deathScreen", operation: "show", target: player.name }, error);
+function reportScreenFailure(playerId: string, name: string, generation: number, error: unknown): void {
+    if (!releasePendingScreen(playerId, generation)) return;
+    reportError({ system: "deathScreen", operation: "show", target: name }, error);
 }
 
 export function showDeathScreen(player: Player, handlers: DeathScreenHandlers): void {
     if (!player.isValid) return;
-    if (pendingScreens.has(player.id)) return;
+    const { id: playerId, name } = player;
+    if (pendingScreens.has(playerId)) return;
 
     const generation = ++showSequence;
-    pendingScreens.set(player.id, generation);
+    pendingScreens.set(playerId, generation);
 
     const form = new ActionFormData()
         .title(DEATH_SCREEN_COPY.title)
@@ -62,17 +64,20 @@ export function showDeathScreen(player: Player, handlers: DeathScreenHandlers): 
         .button(DEATH_SCREEN_COPY.titleMenuButton);
 
     form.show(player)
-        .then((response) => applyScreenResponse(player, generation, handlers, response))
-        .catch((e) => reportScreenFailure(player, generation, e));
+        .then((response) => applyScreenResponse(player, playerId, generation, handlers, response))
+        .catch((e) => reportScreenFailure(playerId, name, generation, e));
 }
 
 export function dismissDeathScreen(player: Player): void {
-    pendingScreens.delete(player.id);
+    const { id: playerId } = player;
+    pendingScreens.delete(playerId);
+    if (!player.isValid) return;
+    const { name } = player;
 
     try {
         uiManager.closeAllForms(player);
     } catch (e) {
-        reportError({ system: "deathScreen", operation: "dismiss", target: player.name }, e);
+        reportError({ system: "deathScreen", operation: "dismiss", target: name }, e);
     }
 }
 

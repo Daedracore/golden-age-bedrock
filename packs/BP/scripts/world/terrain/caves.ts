@@ -9,17 +9,47 @@ const cos=(a:number)=>table[Math.trunc(f(f(a*angleFactor)+16384))&65535];
 const uniform=(r:JavaRandom)=>(r.nextInt()>>>8)/16777216;
 const offset=(x:number,y:number,z:number)=>(x*16+z)*128+y;
 
+type CaveOrigin = {count:number, random:JavaRandom};
+
 export class BetaCaves {
   private readonly xSalt:bigint;
   private readonly zSalt:bigint;
   private readonly seed:bigint;
 
-  constructor(seed:bigint) {
+  private readonly reuse:boolean;
+  private readonly origins=new Map<number,Map<number,CaveOrigin|null>>();
+
+  constructor(seed:bigint,reuse=false) {
+    this.reuse=reuse;
     this.seed=seed;
     const rng=new JavaRandom(seed);
     const odd=()=>rng.nextLong()/2n*2n+1n;
     this.xSalt=odd();
     this.zSalt=odd();
+  }
+
+  private readOrigin(x:number,z:number): CaveOrigin|null {
+    const random=new JavaRandom((BigInt(x)*this.xSalt+BigInt(z)*this.zSalt)^this.seed);
+    const count=random.nextInt(random.nextInt(random.nextInt(40)+1)+1);
+    return random.nextInt(15)===0&&count>0?{count,random}:null;
+  }
+
+  private originAt(x:number,z:number): CaveOrigin|null {
+    if(!this.reuse)return this.readOrigin(x,z);
+    let row=this.origins.get(x);
+    if(!row){
+      row=new Map();
+      this.origins.set(x,row);
+      if(this.origins.size>64)this.origins.delete(this.origins.keys().next().value!);
+    }
+    let origin=row.get(z);
+    if(origin===undefined){
+      origin=this.readOrigin(x,z);
+      row.set(z,origin);
+      if(row.size>64)row.delete(row.keys().next().value!);
+    }
+    // The trace consumes RNG differently for different target chunks, so share only the initial state.
+    return origin?{count:origin.count,random:origin.random.copy()}:null;
   }
 
   carve(cx:number,cz:number,blocks:Uint8Array) {
@@ -32,9 +62,9 @@ export class BetaCaves {
     // Cave systems can originate outside the target chunk. Replay origin seeds
     for(let sx=cx-8;sx<=cx+8;sx++)for(let sz=cz-8;sz<=cz+8;sz++){
       if(((sz-cz+8)&3)===0)yield;
-      const origin=new JavaRandom((BigInt(sx)*this.xSalt+BigInt(sz)*this.zSalt)^this.seed);
-      const count=origin.nextInt(origin.nextInt(origin.nextInt(40)+1)+1);
-      if(origin.nextInt(15)!==0) continue;
+      const entry=this.originAt(sx,sz);
+      if(!entry)continue;
+      const {count,random:origin}=entry;
       for(let i=0;i<count;i++){
         const x=sx*16+origin.nextInt(16);
         const y=origin.nextInt(origin.nextInt(120)+8);
