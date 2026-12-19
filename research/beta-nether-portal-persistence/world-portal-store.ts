@@ -16,6 +16,9 @@ export function createPortalStore(storage: WorldPropertyStorage, key: string) {
   const read = () => PortalLinks.decode(storage.getDynamicProperty(key));
   const save = (links: PortalLinks) => storage.setDynamicProperty(key, links.encode());
   return {
+    // For reserving the target chunk only. A route calls inspect before travel.
+    lookup: (source: PortalFrame) => read().partner(source),
+
     connect(a: PortalFrame, b: PortalFrame) {
       const links = read();
       if (links.pair(a, b)) save(links);
