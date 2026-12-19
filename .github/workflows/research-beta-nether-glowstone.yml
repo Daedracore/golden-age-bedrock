@@ -1,0 +1,22 @@
+name: Research beta nether glowstone
+on:
+  push:
+    branches: [research/beta-nether-glowstone]
+jobs:
+  oracle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run original Beta population against disposable worlds
+        run: |
+          set -euo pipefail
+          p=research/beta-nether-glowstone
+          cache=$(mktemp -d)
+          trap 'rm -rf "$cache"' EXIT
+          python3 "$p/get_reference_client.py" "$cache/beta.jar"
+          javac -cp "$cache/beta.jar" -d "$cache" "$p/GlowstoneReference.java"
+          java -Xmx1g -cp "$cache:$cache/beta.jar" GlowstoneReference
