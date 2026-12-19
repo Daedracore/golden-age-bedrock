@@ -35,7 +35,7 @@ const LEAD_ID='grlive:lead';
 // Non-default reach is enabled only in the disposable benchmark pack.
 let testHorizonRadius=4, streamWindowsEnabled=true, startupSkylineEnabled=true, uniformDensityCells=true, cameraStripEnabled=false;
 const nearWindow={name:'near'}, horizonWindow={name:'horizon'};
-let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=false;
+let profileTerrainStages=false, hoistedNoiseAxis=false, fastVeins=true;
 const stageHistory=new Map(), stageTotals={};
 function markStage(x,z,stage){
   if(!profileTerrainStages)return;
