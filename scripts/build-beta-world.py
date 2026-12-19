@@ -261,7 +261,7 @@ def main():
             bds(run,[(command,expected)],match=True)
         if os.getenv("WORLD_RADIUS") == "3":
             for mode in ("phased","faces","profile"):
-                if mode=="profile" and os.getenv("GOLDENROCK_PROFILE")!="1":
+                if mode=="profile" and os.getenv("GOLDENROCK_LEGACY_PROFILE_WALK")!="1":
                     continue
                 walk_world=run/"worlds"/("GoldenrockWalking-"+mode)
                 walk_world.mkdir(parents=True)
@@ -324,7 +324,10 @@ def main():
             (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
             bds(run,[("execute in overworld positioned 0 150 0 run gametest run grwalk:stream","SKYLINE AUTO PASS")],match=True)
             camera_modes=(False,True) if os.getenv('GOLDENROCK_CAMERA_STRIP_AB')=='1' else (False,)
-            for camera_ticket,split_pop in [(ticket,False) for ticket in camera_modes]+[(False,True)]:
+            walk_modes=[(ticket,False) for ticket in camera_modes]
+            if os.getenv("GOLDENROCK_SPLIT_POPULATION_AB")=="1":
+                walk_modes.append((False,True))
+            for camera_ticket,split_pop in walk_modes:
                 label="GoldenrockLongWalk-"+("split" if split_pop else "camera" if camera_ticket else "forward")
                 walk_world=run/"worlds"/label
                 walk_world.mkdir(parents=True)
@@ -339,7 +342,7 @@ def main():
                 (run/"server.properties").write_text(config.replace("GoldenrockBake",label))
                 start="execute in overworld positioned 0 150 0 run gametest run grwalk:stream"
                 bds(run,[(start,"WALK COVERAGE")],match=True)
-                if split_pop:
+                if (camera_ticket,split_pop)==walk_modes[-1]:
                     bds(run,[("scriptevent grlive:replaycontrol on","REPLAY CONTROL ENABLED"),
                              (start,"WALK COVERAGE")],match=True)
         (run/"server.properties").write_text(config)
