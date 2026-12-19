@@ -1,5 +1,4 @@
-// Java Beta Nether density, independently expressed using
-// Goldenrock's existing Perlin and Java-compatible random implementation.
+// Beta Nether density shares Goldenrock's Java-compatible Perlin and RNG.
 import {JavaRandom} from '../terrain/java-random.js';
 import {PerlinOctaves} from '../terrain/noise.js';
 
@@ -84,8 +83,7 @@ export class NetherDensity {
     const gravelBands=this.deposits.grid(originX,109.0134,originZ,WIDTH,1,WIDTH,frequency,1,frequency);
     const mantle=this.mantleThickness.grid(originX,originZ,0,WIDTH,WIDTH,1,frequency*2,frequency*2,frequency*2);
     const rng=new JavaRandom(BigInt(cx)*341873128712n+BigInt(cz)*132897987541n);
-    // The legacy traversal makes the bedrock caps and cover choices share one
-    // chunk-local random stream. In particular the roof short-circuits the floor roll.
+    // The roof short-circuits the floor RNG roll on the shared chunk stream.
     for(let z=0;z<WIDTH;z++)for(let x=0;x<WIDTH;x++){
       const column=x*WIDTH+z;
       const addSoul=soulBands[column]+rng.nextDouble()*.2>0;
