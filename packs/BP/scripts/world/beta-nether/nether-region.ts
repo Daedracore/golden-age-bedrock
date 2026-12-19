@@ -6,6 +6,7 @@ import { NetherChunkPhaseWriter } from "./nether-writer.js";
 import { BETA_NETHER, BETA_OVERWORLD } from "./portal-routing.js";
 import { chunkAt, chunkRing, withWritableRegion, type ChunkPoint } from "./region-lease.js";
 import { type WithPortalRegion } from "./portal-transfer.js";
+import { startSurvivalFrontier } from "./survival-frontier.js";
 
 const ARRIVAL_RADIUS = 1;
 const STREAM_RADIUS = 3;
@@ -101,6 +102,7 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
     });
 
     function startBackgroundStreaming() {
+        startSurvivalFrontier(built);
         system.runInterval(() => {
             if (reserved > 0) return;
             const players = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
