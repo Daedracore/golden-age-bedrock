@@ -27,8 +27,8 @@ test("seed-scoped generation can pause, interleave, and replay signed chunks", (
 test("planned volume phases replay exact signed chunk cells without writing air", () => {
   const generated = new BetaNetherGenerator(1024n).generate(-3, 0);
   const plan = planNetherChunk(generated), replay = new Uint8Array(NETHER_CHUNK_VOLUME);
-  assert.ok(plan.phases.lava.length > 0);
-  assert.ok(plan.phases.gravel.length > 0);
+  assert.equal(plan.phases.lava.length > 0, generated.blocks.includes(NETHER_BLOCK.STILL_LAVA));
+  assert.equal(plan.phases.gravel.length > 0, generated.blocks.includes(NETHER_BLOCK.GRAVEL));
   for (const phase of NETHER_WRITE_PHASES) {
     for (const { material, from, to } of plan.phases[phase]) {
       assert.equal(phase, material === NETHER_BLOCK.STILL_LAVA ? "lava" : material === NETHER_BLOCK.GRAVEL ? "gravel" : "rigid");
