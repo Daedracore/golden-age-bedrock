@@ -76,10 +76,10 @@ register('grwalk','stream',test=>{
         const cx=coord(origin.x),cz=coord(origin.z), source=JSON.parse(world.getDynamicProperty(START_CHUNK));
         const sample=startupSample(startupFootprint(source.x,source.z),0);
         const front=sample.forward.filter(b=>b.r>=4).reduce((n,b)=>n+b.placed,0);
-        const footprint=near(source.x,source.z,0,0,4);
+        const footprint=near(source.x,source.z,0,0,arrivalRadius);
         const visible=footprint.filter(q=>isVisible(q.x,q.z)).length;
         const full=near(source.x,source.z,0,0,2).filter(q=>done(q.x,q.z)).length;
-        if((guardedReveal?visible!==81||full!==25:front<13||sample.full<25)||!near(cx,cz,0,0,1).every(q=>done(q.x,q.z))){
+        if((guardedReveal?visible!==footprint.length||full!==25:front<13||sample.full<25)||!near(cx,cz,0,0,1).every(q=>done(q.x,q.z))){
           test.fail('Fresh world arrived before the complete terrain footprint was ready');
           system.clearRun(steps);return;
         }
