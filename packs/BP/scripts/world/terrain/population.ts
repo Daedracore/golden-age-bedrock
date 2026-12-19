@@ -74,12 +74,14 @@ export class BetaPopulation {
   private addStoneVariants:boolean;
   private readonly fastVeins:boolean;
   private readonly slicedSources:boolean;
+  private readonly cacheVeinGeometry:boolean;
+  private readonly veinGeometry=new WeakMap<Vein,Float64Array>();
   private readonly zSquares=new Float64Array(16);
   private gridded=new Map<string,{climate:ReturnType<BetaTerrain['climate']>,field?:Float64Array}>();
   private sources=new Map<string,Source>();
 
-  constructor(seed:bigint,terrain=new BetaTerrain(seed),addStoneVariants=true,fastVeins=false,slicedSources=false){
-    this.seed=seed;this.terrain=terrain;this.addStoneVariants=addStoneVariants;this.fastVeins=fastVeins;this.slicedSources=slicedSources;
+  constructor(seed:bigint,terrain=new BetaTerrain(seed),addStoneVariants=true,fastVeins=false,slicedSources=false,cacheVeinGeometry=false){
+    this.seed=seed;this.terrain=terrain;this.addStoneVariants=addStoneVariants;this.fastVeins=fastVeins;this.slicedSources=slicedSources;this.cacheVeinGeometry=cacheVeinGeometry;
   }
 
   private grid(cx:number,cz:number){
@@ -228,12 +230,35 @@ export class BetaPopulation {
     }
   }
 
-  private applyVeinRows(v:Vein,x0:number,z0:number,blocks:Uint8Array,from:number,to:number){
-    const wx=Math.sin(v.theta)*v.size/8,wz=Math.cos(v.theta)*v.size/8;
-    const sine=veinSines(v.size),zSquares=this.zSquares;
+  private geometry(v:Vein){
+    const cached=this.veinGeometry.get(v);
+    if(cached)return cached;
+    const geometry=new Float64Array((v.size+1)*4+4);
+    const wx=Math.sin(v.theta)*v.size/8,wz=Math.cos(v.theta)*v.size/8,sine=veinSines(v.size);
+    let xMin=Infinity,xMax=-Infinity,zMin=Infinity,zMax=-Infinity;
     for(let i=0;i<=v.size;i++){
       const f=i/v.size,x=v.x+mix(wx,-wx,f),y=v.y+mix(v.dy1,v.dy2,f),z=v.z+mix(wz,-wz,f);
-      const r=(1+sine[i]*v.shape[i]*v.size/16)/2;
+      const r=(1+sine[i]*v.shape[i]*v.size/16)/2, j=i*4+4;
+      geometry[j]=x;geometry[j+1]=y;geometry[j+2]=z;geometry[j+3]=r;
+      xMin=Math.min(xMin,Math.floor(x-r));xMax=Math.max(xMax,Math.floor(x+r));
+      zMin=Math.min(zMin,Math.floor(z-r));zMax=Math.max(zMax,Math.floor(z+r));
+    }
+    geometry[0]=xMin;geometry[1]=xMax;geometry[2]=zMin;geometry[3]=zMax;
+    this.veinGeometry.set(v,geometry);
+    return geometry;
+  }
+
+  private applyVeinRows(v:Vein,x0:number,z0:number,blocks:Uint8Array,from:number,to:number){
+    const geometry=this.cacheVeinGeometry?this.geometry(v):undefined;
+    if(geometry&&(geometry[0]>x0+15||geometry[1]<x0||geometry[2]>z0+15||geometry[3]<z0))return;
+    const wx=geometry?0:Math.sin(v.theta)*v.size/8,wz=geometry?0:Math.cos(v.theta)*v.size/8;
+    const sine=veinSines(v.size),zSquares=this.zSquares;
+    for(let i=0;i<=v.size;i++){
+      const f=i/v.size,j=i*4+4;
+      const x=geometry?geometry[j]:v.x+mix(wx,-wx,f);
+      const y=geometry?geometry[j+1]:v.y+mix(v.dy1,v.dy2,f);
+      const z=geometry?geometry[j+2]:v.z+mix(wz,-wz,f);
+      const r=geometry?geometry[j+3]:(1+sine[i]*v.shape[i]*v.size/16)/2;
       const xa=Math.max(x0,Math.floor(x-r)),xb=Math.min(x0+15,Math.floor(x+r));
       const za=Math.max(z0,Math.floor(z-r)),zb=Math.min(z0+15,Math.floor(z+r));
       const ya=Math.max(1,from,Math.floor(y-r)),yb=Math.min(127,to-1,Math.floor(y+r));
