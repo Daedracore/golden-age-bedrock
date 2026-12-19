@@ -1,5 +1,5 @@
 // Pure reciprocal table and strict, versioned storage codec.
-import { BETA_NETHER, BETA_OVERWORLD, type PortalFrame } from "./portal-routing.js";
+import { BETA_NETHER, BETA_OVERWORLD, sameFrame, type KnownPortalEndpoint, type PortalDimension, type PortalFrame } from "./portal-routing.js";
 
 export const PORTAL_LINKS_MAX_BYTES = 30_000;
 type Link = Readonly<{ overworld: PortalFrame; nether: PortalFrame }>;
@@ -33,10 +33,6 @@ function originKey(frame: PortalFrame) {
   const { x, y, z } = frame.origin;
   return frame.dimension + ":" + x + "," + y + "," + z;
 }
-function sameFrame(a: PortalFrame, b: PortalFrame) {
-  return originKey(a) === originKey(b) && a.axis === b.axis;
-}
-
 function canonicalLink(a: PortalFrame, b: PortalFrame): Link {
   if (a.dimension === b.dimension) throw new Error("Portal endpoints must be in different Beta dimensions");
   return a.dimension === BETA_OVERWORLD ? { overworld: a, nether: b } : { overworld: b, nether: a };
@@ -91,6 +87,24 @@ export class PortalLinks {
     if (!pair) return undefined;
     if (sameFrame(source, pair.overworld)) return pair.nether;
     return sameFrame(source, pair.nether) ? pair.overworld : undefined;
+  }
+
+  endpoints(dimension: PortalDimension): readonly KnownPortalEndpoint[] {
+    return [...new Set(this.byOrigin.values())].map(({ overworld, nether }) => dimension === BETA_NETHER
+      ? Object.freeze({ frame: nether, opposite: overworld })
+      : Object.freeze({ frame: overworld, opposite: nether }));
+  }
+
+  replaceEndpoint(expected: PortalFrame, retained: PortalFrame, replacement: PortalFrame): boolean {
+    const old = validatedFrame(expected), keep = validatedFrame(retained), next = validatedFrame(replacement);
+    if (old.dimension !== next.dimension || keep.dimension === next.dimension || sameFrame(old, next)) return false;
+    const match = this.partner(old);
+    if (!match || !sameFrame(match, keep)) return false;
+    const newKey = originKey(next);
+    if (newKey !== originKey(old) && this.byOrigin.has(newKey)) return false;
+    this.unlink(old);
+    this.insert(canonicalLink(next, keep));
+    return true;
   }
 
   pair(a: PortalFrame, b: PortalFrame): boolean {

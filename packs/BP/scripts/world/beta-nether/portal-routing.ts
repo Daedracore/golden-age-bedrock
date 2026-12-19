@@ -32,7 +32,7 @@ export function portalDestinationHint(source: PortalFrame) {
   } as const;
 }
 
-function sameFrame(a: PortalFrame, b: PortalFrame): boolean {
+export function sameFrame(a: PortalFrame, b: PortalFrame): boolean {
   return a.dimension === b.dimension && a.axis === b.axis &&
     a.origin.x === b.origin.x && a.origin.y === b.origin.y && a.origin.z === b.origin.z;
 }
@@ -71,4 +71,32 @@ export function choosePortalDestination(
   }
   const frame = partner ?? nearest;
   return frame ? { kind: "reuse", frame } : { kind: "find-safe-site", dimension, near };
+}
+export type KnownPortalEndpoint = Readonly<{ frame: PortalFrame; opposite: PortalFrame }>;
+export type PortalFrameStatus = "valid" | "broken" | "unavailable";
+export const REPAIR_HORIZONTAL_LIMIT = 8;
+export const REPAIR_VERTICAL_LIMIT = 4;
+
+/** A replacement is strictly local; ordinary portal discovery uses a different policy. */
+export function localBrokenNetherEndpoint(
+  source: PortalFrame,
+  known: readonly KnownPortalEndpoint[],
+  probe: (frame: PortalFrame) => PortalFrameStatus,
+): KnownPortalEndpoint | undefined {
+  if (source.dimension !== BETA_NETHER) return undefined;
+  let replacement: KnownPortalEndpoint | undefined;
+  for (const entry of known) {
+    const { frame, opposite } = entry;
+    if (frame.dimension !== BETA_NETHER || opposite.dimension !== BETA_OVERWORLD || sameFrame(frame, source)) continue;
+    const dx = frame.origin.x - source.origin.x, dz = frame.origin.z - source.origin.z;
+    if (dx * dx + dz * dz > REPAIR_HORIZONTAL_LIMIT ** 2 ||
+        Math.abs(frame.origin.y - source.origin.y) > REPAIR_VERTICAL_LIMIT) continue;
+    const status = probe(frame);
+    // If a nearby candidate is unreadable, we cannot establish uniqueness.
+    if (status === "unavailable") return undefined;
+    if (status !== "broken") continue;
+    if (replacement) return undefined;
+    replacement = entry;
+  }
+  return replacement;
 }
