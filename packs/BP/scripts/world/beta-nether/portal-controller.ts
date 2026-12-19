@@ -75,13 +75,16 @@ function affectedApertures(dimension: Dimension, impacted: ReadonlyArray<GridPoi
 }
 
 function clearDamagedFrame(dimension: Dimension, frame: PortalFrame) {
-    if (readPortalFrame(dimension, frame) !== "broken") return;
+    if (readPortalFrame(dimension, frame) !== "broken") return false;
+    let removed = false;
     for (const point of aperture(frame)) {
         const block = blockAt(dimension, point);
         if (block?.typeId !== BETA_PORTAL_BLOCK ||
             !block.permutation.matches(BETA_PORTAL_BLOCK, { "goldenrock:portal_axis": frame.axis })) continue;
         block.setType("minecraft:air");
+        removed = true;
     }
+    return removed;
 }
 
 function key(frame: PortalFrame) {
@@ -122,6 +125,27 @@ export function installBetaPortalController(
 ) {
     const sessions = new Map<string, Session>();
     world.afterEvents.playerLeave.subscribe(({ playerId }) => { sessions.delete(playerId); });
+
+    world.beforeEvents.playerBreakBlock.subscribe((event) => {
+        const { block, player } = event;
+        const dimension = player.dimension;
+        if (event.cancel || block.typeId !== "minecraft:obsidian" || !isBetaDimension(dimension.id)) return;
+        const edge = block.location;
+        const neighbors = Object.values(offsets).map(({ x, y, z }) =>
+            ({ x: edge.x + x, y: edge.y + y, z: edge.z + z }));
+        const frames = affectedApertures(dimension, neighbors);
+        if (frames.size === 0) return;
+        system.run(() => {
+            for (const frame of frames.values()) {
+                try {
+                    if (clearDamagedFrame(dimension, frame)) {
+                        const { x, y, z } = frame.origin;
+                        dimension.playSound("random.glass", { x: x + 0.5, y: y + 1.5, z: z + 0.5 });
+                    }
+                } catch (error) { console.warn("Goldenrock portal break cleanup: " + String(error)); }
+            }
+        });
+    });
 
     world.beforeEvents.explosion.subscribe((event) => {
         const dimension = event.dimension;

@@ -311,6 +311,47 @@ async function previewNetherPopulation() {
     });
 }
 
+async function previewManualPortalBreak(test, player, frame) {
+    const d = world.getDimension(frame.dimension);
+    const near = previewChunkAt(frame.origin);
+    const parts = [...previewAperture(frame)];
+    await previewLease(d, near, 1, async () => {
+        const mode = player.getGameMode();
+        player.setGameMode(GameMode.Creative);
+        try {
+            const optionalCorner = previewFramePoint(frame, -1, -1);
+            const mandatoryRim = previewFramePoint(frame, 0, -1);
+            const stands = [...previewAperture(frame)].filter((cell) => cell.y === frame.origin.y)
+                .flatMap((cell) => [-1, 1].map((side) => ({
+                    x: cell.x + (frame.axis === "z" ? side : 0), y: cell.y,
+                    z: cell.z + (frame.axis === "x" ? side : 0),
+                })));
+            const stand = stands.find((cell) =>
+                previewBlock(d, cell) === "minecraft:air" &&
+                previewBlock(d, { ...cell, y: cell.y + 1 }) === "minecraft:air");
+            if (!stand) throw new Error("No clear adjacent cell for manual portal break");
+            player.teleport(previewInside(stand), { dimension: d });
+            if (!parts.every((cell) => previewBlock(d, cell) === BETA_PORTAL_BLOCK)) {
+                throw new Error("Manual break must start with all six aperture blocks");
+            }
+            player.breakBlock(test.relativeBlockLocation(optionalCorner), Direction.Up);
+            for (let tick = 0; tick < 6; tick++) await wait();
+            if (previewBlock(d, optionalCorner) !== "minecraft:air" ||
+                !parts.every((cell) => previewBlock(d, cell) === BETA_PORTAL_BLOCK)) {
+                throw new Error("Breaking an optional corner incorrectly collapsed the portal");
+            }
+            player.breakBlock(test.relativeBlockLocation(mandatoryRim), Direction.Up);
+            for (let tick = 0; tick < 8; tick++) await wait();
+            if (previewBlock(d, mandatoryRim) !== "minecraft:air" ||
+                !parts.every((cell) => previewBlock(d, cell) === "minecraft:air") ||
+                previewBlock(d, previewFramePoint(frame, 1, -1)) !== "minecraft:obsidian") {
+                throw new Error("Breaking required obsidian failed to clear exactly the six portal blocks");
+            }
+            log("NETHER MANUAL PORTAL BREAK PASS " + JSON.stringify({ dimension: frame.dimension, removed: parts.length }));
+        } finally { player.setGameMode(mode); }
+    });
+}
+
 register("grwalk", "nether_template", (test) => {
     bootstrap = true;
     selectSeed("1024");
@@ -327,6 +368,9 @@ register("grwalk", "nether_template", (test) => {
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" },
                 { x: 160, y: 81, z: 31 }, "minecraft:oak_planks");
             await previewNetherPopulation();
+            await previewManualPortalBreak(test, p,
+                { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" });
+            await previewManualPortalBreak(test, p, { ...first, dimension: BETA_NETHER });
             if (streamFairnessExpectation) await previewStreamFairness(test, p, streamFairnessExpectation);
             log("NETHER TEMPLATE PASS");
             test.succeed();
@@ -335,4 +379,4 @@ register("grwalk", "nether_template", (test) => {
             test.fail(String(error));
         } finally { bootstrap = false; }
     })();
-}).structureName("grwalk:marker").maxTicks(4200);
+}).structureName("grwalk:marker").maxTicks(4600);
