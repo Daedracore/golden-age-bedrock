@@ -1,5 +1,5 @@
 // Injected only into a disposable Bedrock server copy by the preview CI.
-import { Direction, GameMode, ItemStack } from "@minecraft/server";
+import { BlockPermutation, BlockVolume, Direction, GameMode, ItemStack } from "@minecraft/server";
 import { BETA_PORTAL_BLOCK } from "../beta-nether/portal-controller.js";
 import { frameRim } from "../beta-nether/portal-landing.js";
 import { aperture as previewAperture, framePoint as previewFramePoint, litFrameAt as previewLitFrame } from "../beta-nether/portal-frame.js";
@@ -94,7 +94,7 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
             if (previewBlock(beta, cell) !== BETA_PORTAL_BLOCK) throw new Error("Genuine Flint and Steel did not light this frame");
         }
     });
-    await waitPreview(p, BETA_NETHER);
+    await waitPreview(p, BETA_NETHER, expected.fringe ? 900 : 460);
     const nether = p.dimension;
     const location = previewCell(p.location);
     const hint = portalDestinationHint(source).near;
@@ -225,6 +225,48 @@ async function previewStreamFairness(test, host, expectation) {
     }));
 }
 
+
+const widerPortalLeaseCounter = "goldenrock:test_portal_5x5_count";
+
+async function previewPortalFringe(test, player) {
+    const d = world.getDimension(BETA_NETHER);
+    const source = { dimension: ID, origin: { x: -4095, y: 81, z: -4095 }, axis: "x" };
+    const hint = { x: -512, y: 81, z: -512 };
+    const center = previewChunkAt(hint);
+    const protectedCell = { ...hint, y: 90 };
+    // This disposable save deliberately leaves no standing pocket in the initial area.
+    // Neighboring chunks are neither seeded with blocks nor marked ready.
+    await previewLease(d, center, 1, async () => {
+        for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+            const chunk = { x: center.x + dx, z: center.z + dz };
+            const x = chunk.x * 16, z = chunk.z * 16;
+            for (let y = 0; y < 128; y += 32) {
+                const box = new BlockVolume({ x, y, z }, { x: x + 15, y: y + 31, z: z + 15 });
+                d.fillBlocks(box, BlockPermutation.resolve("minecraft:obsidian"));
+                await wait();
+            }
+            streamFairnessMarkCenter(chunk);
+        }
+        previewPut(d, protectedCell, "minecraft:chest");
+    });
+    if ((world.getDynamicProperty(widerPortalLeaseCounter) ?? 0) !== 0) {
+        throw new Error("Ordinary portal trips requested the exceptional larger lease");
+    }
+    log("NETHER NO EXPANSION CONTROL PASS");
+    const frame = await previewRoundTrip(test, player, source, hint, "minecraft:netherrack", { fringe: true });
+    if (Math.abs(frame.origin.x - hint.x) < 16 && Math.abs(frame.origin.z - hint.z) < 16) {
+        throw new Error("Out-of-area test selected an inner portal");
+    }
+    if (world.getDynamicProperty(widerPortalLeaseCounter) !== 1) {
+        throw new Error("Expected exactly one wider Nether lease for the fringe trip");
+    }
+    await previewLease(d, center, 0, async () => {
+        if (previewBlock(d, protectedCell) !== "minecraft:chest") throw new Error("Blocked inner site was overwritten");
+        if (previewBlock(d, { ...hint, y: 91 }) !== "minecraft:obsidian") throw new Error("Inner area was carved");
+    });
+    log("NETHER PORTAL FRINGE PASS " + JSON.stringify({ hint, frame, preservedInner: true, widerLeases: 1 }));
+}
+
 register("grwalk", "nether_template", (test) => {
     bootstrap = true;
     selectSeed("1024");
@@ -239,6 +281,7 @@ register("grwalk", "nether_template", (test) => {
                 { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnFrame: source });
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" },
                 { x: 160, y: 81, z: 31 }, "minecraft:oak_planks");
+            if (portalFringeFixture) await previewPortalFringe(test, p);
             if (streamFairnessExpectation) await previewStreamFairness(test, p, streamFairnessExpectation);
             log("NETHER TEMPLATE PASS");
             test.succeed();
@@ -247,4 +290,4 @@ register("grwalk", "nether_template", (test) => {
             test.fail(String(error));
         } finally { bootstrap = false; }
     })();
-}).structureName("grwalk:marker").maxTicks(3000);
+}).structureName("grwalk:marker").maxTicks(4000);

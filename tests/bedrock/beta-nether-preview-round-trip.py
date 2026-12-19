@@ -48,9 +48,23 @@ def main():
         bp = save / "behavior_packs/BP"
         walk_probe_assets(bp, "phased", stream_windows=False)
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
+            fringe = os.environ.get("GOLDENROCK_PORTAL_FRINGE_FIXTURE") == "1"
+            runtime.write("\nconst portalFringeFixture = " + json.dumps(fringe) + ";\n")
             expectation = os.environ.get("GOLDENROCK_STREAM_FAIRNESS_FIXTURE", "")
             runtime.write("\nconst streamFairnessExpectation = " + json.dumps(expectation) + ";\n")
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
+        if fringe:
+            leases = bp / "scripts/world/beta-nether/region-lease.js"
+            source = leases.read_text()
+            needle = "    const manager = world.tickingAreaManager;"
+            assert source.count(needle) == 1
+            audit = (
+                '    if (radius === 2 && d.id === "goldenrock:beta_nether") {\n'
+                '        const key = "goldenrock:test_portal_5x5_count";\n'
+                '        world.setDynamicProperty(key, Number(world.getDynamicProperty(key) ?? 0) + 1);\n'
+                '    }\n'
+            )
+            leases.write_text(source.replace(needle, audit + needle))
         (server / "server.properties").write_text(
             f"level-name={name}\nlevel-seed=1024\nallow-cheats=true\nonline-mode=false\n"
             "server-port=19440\nserver-portv6=19441\ncontent-log-file-enabled=true\n"

@@ -11,6 +11,7 @@ jobs:
     env:
       GOLDENROCK_NETHER_PREVIEW: "1"
       GOLDENROCK_STREAM_FAIRNESS_FIXTURE: "fair"
+      GOLDENROCK_PORTAL_FRINGE_FIXTURE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
