@@ -1,7 +1,7 @@
-name: Goldenrock seed-neutral Nether acceptance
+name: Goldenrock multiseed Nether acceptance
 on:
   push:
-    branches: [research/beta-nether-nearby-index]
+    branches: [research/beta-nether-multiseed-travel]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,8 +9,13 @@ jobs:
   nether-template:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: ["-774131146", "918247736932172523"]
     env:
       GOLDENROCK_NETHER_PREVIEW: "1"
+      GOLDENROCK_PORTAL_TEST_SEED: ${{ matrix.seed }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,9 +46,3 @@ jobs:
           PY
           python3 scripts/package-beta-template.py --world build/seed-neutral-base.zip
       - run: python3 tests/bedrock/beta-nether-preview-round-trip.py
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Goldenrock-Nether-Nearby-${{ github.run_number }}-${{ github.run_attempt }}
-          path: build/releases/*-Nether-Preview.mctemplate
-          if-no-files-found: error
-          compression-level: 0
