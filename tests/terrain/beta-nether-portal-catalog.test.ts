@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createPortalCatalog } from "../../packs/BP/scripts/world/beta-nether/portal-catalog.js";
-import { BETA_NETHER, BETA_OVERWORLD, type PortalFrame } from "../../packs/BP/scripts/world/beta-nether/portal-routing.js";
+import { BETA_NETHER, BETA_OVERWORLD, portalDestinationFromPoint, type PortalFrame } from "../../packs/BP/scripts/world/beta-nether/portal-routing.js";
 
 function mockCatalog() {
     const properties = new Map<string, string>();
@@ -64,4 +64,14 @@ test("forgetting one confirmed broken frame preserves unrelated entries and refu
     properties.set(key, "[[1000,60,1000,\"x\"]]");
     assert.throws(() => catalog.remember(a), /Invalid portal catalog entries/);
     assert.equal(properties.get(key), "[[1000,60,1000,\"x\"]]");
+});
+
+test("entry points scale 8:1 independently of safe landing and leave the Y band unchanged", () => {
+    const fromOverworld = portalDestinationFromPoint(BETA_OVERWORLD, { x: -128.01, y: 81.8, z: 143.99 });
+    assert.deepEqual(fromOverworld, { dimension: BETA_NETHER, near: { x: -17, y: 81, z: 17 } });
+    const fromNether = portalDestinationFromPoint(BETA_NETHER, { x: -17.5, y: 40.8, z: 17.5 });
+    assert.deepEqual(fromNether, { dimension: BETA_OVERWORLD, near: { x: -140, y: 40, z: 140 } });
+    const justBelowZero = portalDestinationFromPoint(BETA_OVERWORLD, { x: -0.001, y: 10, z: 0 });
+    assert.deepEqual(justBelowZero.near, { x: -1, y: 10, z: 0 });
+    assert.equal(portalDestinationFromPoint(BETA_OVERWORLD, { x: -128, y: 80, z: 0 }).near.x, -16);
 });
