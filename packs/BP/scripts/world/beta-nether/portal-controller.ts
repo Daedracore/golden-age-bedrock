@@ -44,7 +44,7 @@ export function lightPortal(dimension: Dimension, frame: PortalFrame) {
     const cells = Array.from(aperture(frame), (point) => blockAt(dimension, point));
     if (!cells.every((block) => block !== undefined)) return false;
     if (cells.some((block) => block.typeId === BETA_PORTAL_BLOCK &&
-        block.permutation.getState("goldenrock:portal_axis") !== frame.axis)) return false;
+        !block.permutation.matches(BETA_PORTAL_BLOCK, { "goldenrock:portal_axis": frame.axis }))) return false;
     const previous = cells.map((block) => block.permutation);
     const permutation = BlockPermutation.resolve(BETA_PORTAL_BLOCK, { "goldenrock:portal_axis": frame.axis });
     let changed = 0;
@@ -79,7 +79,7 @@ function clearDamagedFrame(dimension: Dimension, frame: PortalFrame) {
     for (const point of aperture(frame)) {
         const block = blockAt(dimension, point);
         if (block?.typeId !== BETA_PORTAL_BLOCK ||
-            block.permutation.getState("goldenrock:portal_axis") !== frame.axis) continue;
+            !block.permutation.matches(BETA_PORTAL_BLOCK, { "goldenrock:portal_axis": frame.axis })) continue;
         block.setType("minecraft:air");
     }
 }
