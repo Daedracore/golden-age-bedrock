@@ -55,6 +55,8 @@ def main():
             runtime.write("\nconst censusSeed = " + json.dumps(str(seed)) + ";\n")
             population = os.environ.get("GOLDENROCK_LIVE_POPULATION_PROOF", "")
             runtime.write("\nconst livePopulationMode = " + json.dumps(population) + ";\n")
+            fringe = os.environ.get("GOLDENROCK_PORTAL_FRINGE_FIXTURE") == "1"
+            runtime.write("\nconst portalFringeFixture = " + json.dumps(fringe) + ";\n")
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
         interrupted = os.environ.get("GOLDENROCK_PORTAL_INTERRUPTION_PROOF") == "1"
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
@@ -67,6 +69,18 @@ def main():
             integration.write_text(production.replace(
                 original, "globalThis.goldenrockPortalFadeEvidence?.(player, frame);\n        " + original
             ))
+        if fringe:
+            leases = bp / "scripts/world/beta-nether/region-lease.js"
+            source = leases.read_text()
+            needle = "    const manager = world.tickingAreaManager;"
+            assert source.count(needle) == 1
+            audit = (
+                '    if (radius === 2 && d.id === "goldenrock:beta_nether") {\n'
+                '        const key = "goldenrock:test_portal_5x5_count";\n'
+                '        world.setDynamicProperty(key, Number(world.getDynamicProperty(key) ?? 0) + 1);\n'
+                '    }\n'
+            )
+            leases.write_text(source.replace(needle, audit + needle))
         if population == "enabled":
             writer = bp / "scripts/world/beta-nether/nether-population-bridge.js"
             compiled = writer.read_text()
