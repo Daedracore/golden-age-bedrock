@@ -1,4 +1,5 @@
 import { system, world, type Dimension, type Player } from "@minecraft/server";
+import { withPortalMovementLock } from "./portal-movement-lock.js";
 import { lightPortal, readPortalFrame, type TransferPlayer } from "./portal-controller.js";
 import {
     INITIAL_NETHER_PORTAL_RADIUS, canBuildPortal, frameRim, portalChunkBounds, portalSiteInside, portalSites, safeStandingPoint,
@@ -76,26 +77,29 @@ async function findSite(
 
 async function arrive(player: Player, d: Dimension, frame: PortalFrame, inOrigin: () => boolean) {
     if (!inOrigin()) return;
-    try {
-        player.camera.fade({
-            fadeColor: { red: 0, green: 0, blue: 0 },
-            fadeTime: { fadeInTime: 0.2, holdTime: 0.5, fadeOutTime: 0.25 },
-        });
-        await system.waitTicks(4);
-    } catch { /* Camera support is optional; safe arrival is not. */ }
+    await withPortalMovementLock(player, async () => {
+        try {
+            player.camera.fade({
+                fadeColor: { red: 0, green: 0, blue: 0 },
+                fadeTime: { fadeInTime: 0.2, holdTime: 0.5, fadeOutTime: 0.25 },
+            });
+            await system.waitTicks(4);
+        } catch { /* Camera support is optional; safe arrival is not. */ }
 
-    if (!inOrigin()) return;
-    if (readPortalFrame(d, frame) !== "valid") throw new Error("Portal frame is no longer intact");
-    const adjacent = safeStandingPoint(frame, (p) => blockAt(d, p)?.typeId);
-    // An intact original Overworld frame has an obsidian floor and a clear, non-solid aperture.
-    const originalAperture = frame.dimension === BETA_OVERWORLD
-        ? { x: frame.origin.x + 0.5, y: frame.origin.y, z: frame.origin.z + 0.5 }
-        : undefined;
-    const stand = adjacent ?? originalAperture;
-    if (!stand ||
-        !player.tryTeleport(stand, { dimension: d, checkForBlocks: true })) {
-        throw new Error("Portal landing is no longer safe");
-    }
+        if (!inOrigin()) return;
+        if (readPortalFrame(d, frame) !== "valid") throw new Error("Portal frame is no longer intact");
+        const adjacent = safeStandingPoint(frame, (p) => blockAt(d, p)?.typeId);
+        // An intact original Overworld frame has an obsidian floor and a clear, non-solid aperture.
+        const originalAperture = frame.dimension === BETA_OVERWORLD
+            ? { x: frame.origin.x + 0.5, y: frame.origin.y, z: frame.origin.z + 0.5 }
+            : undefined;
+        const stand = adjacent ?? originalAperture;
+        if (!stand ||
+            !player.tryTeleport(stand, { dimension: d, checkForBlocks: true })) {
+            throw new Error("Portal landing is no longer safe");
+        }
+        await system.waitTicks(2);
+    });
 }
 
 function sameEndpoint(a: PortalFrame, b: PortalFrame) {

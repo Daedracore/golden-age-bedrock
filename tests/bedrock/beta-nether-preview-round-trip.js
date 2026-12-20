@@ -1,5 +1,5 @@
 // Injected only into a disposable Bedrock server copy by the preview CI.
-import { Direction, GameMode, ItemStack } from "@minecraft/server";
+import { Direction, GameMode, InputPermissionCategory as PortalInput, ItemStack } from "@minecraft/server";
 import { applyNetherPopulation as previewApplyPopulation } from "../beta-nether/nether-population-bridge.js";
 import { BETA_PORTAL_BLOCK } from "../beta-nether/portal-controller.js";
 import { frameRim } from "../beta-nether/portal-landing.js";
@@ -97,6 +97,10 @@ async function previewRapidPortalReentry(player, source, beta) {
         const { dimension, axis, origin: { x, y, z } } = frame;
         attemptedExits.push({ dimension, axis, x, y, z });
         if (ready !== undefined) return;
+        if (portalMovementProof && traveller.inputPermissions.isPermissionCategoryEnabled(PortalInput.Movement)) {
+            invalid = "Movement was not paused during the actual portal fade";
+            return;
+        }
         ready = system.currentTick;
         // Real player position changes during the real camera wait, not a fake timer.
         system.run(() => {
@@ -184,6 +188,14 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
     if (expected.interrupt) await previewRapidPortalReentry(p, source, beta);
     const portalWaitStarted = system.currentTick;
     await waitPreview(p, BETA_NETHER);
+    if (portalMovementProof) {
+        for (let i = 0; i < 6; i++) await wait();
+        if (p.inputPermissions.isPermissionCategoryEnabled(PortalInput.Movement) !== !expected.movementWasDisabled ||
+            p.getDynamicProperty("goldenrock:portal_input_restore_v1") !== undefined) {
+            throw new Error("Portal changed a prior movement restriction or forgot to restore input");
+        }
+        log("NETHER PORTAL MOVEMENT PASS " + JSON.stringify({ source, beganRestricted: !!expected.movementWasDisabled }));
+    }
     if (expected.frontier) {
         log("NETHER FIRST ARRIVAL TICKS " + JSON.stringify({ mode: livePopulationMode, ticks: system.currentTick - portalWaitStarted }));
     }
@@ -599,8 +611,11 @@ register("grwalk", "nether_template", (test) => {
             const first = await previewRoundTrip(test, p, source,
                 { x: -17, y: 81, z: 17 }, "minecraft:netherrack", { frontier: true });
             const nearby = { dimension: ID, origin: { x: 32, y: 81, z: 137 }, axis: "x" };
+            if (portalMovementProof) p.inputPermissions.setPermissionCategory(PortalInput.Movement, false);
             await previewRoundTrip(test, p, nearby,
-                { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnOptions: [source, nearby] });
+                { x: 4, y: 81, z: 17 }, "minecraft:netherrack",
+                { reuse: first, returnOptions: [source, nearby], movementWasDisabled: portalMovementProof });
+            if (portalMovementProof) p.inputPermissions.setPermissionCategory(PortalInput.Movement, true);
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" },
                 { x: 160, y: 81, z: 31 }, "minecraft:oak_planks",
                 { interrupt: interruptedPortalProof });
