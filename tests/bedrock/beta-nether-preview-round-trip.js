@@ -311,6 +311,41 @@ async function previewNetherPopulation() {
     });
 }
 
+async function previewNetherMushrooms() {
+    const d = world.getDimension(BETA_NETHER);
+    const brown = { x: -510, y: 100, z: 519, kind: "brown_mushroom", replaces: "air" };
+    const red = { ...brown, z: 522, kind: "red_mushroom" };
+    const edited = { ...brown, x: -509, z: 520 };
+    const wrongFloor = { ...red, x: -508, z: 522 };
+    const bright = { ...red, x: -500, z: 520 };
+    await previewLease(d, previewChunkAt(brown), 0, async () => {
+        for (let x = -511; x <= -498; x++) for (let z = 518; z <= 523; z++) {
+            for (let y = 99; y <= 102; y++) {
+                if (x === -511 || x === -498 || z === 518 || z === 523 || y === 99 || y === 102) {
+                    previewPut(d, { x, y, z }, "minecraft:netherrack");
+                }
+            }
+        }
+        previewPut(d, { ...wrongFloor, y: 99 }, "minecraft:blackstone");
+        previewPut(d, { ...bright, x: -499 }, "minecraft:glowstone");
+        const lightAt = (p) => d.getBlock(p).getLightLevel();
+        for (let tick = 0; tick < 20 && (lightAt(bright) < 13 || d.getBlock(brown).getSkyLightLevel() !== 0); tick++) await wait();
+        const dim = lightAt(brown);
+        const illuminated = lightAt(bright);
+        if (dim >= 13 || lightAt(red) >= 13 || illuminated < 13 || d.getBlock(brown).getSkyLightLevel() !== 0) {
+            throw new Error("Covered mushroom controls did not establish distinct light levels: " + dim + "/" + illuminated);
+        }
+        await previewApplyPopulation(d, [brown, red, edited, wrongFloor, bright], (p) => p === edited);
+        for (let tick = 0; tick < 30; tick++) await wait();
+        const observed = [brown, red, edited, wrongFloor, bright].map((p) => previewBlock(d, p));
+        const expected = ["minecraft:brown_mushroom", "minecraft:red_mushroom", "minecraft:air", "minecraft:air", "minecraft:air"];
+        if (!expected.every((id, i) => observed[i] === id)) {
+            throw new Error("Mushrooms did not persist or crossed the light/edit/support guard: " + observed.join(","));
+        }
+        log("NETHER CLASSIC MUSHROOMS PASS " + JSON.stringify({ dim, illuminated, observed }));
+    });
+}
+
 async function previewManualPortalBreak(test, player, frame) {
     const d = world.getDimension(frame.dimension);
     const near = previewChunkAt(frame.origin);
@@ -368,6 +403,7 @@ register("grwalk", "nether_template", (test) => {
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" },
                 { x: 160, y: 81, z: 31 }, "minecraft:oak_planks");
             await previewNetherPopulation();
+            await previewNetherMushrooms();
             await previewManualPortalBreak(test, p,
                 { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" });
             await previewManualPortalBreak(test, p, { ...first, dimension: BETA_NETHER });
