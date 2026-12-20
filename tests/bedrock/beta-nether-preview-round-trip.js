@@ -126,6 +126,7 @@ async function previewRapidPortalReentry(player, source, beta) {
             earlyArrival: arrived !== undefined && arrived - reentered < 80,
         }));
         if (arrived === undefined) throw new Error("Portal never recovered after rapid re-entry");
+        if (arrived - reentered < 80) throw new Error("Survival portal reused its expired dwell");
     } finally { delete globalThis.goldenrockPortalFadeEvidence; }
 }
 

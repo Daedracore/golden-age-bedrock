@@ -117,7 +117,8 @@ export type TransferPlayer = (
     stillInOrigin: () => boolean,
 ) => Promise<void>;
 
-type Session = { contact: PortalContact; busy: boolean; entry?: GridPoint };
+type ActiveTrip = { source: PortalFrame; key: string; cancelled: boolean };
+type Session = { contact: PortalContact; entry?: GridPoint; trip?: ActiveTrip };
 
 export function installBetaPortalController(
     transferPlayer: TransferPlayer,
@@ -188,11 +189,24 @@ export function installBetaPortalController(
     system.runInterval(() => {
         for (const player of world.getAllPlayers()) {
             let session = sessions.get(player.id);
-            if (session?.busy) continue;
+            const pending = session?.trip;
+            if (pending && session) {
+                // A successful teleport may still be releasing its region lease.
+                // Only reset dwell for a confirmed departure in the source dimension.
+                if (!pending.cancelled && player.dimension.id === pending.source.dimension) {
+                    const frame = currentPortal(player);
+                    if (frame !== undefined && (frame === null || key(frame) !== pending.key)) {
+                        pending.cancelled = true;
+                        session.contact = CLEAR;
+                        session.entry = undefined;
+                    }
+                }
+                continue;
+            }
             const frame = currentPortal(player);
             if (frame === undefined || (!session && frame === null)) continue;
             if (!session) {
-                session = { contact: CLEAR, busy: false };
+                session = { contact: CLEAR };
                 sessions.set(player.id, session);
             }
             const ticks = player.getGameMode() === GameMode.Creative ? 0 : DWELL_SURVIVAL_TICKS;
@@ -207,19 +221,19 @@ export function installBetaPortalController(
             session.contact = step.state;
             if (!step.travel || !frame) continue;
             const active = session;
-            const sourceKey = key(frame);
-            active.busy = true;
+            const trip: ActiveTrip = { source: frame, key: key(frame), cancelled: false };
+            active.trip = trip;
             const stillInOrigin = () => {
-                if (!player.isValid || sessions.get(player.id) !== active) return false;
+                if (trip.cancelled || !player.isValid || sessions.get(player.id) !== active) return false;
                 const current = currentPortal(player);
-                return !!current && key(current) === sourceKey;
+                return !!current && key(current) === trip.key;
             };
             void transferPlayer(player, frame, session.entry ?? frame.origin, stillInOrigin)
                 .catch((error: unknown) => {
                     if (stillInOrigin()) player.onScreenDisplay.setActionBar("Could not open a safe way through. Step out and try again.");
                     console.warn("Goldenrock Beta portal transfer did not finish: " + String(error));
                 })
-                .finally(() => { active.busy = false; });
+                .finally(() => { active.trip = undefined; });
         }
     }, 1);
 }
