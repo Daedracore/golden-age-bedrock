@@ -61,6 +61,8 @@ def main():
             runtime.write("\nconst interruptedPortalProof = " + json.dumps(interrupted) + ";\n")
             status_proof = os.environ.get("GOLDENROCK_PORTAL_STATUS_PROOF") == "1"
             runtime.write("\nconst portalStatusProof = " + json.dumps(status_proof) + ";\n")
+            coop_proof = os.environ.get("GOLDENROCK_PORTAL_COOP_PROOF") == "1"
+            runtime.write("\nconst portalCoopProof = " + json.dumps(coop_proof) + ";\n")
         if interrupted:
             integration = bp / "scripts/world/beta-nether/portal-transfer.js"
             production = integration.read_text()

@@ -158,6 +158,58 @@ async function previewRapidPortalReentry(player, source, beta) {
     }
 }
 
+async function previewCoopPortal(test, host, source, beta) {
+    const guest = test.spawnSimulatedPlayer({ x: 2, y: 1, z: 0 }, "NetherPortalGuest");
+    guest.setGameMode(GameMode.Survival);
+    const guestCell = previewFramePoint(source, 1, 0);
+    let hostStarted, guestStarted, guestEntered, hostArrived, guestArrived;
+    globalThis.goldenrockPortalStatusEvidence = (traveller, message) => {
+        if (message !== "Preparing the Beta Nether...") return;
+        if (traveller.id === host.id) hostStarted ??= system.currentTick;
+        if (traveller.id === guest.id) guestStarted ??= system.currentTick;
+    };
+    try {
+        for (let ticks = 0; ticks < 850; ticks++) {
+            if (hostStarted !== undefined && guestEntered === undefined) {
+                if (!guest.tryTeleport(previewInside(guestCell), { dimension: beta, checkForBlocks: true })) {
+                    throw new Error("Second traveller could not reach the shared source");
+                }
+                guestEntered = system.currentTick;
+            }
+            if ([host, guest].some((p) => p.dimension.id === "minecraft:nether")) {
+                throw new Error("Concurrent portal travel entered the modern Nether");
+            }
+            if (host.dimension.id === BETA_NETHER) hostArrived ??= system.currentTick;
+            if (guest.dimension.id === BETA_NETHER) guestArrived ??= system.currentTick;
+            if (hostArrived !== undefined && guestArrived !== undefined) break;
+            await wait();
+        }
+        log("NETHER COOP PORTAL TIMING " + JSON.stringify({
+            hostStarted, guestEntered, hostArrived, guestStarted, guestArrived,
+        }));
+        if (guestEntered === undefined || hostArrived === undefined || guestStarted === undefined ||
+            guestArrived === undefined || guestEntered + 80 >= hostArrived || guestStarted < hostArrived) {
+            throw new Error("Did not exercise two overlapping Survival portal trips");
+        }
+        const destination = host.dimension;
+        const read = (cell) => previewBlock(destination, cell);
+        const exits = [host, guest].map((p) =>
+            previewLitFrame(nearbyPreviewAperture(destination, p), read, BETA_PORTAL_BLOCK));
+        if (!exits[0] || JSON.stringify(exits[0]) !== JSON.stringify(exits[1])) {
+            throw new Error("Concurrent travellers did not share one intact exit");
+        }
+        guest.teleport(previewInside(exits[0].origin), { dimension: destination });
+        await waitPreview(guest, ID);
+        const landed = previewCell(guest.location);
+        const { x, y, z } = source.origin;
+        if (Math.abs(landed.x - x) > 2 || landed.y !== y || Math.abs(landed.z - z) > 2 ||
+            host.dimension.id !== BETA_NETHER) {
+            throw new Error("Second traveller did not return without moving the first");
+        }
+        log("NETHER COOP PORTAL PASS " + JSON.stringify({ exit: exits[0], guestReturn: landed }));
+    } finally { delete globalThis.goldenrockPortalStatusEvidence; }
+}
+
 async function previewRoundTrip(test, p, source, goal, floorMaterial, expected = {}) {
     const beta = world.getDimension(ID);
     const center = previewChunkAt(source.origin);
@@ -181,7 +233,8 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
             if (previewBlock(beta, cell) !== BETA_PORTAL_BLOCK) throw new Error("Genuine Flint and Steel did not light this frame");
         }
     });
-    if (expected.interrupt) await previewRapidPortalReentry(p, source, beta);
+    if (expected.coop) await previewCoopPortal(test, p, source, beta);
+    else if (expected.interrupt) await previewRapidPortalReentry(p, source, beta);
     const portalWaitStarted = system.currentTick;
     await waitPreview(p, BETA_NETHER);
     if (expected.frontier) {
@@ -603,7 +656,7 @@ register("grwalk", "nether_template", (test) => {
                 { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnOptions: [source, nearby] });
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" },
                 { x: 160, y: 81, z: 31 }, "minecraft:oak_planks",
-                { interrupt: interruptedPortalProof });
+                { interrupt: interruptedPortalProof, coop: portalCoopProof });
             await previewNetherPopulation();
             await previewNetherFire();
             await previewNetherMushrooms();
@@ -619,4 +672,4 @@ register("grwalk", "nether_template", (test) => {
             test.fail(String(error));
         } finally { bootstrap = false; }
     })();
-}).structureName("grwalk:marker").maxTicks(4600);
+}).structureName("grwalk:marker").maxTicks(5200);
