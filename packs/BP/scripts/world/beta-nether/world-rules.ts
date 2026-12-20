@@ -3,6 +3,7 @@ import {
   Direction,
   GameMode,
   ItemStack,
+  LiquidType,
   type Vector3,
   system,
   world,
@@ -41,6 +42,16 @@ function getBedPair(block: Block): { head: Block; foot: Block } | undefined {
   return isHead ? { head: block, foot: other } : { head: other, foot: block };
 }
 
+function canWaterlog(block: Block): boolean {
+  return !block.isWaterlogged && block.canContainLiquid(LiquidType.Water);
+}
+
+function waterBucketTarget(clicked: Block, face: Direction): Block | undefined {
+  const adjacent = clicked.dimension.getBlock(offset(clicked.location, FACES[face]));
+  if (adjacent && (adjacent.isAir || canWaterlog(adjacent))) return adjacent;
+  return canWaterlog(clicked) ? clicked : undefined;
+}
+
 let installed = false;
 
 /** Install the Beta Nether rules once; importing this module does not alter the world. */
@@ -76,14 +87,20 @@ export function installBetaNetherRules(): void {
     }
 
     if (itemStack?.typeId !== WATER_BUCKET) return;
-    const target = offset(block.location, FACES[blockFace]);
-    if (!dimension.getBlock(target)?.isAir) return;
+    const destination = waterBucketTarget(block, blockFace);
+    if (!destination) return;
+    const target = destination.location;
+    const targetType = destination.typeId;
+    const clicked = block.location;
     event.cancel = true;
     if (!isFirstEvent) return;
     const slot = player.selectedSlotIndex;
     system.run(() => {
       if (!player.isValid || player.dimension.id !== BETA_NETHER
-        || player.selectedSlotIndex !== slot || !dimension.getBlock(target)?.isAir) return;
+        || player.selectedSlotIndex !== slot) return;
+      const current = dimension.getBlock(clicked);
+      const live = current && waterBucketTarget(current, blockFace);
+      if (!live || live.typeId !== targetType || live.x !== target.x || live.y !== target.y || live.z !== target.z) return;
       const inventory = player.getComponent("minecraft:inventory")?.container;
       const held = inventory?.getItem(slot);
       if (!inventory || held?.typeId !== WATER_BUCKET || held.amount !== 1) return;

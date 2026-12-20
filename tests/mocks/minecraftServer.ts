@@ -474,6 +474,8 @@ export const system = {
     }
 };
 
+export const LiquidType = Object.freeze({ Water: "Water" });
+
 export const Direction = Object.freeze({
     Down: "Down",
     Up: "Up",

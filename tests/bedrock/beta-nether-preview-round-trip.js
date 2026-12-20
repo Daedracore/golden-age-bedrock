@@ -443,7 +443,20 @@ async function examinePreviewWaterPaths(test, player, frame) {
             }
         });
     }
-    log("NETHER BUCKET COVERAGE DIAGNOSTIC " + JSON.stringify(results));
+    const native = results.slice(0, trials.length);
+    const nether = results.slice(trials.length);
+    const usable = (row) => row.used && row.slot === "minecraft:bucket" && row.playerDimension === row.dimensionId;
+    if (results.length !== trials.length * 2 || !results.every(usable) ||
+        native[0].adjacent.type !== "minecraft:water" ||
+        !native[1].adjacent.waterlogged || !native[2].clicked.waterlogged) {
+        throw new Error("Native water bucket controls were not valid: " + JSON.stringify(results));
+    }
+    if (nether[0].adjacent.type !== "minecraft:air" ||
+        nether[1].adjacent.type !== "minecraft:oak_slab" || nether[1].adjacent.waterlogged ||
+        nether[2].clicked.type !== "minecraft:oak_slab" || nether[2].clicked.waterlogged) {
+        throw new Error("Water persisted or destroyed a slab in the Beta Nether: " + JSON.stringify(results));
+    }
+    log("NETHER BUCKET COVERAGE PASS " + JSON.stringify(results));
 }
 
 async function previewManualPortalBreak(test, player, frame) {
