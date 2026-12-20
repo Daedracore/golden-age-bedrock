@@ -1,5 +1,5 @@
 // Injected only into a disposable Bedrock server copy by the preview CI.
-import { BlockPermutation, Direction, GameMode, ItemStack } from "@minecraft/server";
+import { BlockPermutation as previewDispenserPermutation, Direction, GameMode, ItemStack } from "@minecraft/server";
 import { applyNetherPopulation as previewApplyPopulation } from "../beta-nether/nether-population-bridge.js";
 import { BETA_PORTAL_BLOCK } from "../beta-nether/portal-controller.js";
 import { frameRim } from "../beta-nether/portal-landing.js";
@@ -476,7 +476,7 @@ async function examinePreviewDispenserPaths(frame) {
                 previewPut(d, { x: x + dx, y: y + 1, z: z + dz }, "minecraft:air");
             }
             const machine = d.getBlock(at);
-            machine.setPermutation(BlockPermutation.resolve("minecraft:dispenser", { facing_direction: 5 }));
+            machine.setPermutation(previewDispenserPermutation.resolve("minecraft:dispenser", { facing_direction: 5 }));
             const box = machine.getComponent("minecraft:inventory").container;
             box.setItem(0, new ItemStack("minecraft:water_bucket"));
             for (let tick = 0; tick < 6; tick++) await wait();
