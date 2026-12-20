@@ -55,6 +55,8 @@ def main():
             runtime.write("\nconst censusSeed = " + json.dumps(str(seed)) + ";\n")
             population = os.environ.get("GOLDENROCK_LIVE_POPULATION_PROOF", "")
             runtime.write("\nconst livePopulationMode = " + json.dumps(population) + ";\n")
+            timing = os.environ.get("GOLDENROCK_NETHER_TIMING_PROOF") == "1"
+            runtime.write("\nconst netherTimingProof = " + json.dumps(timing) + ";\n")
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
         interrupted = os.environ.get("GOLDENROCK_PORTAL_INTERRUPTION_PROOF") == "1"
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
@@ -67,6 +69,22 @@ def main():
             integration.write_text(production.replace(
                 original, "globalThis.goldenrockPortalFadeEvidence?.(player, frame);\n        " + original
             ))
+        if timing:
+            streamer = bp / "scripts/world/beta-nether/nether-region.js"
+            compiled = streamer.read_text()
+            for anchor, evidence in (
+                ("        plans.push(", '        globalThis.goldenrockNetherStreamTrace?.("rawReady", chunk);\n'),
+                ("            const writer = new NetherChunkPhaseWriter", '            globalThis.goldenrockNetherStreamTrace?.(phase, chunk);\n'),
+                ("                markBuilt(chunk);", '                globalThis.goldenrockNetherStreamTrace?.("commit", chunk);\n'),
+                ("            lastServed = player.id;", '            globalThis.goldenrockNetherStreamTrace?.("selected", next);\n'),
+            ):
+                assert compiled.count(anchor) == 1, anchor
+                compiled = compiled.replace(anchor, evidence + anchor)
+            payload = "() => generateRegion(d, worldGenerator(), [next], enqueuePopulation)"
+            assert compiled.count(payload) == 1
+            compiled = compiled.replace(payload, '() => { globalThis.goldenrockNetherStreamTrace?.("leaseReady", next);'
+                                        ' return generateRegion(d, worldGenerator(), [next], enqueuePopulation); }')
+            streamer.write_text(compiled)
         if population == "enabled":
             writer = bp / "scripts/world/beta-nether/nether-population-bridge.js"
             compiled = writer.read_text()
