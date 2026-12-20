@@ -73,6 +73,19 @@ def main():
             integration.write_text(production.replace(
                 original, "globalThis.goldenrockPortalFadeEvidence?.(player, frame);\n        " + original
             ))
+        priority = os.environ.get("GOLDENROCK_NETHER_FRONTIER_PRIORITY", "control")
+        assert priority in {"control", "forward"}
+        if priority == "forward":
+            streamer = bp / "scripts/world/beta-nether/nether-region.js"
+            compiled = streamer.read_text()
+            line = "const priority = 4 * (x * x + z * z) - (x * heading.x + z * heading.z);"
+            assert compiled.count(line) == 1
+            streamer.write_text(compiled.replace(line,
+                "const distance = x * x + z * z;\n"
+                "                    const headingOffset = x * heading.x + z * heading.z;\n"
+                "                    const forward = Math.max(0, headingOffset);\n"
+                "                    const priority = Math.max(Math.abs(x), Math.abs(z)) <= 1"
+                " ? 4 * distance - headingOffset : 100 + 6 * distance - 4.5 * forward * forward;"))
         if timing:
             streamer = bp / "scripts/world/beta-nether/nether-region.js"
             compiled = streamer.read_text()
