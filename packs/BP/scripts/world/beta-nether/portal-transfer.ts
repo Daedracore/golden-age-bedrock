@@ -12,6 +12,7 @@ const PORTAL_LINKS = "goldenrock:beta_nether_portal_links_v1";
 const SITE_RADIUS = 19;
 const REUSE_RADIUS = 128;
 const EXPANDED_NETHER_PORTAL_RADIUS = 2;
+const STATUS_REFRESH_TICKS = 30;
 
 export interface PortalRegionOptions {
     readonly existingOnly?: boolean;
@@ -102,18 +103,36 @@ function sameEndpoint(a: PortalFrame, b: PortalFrame) {
         a.origin.x === b.origin.x && a.origin.y === b.origin.y && a.origin.z === b.origin.z;
 }
 
+async function withPortalStatus(
+    player: Player, inOrigin: () => boolean, initial: string,
+    travel: (setStatus: (message: string) => void) => Promise<void>,
+) {
+    let status = initial;
+    const show = () => {
+        if (!inOrigin()) return;
+        try { player.onScreenDisplay.setActionBar(status); }
+        catch { /* An unavailable HUD must not block travel. */ }
+    };
+    show();
+    const refresh = system.runInterval(show, STATUS_REFRESH_TICKS);
+    try {
+        await travel((message) => {
+            status = message;
+            show();
+        });
+    } finally {
+        system.clearRun(refresh);
+    }
+}
+
 export function createBetaTransfer(withRegion: WithPortalRegion, catalog: ReturnType<typeof createPortalCatalog>): TransferPlayer {
     const links = createPortalStore(world, PORTAL_LINKS);
     // Serialize travel and construction; recheck contact after waiting.
     let tail: Promise<void> = Promise.resolve();
 
     return (player, source, entry, inOrigin) => {
-        const trip = tail.then(async () => {
-            if (!inOrigin()) return;
+        const travel = async (setStatus: (message: string) => void) => {
             const target = portalDestinationFromPoint(source.dimension, entry);
-            player.onScreenDisplay.setActionBar(
-                source.dimension === BETA_OVERWORLD ? "Preparing the Beta Nether..." : "Preparing the Beta Overworld...",
-            );
             catalog.remember(source);
             const partner = links.lookup(source);
             if (partner) catalog.remember(partner);
@@ -150,15 +169,9 @@ export function createBetaTransfer(withRegion: WithPortalRegion, catalog: Return
             const tryArea = (radius: 1 | 2, search: (site: FrameGeometry) => boolean) =>
                 withRegion(target.dimension, target.near, async (d) => {
                     if (!inOrigin()) return true;
-                    const status = radius === INITIAL_NETHER_PORTAL_RADIUS
-                        ? "Finding a safe portal exit..." : "Checking nearby caverns for a safe exit...";
-                    player.onScreenDisplay.setActionBar(status);
-                    const refresh = system.runInterval(() => {
-                        if (inOrigin()) player.onScreenDisplay.setActionBar(status);
-                    }, 30);
-                    let site;
-                    try { site = await findSite(d, target.near, inOrigin, search); }
-                    finally { system.clearRun(refresh); }
+                    setStatus(radius === INITIAL_NETHER_PORTAL_RADIUS
+                        ? "Finding a safe portal exit..." : "Checking nearby caverns for a safe exit...");
+                    const site = await findSite(d, target.near, inOrigin, search);
                     if (!inOrigin()) return true;
                     if (!site) return false;
                     const frame = { ...site, dimension: target.dimension };
@@ -175,11 +188,18 @@ export function createBetaTransfer(withRegion: WithPortalRegion, catalog: Return
             })) return;
             if (!inOrigin()) return;
             if (initial && uncovered) {
+                setStatus("Preparing nearby caverns...");
                 const expanded = portalChunkBounds(target.near, EXPANDED_NETHER_PORTAL_RADIUS);
                 if (await tryArea(EXPANDED_NETHER_PORTAL_RADIUS,
                     (site) => !portalSiteInside(site, initial) && portalSiteInside(site, expanded))) return;
             }
             if (inOrigin()) throw new Error("No local dry portal site");
+        };
+        const trip = tail.then(() => {
+            if (!inOrigin()) return;
+            const initial = source.dimension === BETA_OVERWORLD
+                ? "Preparing the Beta Nether..." : "Preparing the Beta Overworld...";
+            return withPortalStatus(player, inOrigin, initial, travel);
         });
         tail = trip.catch(() => undefined);
         return trip;

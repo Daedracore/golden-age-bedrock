@@ -59,14 +59,23 @@ def main():
         interrupted = os.environ.get("GOLDENROCK_PORTAL_INTERRUPTION_PROOF") == "1"
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
             runtime.write("\nconst interruptedPortalProof = " + json.dumps(interrupted) + ";\n")
+            status_proof = os.environ.get("GOLDENROCK_PORTAL_STATUS_PROOF") == "1"
+            runtime.write("\nconst portalStatusProof = " + json.dumps(status_proof) + ";\n")
         if interrupted:
             integration = bp / "scripts/world/beta-nether/portal-transfer.js"
             production = integration.read_text()
             original = "await system.waitTicks(4);"
             assert production.count(original) == 1
-            integration.write_text(production.replace(
+            production = production.replace(
                 original, "globalThis.goldenrockPortalFadeEvidence?.(player, frame);\n        " + original
-            ))
+            )
+            if os.environ.get("GOLDENROCK_PORTAL_STATUS_PROOF") == "1":
+                show = "player.onScreenDisplay.setActionBar(status);"
+                assert production.count(show) == 1
+                production = production.replace(
+                    show, show + "\n            globalThis.goldenrockPortalStatusEvidence?.(player, status);"
+                )
+            integration.write_text(production)
         if population == "enabled":
             writer = bp / "scripts/world/beta-nether/nether-population-bridge.js"
             compiled = writer.read_text()

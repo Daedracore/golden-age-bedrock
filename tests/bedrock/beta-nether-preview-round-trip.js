@@ -88,6 +88,10 @@ async function previewRapidPortalReentry(player, source, beta) {
     }
     let ready, left, reentered, arrived, invalid;
     const attemptedExits = [];
+    const statusEvents = [];
+    globalThis.goldenrockPortalStatusEvidence = (traveller, message) => {
+        if (traveller.id === player.id) statusEvents.push({ message, tick: system.currentTick });
+    };
     globalThis.goldenrockPortalFadeEvidence = (traveller, frame) => {
         if (traveller.id !== player.id) return;
         const { dimension, axis, origin: { x, y, z } } = frame;
@@ -135,7 +139,23 @@ async function previewRapidPortalReentry(player, source, beta) {
         if (attemptedExits.length !== 2 || JSON.stringify(attemptedExits[0]) !== JSON.stringify(attemptedExits[1])) {
             throw new Error("Re-entering did not reuse the exit already prepared");
         }
-    } finally { delete globalThis.goldenrockPortalFadeEvidence; }
+        if (portalStatusProof) {
+            const preparation = statusEvents.filter(({ tick, message }) =>
+                tick <= ready && message === "Preparing the Beta Nether...");
+            const stage = statusEvents.find(({ tick, message }) =>
+                tick <= ready && message === "Finding a safe portal exit...");
+            if (!stage || preparation.length === 0) throw new Error("Missing first-trip portal status");
+            const silence = Math.max(
+                ...preparation.slice(1).map(({ tick }, i) => tick - preparation[i].tick),
+                stage.tick - preparation.at(-1).tick,
+            );
+            if (silence > 31) throw new Error("Portal preparation stopped updating while the trip was active");
+            log("NETHER PORTAL STATUS PASS " + JSON.stringify({ preparation, stage, silence }));
+        }
+    } finally {
+        delete globalThis.goldenrockPortalFadeEvidence;
+        delete globalThis.goldenrockPortalStatusEvidence;
+    }
 }
 
 async function previewRoundTrip(test, p, source, goal, floorMaterial, expected = {}) {
