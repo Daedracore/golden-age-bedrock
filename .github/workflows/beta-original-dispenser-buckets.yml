@@ -1,0 +1,24 @@
+name: Measure bucket dispensing in original Java Beta
+on:
+  push:
+    branches: [research/original-beta-dispenser-buckets]
+permissions:
+  contents: read
+jobs:
+  original-client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run original dispenser against fresh Overworld and Nether worlds
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          src=research/beta-nether-reference
+          python3 "$src/get_reference_client.py" "$tmp/beta.jar"
+          java -Xmx512m --class-path "$tmp/beta.jar" "$src/DispenserReference.java"
