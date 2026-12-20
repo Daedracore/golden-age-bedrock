@@ -55,6 +55,8 @@ def main():
             runtime.write("\nconst censusSeed = " + json.dumps(str(seed)) + ";\n")
             population = os.environ.get("GOLDENROCK_LIVE_POPULATION_PROOF", "")
             runtime.write("\nconst livePopulationMode = " + json.dumps(population) + ";\n")
+            classic_light = os.environ.get("GOLDENROCK_CLASSIC_LIGHT_PROOF") == "1"
+            runtime.write("\nconst classicLightProof = " + json.dumps(classic_light) + ";\n")
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
         interrupted = os.environ.get("GOLDENROCK_PORTAL_INTERRUPTION_PROOF") == "1"
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
@@ -66,6 +68,15 @@ def main():
             assert production.count(original) == 1
             integration.write_text(production.replace(
                 original, "globalThis.goldenrockPortalFadeEvidence?.(player, frame);\n        " + original
+            ))
+        if classic_light:
+            visual = bp / "scripts/world/beta-nether/nether-visual-lab.js"
+            compiled = visual.read_text()
+            anchor = '            fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0,\n        });'
+            assert compiled.count(anchor) == 1
+            visual.write_text(compiled.replace(
+                anchor, anchor + '\n        globalThis.goldenrockClassicLightEvents?.push({'
+                ' playerId: player.id, enabled, dimension: player.dimension.id });'
             ))
         if population == "enabled":
             writer = bp / "scripts/world/beta-nether/nether-population-bridge.js"

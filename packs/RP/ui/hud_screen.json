@@ -27,6 +27,7 @@
         "value": [
           { "chat_panel_bottom@bfui:hud_screen.chat_panel_bottom": {}},
           { "player_list@bfui:hud_screen.player_list": {}},
+          { "nether_classic_film@bfui:hud_screen.nether_classic_film": {}},
           { "underwater_tint@bfui:hud_screen.underwater_tint": {}}
       ]}
   ]},
@@ -73,7 +74,7 @@
     "bindings": [
       { "binding_name": "#hud_title_text_string"},
       { "binding_type": "view",
-        "source_property_name": "(not ('%.2s' * #hud_title_text_string = '_a') and (not ('%.2s' * #hud_title_text_string = '_w')))",
+        "source_property_name": "(not ('%.2s' * #hud_title_text_string = '_a') and (not ('%.2s' * #hud_title_text_string = '_w')) and (not ('%.2s' * #hud_title_text_string = '_n')))",
         "target_property_name": "#visible"
   }]},
   "custom_icon_core": {

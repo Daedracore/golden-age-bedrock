@@ -5,8 +5,8 @@ from uuid import UUID, uuid5
 
 # Separate from the retail pack stack so an import cannot update an existing
 # Goldenrock save’s active pack or claim its world dynamic properties.
-PREVIEW_NAMESPACE = UUID("7352707e-fbed-42f9-8275-bca49394a4ee")
-PREVIEW_LABEL = "Nether Preview"
+PREVIEW_NAMESPACE = UUID("2816c9da-5a8f-4a2f-a98b-9c6f7d1ea985")
+PREVIEW_LABEL = "Nether Preview (Classic Light Lab)"
 
 
 def preview_enabled():

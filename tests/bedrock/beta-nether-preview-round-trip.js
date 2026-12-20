@@ -227,9 +227,31 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
             await previewNaturalPopulation(p, nether);
         }
     }
+    if (expected.frontier && classicLightProof) {
+        const events = globalThis.goldenrockClassicLightEvents;
+        const started = events.filter((item) => item.playerId === p.id);
+        if (!started.at(-1)?.enabled) throw new Error("Default Nether shadow preview did not turn on");
+        for (const enabled of [false, true]) {
+            const before = events.length;
+            p.runCommand("scriptevent goldenrock:nether_light " + (enabled ? "on" : "off"));
+            for (let tick = 0; tick < 10 && events.length === before; tick++) await wait();
+            const actual = events.at(-1);
+            if (events.length <= before || actual?.playerId !== p.id || actual.enabled !== enabled) {
+                throw new Error("Nether shadow toggle did not reach this player: " + enabled);
+            }
+        }
+    }
     const reverseEntry = previewInside(backThrough);
     p.teleport(reverseEntry, { dimension: nether });
     await waitPreview(p, ID);
+    if (expected.frontier && classicLightProof) {
+        await wait();
+        const events = globalThis.goldenrockClassicLightEvents.filter((item) => item.playerId === p.id);
+        if (events.at(-1)?.enabled !== false || events.at(-1)?.dimension !== ID) {
+            throw new Error("Shadow preview was not cleared on return");
+        }
+        log("NETHER CLASSIC LIGHT AB PASS " + JSON.stringify(events.map(({ enabled, dimension }) => ({ enabled, dimension }))));
+    }
     const returned = previewCell(p.location);
     const target = { x: Math.floor(reverseEntry.x * 8), y: reverseEntry.y, z: Math.floor(reverseEntry.z * 8) };
     const score = (frame) => Math.min(...[...previewAperture(frame)].map((cell) =>
@@ -571,6 +593,7 @@ register("grwalk", "nether_template", (test) => {
     bootstrap = true;
     selectSeed(censusSeed);
     globalThis.goldenrockNativePopulationEvidence = [];
+    if (classicLightProof) globalThis.goldenrockClassicLightEvents = [];
     const p = test.spawnSimulatedPlayer({ x: 0, y: 1, z: 0 }, "NetherTemplateVisitor");
     p.setGameMode(GameMode.Survival);
     void (async () => {

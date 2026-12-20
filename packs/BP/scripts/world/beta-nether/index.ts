@@ -1,3 +1,4 @@
+import { installNetherVisualLab } from "./nether-visual-lab.js";
 import { world } from "@minecraft/server";
 import { prepareBetaOverworldPortalTerrain, selectedBetaTerrainSeed } from "../terrain/runtime.js";
 import { createNetherRegionService } from "./nether-region.js";
@@ -11,3 +12,5 @@ const catalog = createPortalCatalog(world);
 installBetaPortalController(createBetaTransfer(regions.withRegion, catalog), catalog.remember);
 regions.startBackgroundStreaming();
 installBetaNetherRules();
+
+installNetherVisualLab();
