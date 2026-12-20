@@ -364,15 +364,15 @@ async function previewWiderHorizon(host) {
     });
 }
 
-async function measureMovingNetherFrontier(host) {
+async function measureMovingNetherFrontier(host, route) {
     const nether = world.getDimension(BETA_NETHER);
-    const start = { x: -93, z: 72 };
+    const start = route === "turn" ? { x: -126, z: 118 } : { x: -93, z: 72 };
     const arrival = { x: start.x * 16 + 8, y: 140, z: start.z * 16 + 8 };
     const blocksPerTick = 0.2, warmupTicks = 80, movingTicks = 320, cooldownTicks = 100;
     // Model a small warm portal area. Claims about coverage exclude these fixture-only tiles.
     const marked = new Set();
     const key = (x, z) => x + "," + z;
-    for (let x = start.x - 6; x <= start.x + 10; x++) for (let z = start.z - 6; z <= start.z + 6; z++) {
+    for (let x = start.x - 6; x <= start.x + 10; x++) for (let z = start.z - 6; z <= start.z + 10; z++) {
         if (streamFairnessComplete(x, z)) throw new Error("Moving frontier did not start cold");
         if (Math.max(Math.abs(x - start.x), Math.abs(z - start.z)) <= 1) {
             streamFairnessMarkCenter({ x, z });
@@ -380,9 +380,22 @@ async function measureMovingNetherFrontier(host) {
         }
     }
 
-    function coverage(center, distance) {
+    function laneReady(center, forward, side, southbound) {
+        return streamFairnessComplete(center.x + (southbound ? side : forward),
+            center.z + (southbound ? forward : side));
+    }
+
+    function coverage(center, distance, southbound) {
         let count = 0;
-        for (let x = 1; x <= distance; x++) for (let z = -1; z <= 1; z++) {
+        for (let forward = 1; forward <= distance; forward++) for (let side = -1; side <= 1; side++) {
+            if (laneReady(center, forward, side, southbound)) count++;
+        }
+        return count;
+    }
+
+    function surrounding(center) {
+        let count = 0;
+        for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) {
             if (streamFairnessComplete(center.x + x, center.z + z)) count++;
         }
         return count;
@@ -390,33 +403,41 @@ async function measureMovingNetherFrontier(host) {
 
     const samples = [];
     const entries = [];
-    const rotation = { x: 0, y: -90 };
+    const east = { x: 0, y: -90 }, south = { x: 0, y: 0 };
+    const turnAt = route === "turn" ? 160 : movingTicks;
     host.setGameMode(GameMode.Creative);
     await previewLease(nether, start, 0, async () => {
-        host.teleport(arrival, { dimension: nether, rotation });
+        host.teleport(arrival, { dimension: nether, rotation: east });
     });
 
-    let previous = start.x;
+    let previous = key(start.x, start.z);
     for (let tick = 0; tick <= warmupTicks + movingTicks + cooldownTicks; tick++) {
         const elapsedMoving = Math.min(Math.max(tick - warmupTicks, 0), movingTicks);
-        const at = { ...arrival, x: arrival.x + blocksPerTick * elapsedMoving };
+        const southbound = elapsedMoving > turnAt;
+        const at = { ...arrival, x: arrival.x + blocksPerTick * Math.min(elapsedMoving, turnAt),
+            z: arrival.z + blocksPerTick * Math.max(0, elapsedMoving - turnAt) };
+        const rotation = southbound ? south : east;
         // A paced position trace, not a simulated ability to see or walk on rendered blocks.
         if (tick % 8 === 0) host.teleport(at, { dimension: nether, rotation });
         if (tick % 20 === 0 || tick % 8 === 0) {
             const center = previewChunkAt(host.location);
-            if (host.dimension.id !== BETA_NETHER || Math.abs(host.location.x - at.x) > 1.61 ||
-                Math.abs(host.location.z - at.z) > 0.2 || host.getViewDirection().x < 0.95) {
+            const facing = host.getViewDirection();
+            const expectedFacing = Math.floor(elapsedMoving / 8) * 8 > turnAt ? facing.z : facing.x;
+            if (host.dimension.id !== BETA_NETHER || Math.hypot(host.location.x - at.x, host.location.z - at.z) > 1.61 ||
+                expectedFacing < 0.95) {
                 throw new Error("Moving frontier probe lost the intended position or heading");
             }
-            if (center.x !== previous) {
-                entries.push({ tick, x: center.x, ready: streamFairnessComplete(center.x, center.z),
-                    fixture: marked.has(key(center.x, center.z)) });
-                previous = center.x;
+            const current = key(center.x, center.z);
+            if (current !== previous) {
+                entries.push({ tick, ...center, ready: streamFairnessComplete(center.x, center.z),
+                    fixture: marked.has(current) });
+                previous = current;
             }
             if (tick % 20 === 0) {
                 let contiguous = 0;
-                while (contiguous < 5 && streamFairnessComplete(center.x + contiguous + 1, center.z)) contiguous++;
-                samples.push({ tick, x: center.x, contiguous, near: coverage(center, 2), ahead: coverage(center, 5) });
+                while (contiguous < 5 && laneReady(center, contiguous + 1, 0, southbound)) contiguous++;
+                samples.push({ tick, ...center, contiguous, near: coverage(center, 2, southbound),
+                    ahead: coverage(center, 5, southbound), surrounding: surrounding(center) });
             }
         }
         await wait();
@@ -436,7 +457,7 @@ async function measureMovingNetherFrontier(host) {
         if (previewBlock(nether, roof) !== "minecraft:bedrock") throw new Error("Witness was marked but has no Beta roof");
     });
     log("NETHER MOVING FRONTIER PASS " + JSON.stringify({
-        start, blocksPerTick, warmupTicks, movingTicks, cooldownTicks, entries, samples, witness,
+        route, start, blocksPerTick, warmupTicks, movingTicks, cooldownTicks, entries, samples, witness,
     }));
 }
 
@@ -762,7 +783,10 @@ register("grwalk", "nether_template", (test) => {
             await previewManualPortalBreak(test, p, { ...first, dimension: BETA_NETHER });
             if (netherTimingProof) await profileNetherStream(p);
             if (widerHorizonProof) await previewWiderHorizon(p);
-            if (movingFrontierProof) await measureMovingNetherFrontier(p);
+            if (movingFrontierProof) {
+                await measureMovingNetherFrontier(p, "straight");
+                await measureMovingNetherFrontier(p, "turn");
+            }
             if (streamFairnessExpectation) await previewStreamFairness(test, p, streamFairnessExpectation);
             log("NETHER TEMPLATE PASS");
             test.succeed();

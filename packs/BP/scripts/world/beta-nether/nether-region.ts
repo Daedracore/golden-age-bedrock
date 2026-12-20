@@ -17,6 +17,34 @@ const LIVE_STREAM_POLL_TICKS = 5;
 // Only the one-chunk background writer uses the larger slice. Portal preparation keeps its existing budget.
 const LIVE_STREAM_WRITE_SLICE: NetherWriteSlice = { maxBoxes: 112, milliseconds: 7 };
 const STREAM_OFFSETS = chunkRing({ x: 0, z: 0 }, STREAM_RADIUS);
+const MAX_MOTION_SAMPLE_TICKS = 40;
+const MIN_STREAM_MOTION_PER_TICK = 0.045;
+const MAX_STREAM_MOTION_PER_TICK = 0.8;
+const MAX_MOTION_SAMPLE_BLOCKS = 10;
+
+type MotionSample = { x: number; z: number; tick: number };
+
+function movementDirection(previous: MotionSample | undefined, current: MotionSample) {
+    if (!previous) return undefined;
+    const dx = current.x - previous.x, dz = current.z - previous.z;
+    const distance = Math.hypot(dx, dz);
+    const elapsed = current.tick - previous.tick;
+    if (elapsed < 1 || elapsed > MAX_MOTION_SAMPLE_TICKS || distance > MAX_MOTION_SAMPLE_BLOCKS ||
+        distance < MIN_STREAM_MOTION_PER_TICK * elapsed ||
+        distance > MAX_STREAM_MOTION_PER_TICK * elapsed) return undefined;
+    return { x: dx / distance, z: dz / distance };
+}
+
+function streamPriority(x: number, z: number, heading: { x: number; z: number },
+    movement: { x: number; z: number } | undefined,
+) {
+    const distance = x * x + z * z;
+    const radial = 4 * distance - (x * heading.x + z * heading.z);
+    // Keep the player's immediate ring ahead of any view-distance work.
+    if (!movement || Math.max(Math.abs(x), Math.abs(z)) <= 1) return radial;
+    const forward = Math.max(0, x * movement.x + z * movement.z);
+    return 100 + 6 * distance - 4.5 * forward * forward;
+}
 
 function chunkSlot({ x, z }: ChunkPoint) {
     const rx = Math.floor(x / 16), rz = Math.floor(z / 16);
@@ -180,16 +208,31 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             }).finally(() => { populating = false; });
         }, 10);
         let lastServed: string | undefined;
+        let previousPositions = new Map<string, MotionSample>();
         system.runInterval(() => {
             if (reserved > 0) return;
             const players = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
+            if (players.length === 0) {
+                previousPositions.clear();
+                return;
+            }
+            const sampleTick = system.currentTick;
+            const positions = new Map(players.map((player) => {
+                const { x, z } = player.location;
+                return [player.id, { x, z, tick: sampleTick }] as const;
+            }));
+            const earlier = previousPositions;
+            previousPositions = positions;
             const selection = nextStreamRequest(players, lastServed, (player) => {
-                const center = chunkAt(player.location);
+                const sample = positions.get(player.id);
+                if (!sample) return undefined;
+                const center = chunkAt(sample);
                 const heading = player.getViewDirection();
+                const movement = movementDirection(earlier.get(player.id), sample);
                 let nearest: ChunkPoint | undefined;
                 let best = Infinity;
                 for (const { x, z } of STREAM_OFFSETS) {
-                    const priority = 4 * (x * x + z * z) - (x * heading.x + z * heading.z);
+                    const priority = streamPriority(x, z, heading, movement);
                     if (priority >= best) continue;
                     const candidate = { x: center.x + x, z: center.z + z };
                     if (built(candidate)) continue;
