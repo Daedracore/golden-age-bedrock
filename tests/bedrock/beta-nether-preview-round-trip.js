@@ -72,6 +72,45 @@ async function repairPreviewPortal(test, player, d, center) {
     return frame.origin;
 }
 
+
+async function interruptFirstPortalPreparation(player, source, beta) {
+    const stand = {
+        ...source.origin,
+        x: source.origin.x + (source.axis === "z" ? 2 : 0),
+        z: source.origin.z + (source.axis === "x" ? 2 : 0),
+    };
+    if (previewBlock(beta, stand) !== "minecraft:air") throw new Error("Portal cancellation fixture has no safe step out");
+    let started, finished, exited = false;
+    globalThis.goldenrockPortalTripEvidence = (phase, traveller, frame) => {
+        if (traveller.id !== player.id || frame.dimension !== source.dimension ||
+            frame.origin.x !== source.origin.x || frame.origin.z !== source.origin.z) return;
+        if (phase === "started" && started === undefined) {
+            started = system.currentTick;
+            // Let the actual transfer run until the next engine tick, then leave the aperture.
+            system.run(() => {
+                if (player.dimension.id !== ID) return;
+                exited = player.tryTeleport(previewInside(stand), { dimension: beta, checkForBlocks: true });
+            });
+        }
+        if (phase === "finished") finished = system.currentTick;
+    };
+    try {
+        for (let i = 0; i < 470 && finished === undefined; i++) await wait();
+        if (!exited || started === undefined || finished === undefined || finished <= started ||
+            player.dimension.id !== ID || previewCell(player.location).x !== stand.x ||
+            previewCell(player.location).z !== stand.z) {
+            throw new Error("Walking out did not cancel the real pending trip: " +
+                JSON.stringify({ started, finished, exited, position: player.location, dimension: player.dimension.id }));
+        }
+        for (let i = 0; i < 5; i++) await wait();
+        if (player.dimension.id !== ID) throw new Error("Cancelled portal trip fired late");
+        player.teleport(previewInside(source.origin), { dimension: beta });
+        log("NETHER PORTAL STEP-OUT PASS " + JSON.stringify({ source, pendingTicks: finished - started }));
+    } finally {
+        delete globalThis.goldenrockPortalTripEvidence;
+    }
+}
+
 async function previewRoundTrip(test, p, source, goal, floorMaterial, expected = {}) {
     const beta = world.getDimension(ID);
     const center = previewChunkAt(source.origin);
@@ -95,11 +134,13 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
             if (previewBlock(beta, cell) !== BETA_PORTAL_BLOCK) throw new Error("Genuine Flint and Steel did not light this frame");
         }
     });
+    if (expected.interrupt) await interruptFirstPortalPreparation(p, source, beta);
     const portalWaitStarted = system.currentTick;
     await waitPreview(p, BETA_NETHER);
     if (expected.frontier) {
         log("NETHER FIRST ARRIVAL TICKS " + JSON.stringify({ mode: livePopulationMode, ticks: system.currentTick - portalWaitStarted }));
     }
+    if (expected.interrupt) log("NETHER PORTAL REENTRY PASS");
     const nether = p.dimension;
     const location = previewCell(p.location);
     const hint = portalDestinationHint(source).near;
@@ -515,7 +556,8 @@ register("grwalk", "nether_template", (test) => {
             await previewRoundTrip(test, p, nearby,
                 { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnOptions: [source, nearby] });
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" },
-                { x: 160, y: 81, z: 31 }, "minecraft:oak_planks");
+                { x: 160, y: 81, z: 31 }, "minecraft:oak_planks",
+                { interrupt: interruptedPortalProof });
             await previewNetherPopulation();
             await previewNetherFire();
             await previewNetherMushrooms();
