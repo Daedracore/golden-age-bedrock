@@ -262,6 +262,19 @@ async function previewNaturalPopulation(player, d) {
                 throw new Error("Native population interfered with the traveller or roof");
             }
             log("NETHER NATURAL POPULATION PASS " + JSON.stringify({ glow, spring, ticks, placements: evidence.length }));
+            // Continue observing normal streaming, with no extra ticking areas or edits.
+            const sampleTicks = 240;
+            for (let tick = 0; tick < sampleTicks; tick++) await wait();
+            const counts = {};
+            const surviving = {};
+            for (const feature of evidence) {
+                counts[feature.kind] = (counts[feature.kind] ?? 0) + 1;
+                if (!["fire", "brown_mushroom", "red_mushroom"].includes(feature.kind)) continue;
+                if (previewBlock(d, feature) === "minecraft:" + feature.kind) {
+                    surviving[feature.kind] = (surviving[feature.kind] ?? 0) + 1;
+                }
+            }
+            log("NETHER NATURAL DECORATION SAMPLE " + JSON.stringify({ ticks: ticks + sampleTicks, counts, surviving }));
             return;
         }
     }
