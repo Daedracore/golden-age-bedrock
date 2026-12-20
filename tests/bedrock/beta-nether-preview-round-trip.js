@@ -1,5 +1,5 @@
 // Injected only into a disposable Bedrock server copy by the preview CI.
-import { Direction, GameMode, ItemStack } from "@minecraft/server";
+import { BlockPermutation, Direction, GameMode, ItemStack } from "@minecraft/server";
 import { applyNetherPopulation as previewApplyPopulation } from "../beta-nether/nether-population-bridge.js";
 import { BETA_PORTAL_BLOCK } from "../beta-nether/portal-controller.js";
 import { frameRim } from "../beta-nether/portal-landing.js";
@@ -459,6 +459,40 @@ async function examinePreviewWaterPaths(test, player, frame) {
     log("NETHER BUCKET COVERAGE PASS " + JSON.stringify(results));
 }
 
+async function examinePreviewDispenserPaths(frame) {
+    const results = [];
+    for (const dimensionId of ["minecraft:overworld", "minecraft:nether", BETA_NETHER]) {
+        const d = world.getDimension(dimensionId);
+        const x = Math.floor(frame.origin.x / 16) * 16 + 6;
+        const z = Math.floor(frame.origin.z / 16) * 16 + 6;
+        const y = dimensionId === "minecraft:overworld" ? 160 : 116;
+        const at = { x, y, z };
+        const front = { ...at, x: x + 1 };
+        const power = { ...at, z: z - 1 };
+        await previewLease(d, previewChunkAt(at), 0, async () => {
+            for (let dx = -1; dx <= 2; dx++) for (let dz = -1; dz <= 1; dz++) {
+                previewPut(d, { x: x + dx, y: y - 1, z: z + dz }, "minecraft:stone");
+                previewPut(d, { x: x + dx, y, z: z + dz }, "minecraft:air");
+                previewPut(d, { x: x + dx, y: y + 1, z: z + dz }, "minecraft:air");
+            }
+            const machine = d.getBlock(at);
+            machine.setPermutation(BlockPermutation.resolve("minecraft:dispenser", { facing_direction: 5 }));
+            const box = machine.getComponent("minecraft:inventory").container;
+            box.setItem(0, new ItemStack("minecraft:water_bucket"));
+            for (let tick = 0; tick < 6; tick++) await wait();
+            const before = box.getItem(0)?.typeId ?? null;
+            previewPut(d, power, "minecraft:redstone_block");
+            for (let tick = 0; tick < 20; tick++) await wait();
+            const after = box.getItem(0)?.typeId ?? null;
+            const nearbyItems = d.getEntities({ type: "minecraft:item", location: front, maxDistance: 3 })
+                .map((e) => e.getComponent("minecraft:item")?.itemStack.typeId).filter(Boolean);
+            results.push({ dimensionId, before, after, front: previewBlock(d, front), nearbyItems });
+            previewPut(d, power, "minecraft:air");
+        });
+    }
+    log("NETHER DISPENSER WATER DIAGNOSTIC " + JSON.stringify(results));
+}
+
 async function previewManualPortalBreak(test, player, frame) {
     const d = world.getDimension(frame.dimension);
     const near = previewChunkAt(frame.origin);
@@ -520,6 +554,7 @@ register("grwalk", "nether_template", (test) => {
             await previewNetherFire();
             await previewNetherMushrooms();
             await examinePreviewWaterPaths(test, p, first);
+            await examinePreviewDispenserPaths(first);
             await previewManualPortalBreak(test, p,
                 { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" });
             await previewManualPortalBreak(test, p, { ...first, dimension: BETA_NETHER });
