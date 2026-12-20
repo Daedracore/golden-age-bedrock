@@ -117,14 +117,15 @@ export type PrepareOverworld = (d: Dimension, center: ChunkPoint) => Promise<voi
 export function createNetherRegionService(getSeed: () => bigint | undefined, prepareOverworld: PrepareOverworld) {
     let generator: BetaNetherGenerator | undefined;
     let population: NetherPopulationPlanner | undefined;
-    const pendingPopulation = new Map<string, { chunk: ChunkPoint; edits: Set<string> }>();
+    type PendingDecoration = { chunk: ChunkPoint; edits: Set<string>; retryAt: number };
+    const pendingPopulation = new Map<string, PendingDecoration>();
     let populating = false;
     const populationKey = ({ x, z }: ChunkPoint) => x + "," + z;
     const editKey = (p: { x: number; y: number; z: number }) => p.x + "," + p.y + "," + p.z;
     function enqueuePopulation(raw: NetherChunk) {
         const chunk = { x: raw.cx, z: raw.cz };
         population?.remember(raw);
-        pendingPopulation.set(populationKey(chunk), { chunk, edits: new Set<string>() });
+        pendingPopulation.set(populationKey(chunk), { chunk, edits: new Set<string>(), retryAt: 0 });
         // This queue is best-effort decoration, never a terrain/readiness dependency.
         if (pendingPopulation.size > 256) {
             const oldest = pendingPopulation.keys().next().value;
@@ -179,39 +180,42 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             if (populating || reserved > 0 || !population || pendingPopulation.size === 0) return;
             const players = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
             if (players.length === 0) return;
-            const entry = [...pendingPopulation].find(([, { chunk }]) => players.some((p) => {
+            const tick = system.currentTick;
+            const entry = [...pendingPopulation].find(([, { chunk, retryAt }]) => retryAt <= tick && players.some((p) => {
                 const center = chunkAt(p.location);
                 return Math.max(Math.abs(center.x - chunk.x), Math.abs(center.z - chunk.z)) <= POPULATION_RADIUS;
             }));
             if (!entry) return;
-            const [key, { chunk, edits }] = entry;
+            const [key, task] = entry;
+            const { chunk, edits } = task;
             const d = players[0].dimension;
+            const defer = () => {
+                if (pendingPopulation.get(key) !== task) return;
+                task.retryAt = system.currentTick + LIVE_STREAM_RETRY_TICKS;
+                pendingPopulation.delete(key);
+                pendingPopulation.set(key, task);
+            };
             populating = true;
             // Planning holds no travel ticket; native writes use a one-chunk lease.
             void population.plan(chunk).then((plan) => {
-                if (pendingPopulation.get(key)?.edits !== edits || plan.length === 0) return;
-                return useOrdered(async () => {
-                    const placed = await withLiveNetherChunk(d, chunk, async () => {
-                        const nearby = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
-                        return applyNetherPopulation(d, plan, (p) => edits.has(editKey(p)) || nearby.some((visitor) => {
-                            if (!visitor.isValid || visitor.dimension.id !== BETA_NETHER) return false;
-                            const foot = visitor.location;
-                            const distance = Math.max(Math.abs(p.x + 0.5 - foot.x), Math.abs(p.z + 0.5 - foot.z));
-                            // Never decorate a live player's headroom or start lava above their column.
-                            return p.kind === "spring" ? distance <= 4 && p.y >= foot.y - 2 :
-                                distance <= 2 && Math.abs(p.y - foot.y) <= 3;
-                        }));
-                    });
-                    if (!placed) throw new Error("Nether decoration lease timed out");
-                });
-            }).then(() => { pendingPopulation.delete(key); }).catch((error: unknown) => {
+                if (pendingPopulation.get(key) !== task || plan.length === 0) return true;
+                return useOrdered(() => withLiveNetherChunk(d, chunk, async () => {
+                    const nearby = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
+                    return applyNetherPopulation(d, plan, (p) => edits.has(editKey(p)) || nearby.some((visitor) => {
+                        if (!visitor.isValid || visitor.dimension.id !== BETA_NETHER) return false;
+                        const foot = visitor.location;
+                        const distance = Math.max(Math.abs(p.x + 0.5 - foot.x), Math.abs(p.z + 0.5 - foot.z));
+                        // Never decorate a live player's headroom or start lava above their column.
+                        return p.kind === "spring" ? distance <= 4 && p.y >= foot.y - 2 :
+                            distance <= 2 && Math.abs(p.y - foot.y) <= 3;
+                    }));
+                }));
+            }).then((placed) => {
+                if (!placed) defer();
+                else if (pendingPopulation.get(key) === task) pendingPopulation.delete(key);
+            }).catch((error: unknown) => {
                 console.warn("Goldenrock Nether population: " + String(error));
-                // Move failures behind other chunks, rather than stalling their lighting.
-                const retry = pendingPopulation.get(key);
-                if (retry) {
-                    pendingPopulation.delete(key);
-                    pendingPopulation.set(key, retry);
-                }
+                defer();
             }).finally(() => { populating = false; });
         }, 10);
         let lastServed: string | undefined;
