@@ -191,8 +191,7 @@ export function installBetaPortalController(
             let session = sessions.get(player.id);
             const pending = session?.trip;
             if (pending && session) {
-                // A successful teleport may still be releasing its region lease.
-                // Only reset dwell for a confirmed departure in the source dimension.
+                // A successful cross-dimension trip can still be releasing its lease.
                 if (!pending.cancelled && player.dimension.id === pending.source.dimension) {
                     const frame = currentPortal(player);
                     if (frame !== undefined && (frame === null || key(frame) !== pending.key)) {

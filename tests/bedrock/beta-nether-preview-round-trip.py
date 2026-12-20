@@ -65,7 +65,7 @@ def main():
             original = "await system.waitTicks(4);"
             assert production.count(original) == 1
             integration.write_text(production.replace(
-                original, "globalThis.goldenrockPortalFadeEvidence?.(player);\n        " + original
+                original, "globalThis.goldenrockPortalFadeEvidence?.(player, frame);\n        " + original
             ))
         if population == "enabled":
             writer = bp / "scripts/world/beta-nether/nether-population-bridge.js"

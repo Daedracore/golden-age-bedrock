@@ -87,8 +87,11 @@ async function previewRapidPortalReentry(player, source, beta) {
         throw new Error("Rapid re-entry needs a clear adjacent square and Survival dwell");
     }
     let ready, left, reentered, arrived, invalid;
-    globalThis.goldenrockPortalFadeEvidence = (traveller) => {
-        if (traveller.id !== player.id || ready !== undefined) return;
+    const attemptedExits = [];
+    globalThis.goldenrockPortalFadeEvidence = (traveller, frame) => {
+        if (traveller.id !== player.id) return;
+        attemptedExits.push(JSON.stringify(frame));
+        if (ready !== undefined) return;
         ready = system.currentTick;
         // Real player position changes during the real camera wait, not a fake timer.
         system.run(() => {
@@ -124,9 +127,13 @@ async function previewRapidPortalReentry(player, source, beta) {
             source, ready, left, reentered, arrived,
             elapsed: arrived === undefined ? null : arrived - reentered,
             earlyArrival: arrived !== undefined && arrived - reentered < 80,
+            attemptedExits,
         }));
         if (arrived === undefined) throw new Error("Portal never recovered after rapid re-entry");
         if (arrived - reentered < 80) throw new Error("Survival portal reused its expired dwell");
+        if (attemptedExits.length !== 2 || attemptedExits[0] !== attemptedExits[1]) {
+            throw new Error("Re-entering did not reuse the exit already prepared");
+        }
     } finally { delete globalThis.goldenrockPortalFadeEvidence; }
 }
 
