@@ -4,7 +4,7 @@ import { createBedrockNetherSink } from "./nether-bedrock-sink.js";
 import { NETHER_WRITE_PHASES, planNetherChunk, type NetherWritePlan } from "./nether-write-plan.js";
 import { NetherChunkPhaseWriter, type NetherWriteSlice } from "./nether-writer.js";
 import { BETA_NETHER, BETA_OVERWORLD } from "./portal-routing.js";
-import { chunkAt, chunkRing, withWritableRegion, type ChunkPoint } from "./region-lease.js";
+import { chunkAt, chunkRing, withLiveNetherChunk, withWritableRegion, type ChunkPoint } from "./region-lease.js";
 import { type WithPortalRegion } from "./portal-transfer.js";
 import { INITIAL_NETHER_PORTAL_RADIUS } from "./portal-landing.js";
 import { startSurvivalFrontier } from "./survival-frontier.js";
@@ -14,6 +14,8 @@ import { applyNetherPopulation, NetherPopulationPlanner } from "./nether-populat
 const POPULATION_RADIUS = 3;
 const STREAM_RADIUS = 5;
 const LIVE_STREAM_POLL_TICKS = 5;
+const LIVE_STREAM_RETRY_TICKS = 60;
+const MAX_DEFERRED_TILES = 128;
 // Only the one-chunk background writer uses the larger slice. Portal preparation keeps its existing budget.
 const LIVE_STREAM_WRITE_SLICE: NetherWriteSlice = { maxBoxes: 112, milliseconds: 7 };
 const STREAM_OFFSETS = chunkRing({ x: 0, z: 0 }, STREAM_RADIUS);
@@ -188,17 +190,20 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             // Planning holds no travel ticket; native writes use a one-chunk lease.
             void population.plan(chunk).then((plan) => {
                 if (pendingPopulation.get(key)?.edits !== edits || plan.length === 0) return;
-                return useOrdered(() => withWritableRegion(d, chunk, 0, () => {
-                    const nearby = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
-                    return applyNetherPopulation(d, plan, (p) => edits.has(editKey(p)) || nearby.some((visitor) => {
-                        if (!visitor.isValid || visitor.dimension.id !== BETA_NETHER) return false;
-                        const foot = visitor.location;
-                        const distance = Math.max(Math.abs(p.x + 0.5 - foot.x), Math.abs(p.z + 0.5 - foot.z));
-                        // Never decorate a live player's headroom or start lava above their column.
-                        return p.kind === "spring" ? distance <= 4 && p.y >= foot.y - 2 :
-                            distance <= 2 && Math.abs(p.y - foot.y) <= 3;
-                    }));
-                }));
+                return useOrdered(async () => {
+                    const placed = await withLiveNetherChunk(d, chunk, async () => {
+                        const nearby = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
+                        return applyNetherPopulation(d, plan, (p) => edits.has(editKey(p)) || nearby.some((visitor) => {
+                            if (!visitor.isValid || visitor.dimension.id !== BETA_NETHER) return false;
+                            const foot = visitor.location;
+                            const distance = Math.max(Math.abs(p.x + 0.5 - foot.x), Math.abs(p.z + 0.5 - foot.z));
+                            // Never decorate a live player's headroom or start lava above their column.
+                            return p.kind === "spring" ? distance <= 4 && p.y >= foot.y - 2 :
+                                distance <= 2 && Math.abs(p.y - foot.y) <= 3;
+                        }));
+                    });
+                    if (!placed) throw new Error("Nether decoration lease timed out");
+                });
             }).then(() => { pendingPopulation.delete(key); }).catch((error: unknown) => {
                 console.warn("Goldenrock Nether population: " + String(error));
                 // Move failures behind other chunks, rather than stalling their lighting.
@@ -210,6 +215,14 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             }).finally(() => { populating = false; });
         }, 10);
         let lastServed: string | undefined;
+        const retryAt = new Map<string, number>();
+        const backOff = (tile: ChunkPoint) => {
+            retryAt.set(populationKey(tile), system.currentTick + LIVE_STREAM_RETRY_TICKS);
+            if (retryAt.size > MAX_DEFERRED_TILES) {
+                const oldest = retryAt.keys().next().value;
+                if (oldest !== undefined) retryAt.delete(oldest);
+            }
+        };
         let motionSamples = new Map<string, StreamMotion>();
         system.runInterval(() => {
             const players = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
@@ -246,6 +259,8 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
                     const priority = streamPriority(x, z, heading, movement);
                     if (priority >= best) continue;
                     const candidate = { x: center.x + x, z: center.z + z };
+                    const delay = retryAt.get(populationKey(candidate));
+                    if (delay !== undefined && delay > tick) continue;
                     if (built(candidate)) continue;
                     nearest = candidate;
                     best = priority;
@@ -257,9 +272,15 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             const d = player.dimension;
             // Advance even on a failed lease so one player's unavailable chunk cannot stall the other.
             lastServed = player.id;
-            void useOrdered(() => withWritableRegion(d, next, 0,
-                () => generateRegion(d, worldGenerator(), [next], enqueuePopulation, LIVE_STREAM_WRITE_SLICE)))
-                .catch((error: unknown) => console.warn("Goldenrock Nether stream: " + String(error)));
+            void useOrdered(async () => {
+                const placed = await withLiveNetherChunk(d, next,
+                    () => generateRegion(d, worldGenerator(), [next], enqueuePopulation, LIVE_STREAM_WRITE_SLICE));
+                if (placed) retryAt.delete(populationKey(next));
+                else backOff(next);
+            }).catch((error: unknown) => {
+                backOff(next);
+                console.warn("Goldenrock Nether stream: " + String(error));
+            });
         }, LIVE_STREAM_POLL_TICKS);
     }
 
