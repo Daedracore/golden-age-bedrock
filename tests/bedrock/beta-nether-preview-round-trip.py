@@ -58,7 +58,9 @@ def main():
             timing = os.environ.get("GOLDENROCK_NETHER_TIMING_PROOF") == "1"
             runtime.write("\nconst netherTimingProof = " + json.dumps(timing) + ";\n")
             runtime.write('\nconst netherTimingVariant = "preview";\n')
-            runtime.write("\nconst widerHorizonProof = true;\n")
+            frontier = os.environ.get("GOLDENROCK_NETHER_MOVING_PROOF") == "1"
+            runtime.write("\nconst widerHorizonProof = " + json.dumps(not frontier) + ";\n")
+            runtime.write("\nconst movingFrontierProof = " + json.dumps(frontier) + ";\n")
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
         interrupted = os.environ.get("GOLDENROCK_PORTAL_INTERRUPTION_PROOF") == "1"
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
