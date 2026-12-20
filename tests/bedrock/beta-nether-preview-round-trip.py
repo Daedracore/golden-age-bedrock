@@ -57,6 +57,8 @@ def main():
             runtime.write("\nconst livePopulationMode = " + json.dumps(population) + ";\n")
             timing = os.environ.get("GOLDENROCK_NETHER_TIMING_PROOF") == "1"
             runtime.write("\nconst netherTimingProof = " + json.dumps(timing) + ";\n")
+            variant_name = os.environ.get("GOLDENROCK_NETHER_TIMING_VARIANT", "control")
+            runtime.write("\nconst netherTimingVariant = " + json.dumps(variant_name) + ";\n")
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
         interrupted = os.environ.get("GOLDENROCK_PORTAL_INTERRUPTION_PROOF") == "1"
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
@@ -84,6 +86,25 @@ def main():
             assert compiled.count(payload) == 1
             compiled = compiled.replace(payload, '() => { globalThis.goldenrockNetherStreamTrace?.("leaseReady", next);'
                                         ' return generateRegion(d, worldGenerator(), [next], enqueuePopulation); }')
+            variant = os.environ.get("GOLDENROCK_NETHER_TIMING_VARIANT", "control")
+            assert variant in {"control", "burst", "poll", "both"}
+            advance = "const progress = writer.advance();"
+            assert compiled.count(advance) == 1
+            budget = ("chunks.length === 1 ? { maxBoxes: 112, milliseconds: 7 } : undefined"
+                      if variant in {"burst", "both"} else "")
+            compiled = compiled.replace(
+                advance, "const sampled = globalThis.goldenrockNetherBurstTrace;"
+                " const burstStart = sampled ? Date.now() : 0;"
+                f" const progress = writer.advance({budget});"
+                " sampled?.(phase, chunk, Date.now() - burstStart, progress.written);"
+            )
+            if variant in {"poll", "both"}:
+                marker = "    return { withRegion, startBackgroundStreaming };"
+                stop = compiled.index(marker)
+                at = compiled.rfind("        }, 10);", 0, stop)
+                assert at != -1
+                assert compiled[at + len("        }, 10);"):stop].strip() == "}"
+                compiled = compiled[:at] + "        }, 5);" + compiled[at + len("        }, 10);"):]
             streamer.write_text(compiled)
         if population == "enabled":
             writer = bp / "scripts/world/beta-nether/nether-population-bridge.js"

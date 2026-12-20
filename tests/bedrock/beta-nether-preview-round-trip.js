@@ -277,6 +277,12 @@ async function profileNetherStream(host) {
     const pos = { x: center.x * 16 + 8, y: 108, z: center.z * 16 + 8 };
     const events = [];
     let arrived;
+    const rigidBursts = [];
+    globalThis.goldenrockNetherBurstTrace = (phase, chunk, ms, boxes) => {
+        if (phase === "rigid" && Math.max(Math.abs(chunk.x - center.x), Math.abs(chunk.z - center.z)) <= 3) {
+            rigidBursts.push({ ms, boxes });
+        }
+    };
     globalThis.goldenrockNetherStreamTrace = (stage, chunk) => {
         if (Math.max(Math.abs(chunk.x - center.x), Math.abs(chunk.z - center.z)) > 3) return;
         events.push({ stage, x: chunk.x, z: chunk.z, tick: system.currentTick });
@@ -307,11 +313,20 @@ async function profileNetherStream(host) {
                 return { x: end.x, z: end.z, ...Object.fromEntries(Object.entries(byStage)
                     .map(([stage, stamp]) => [stage, stamp - arrived])) };
             });
-            log("NETHER STREAM TIMING PASS " + JSON.stringify({ center, total: system.currentTick - arrived, rows }));
+            const walls = rigidBursts.map(({ ms }) => ms).sort((a, b) => a - b);
+            const bursts = { count: walls.length, medianMs: walls[Math.floor(walls.length / 2)],
+                p95Ms: walls[Math.floor(walls.length * 0.95)], worstMs: walls.at(-1),
+                boxes: rigidBursts.reduce((total, e) => total + e.boxes, 0) };
+            log("NETHER STREAM TIMING PASS " + JSON.stringify({
+                variant: netherTimingVariant, center, total: system.currentTick - arrived, bursts, rows,
+            }));
             return;
         }
         throw new Error("Nether timing could not observe eight committed chunks: " + JSON.stringify(events));
-    } finally { delete globalThis.goldenrockNetherStreamTrace; }
+    } finally {
+        delete globalThis.goldenrockNetherStreamTrace;
+        delete globalThis.goldenrockNetherBurstTrace;
+    }
 }
 
 async function previewStreamFairness(test, host, expectation) {
