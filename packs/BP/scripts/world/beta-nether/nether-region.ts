@@ -2,7 +2,7 @@ import { system, world, type Dimension } from "@minecraft/server";
 import { BetaNetherGenerator, type NetherChunk } from "./nether-generator.js";
 import { createBedrockNetherSink } from "./nether-bedrock-sink.js";
 import { NETHER_WRITE_PHASES, planNetherChunk, type NetherWritePlan } from "./nether-write-plan.js";
-import { NetherChunkPhaseWriter } from "./nether-writer.js";
+import { NetherChunkPhaseWriter, type NetherWriteSlice } from "./nether-writer.js";
 import { BETA_NETHER, BETA_OVERWORLD } from "./portal-routing.js";
 import { chunkAt, chunkRing, withWritableRegion, type ChunkPoint } from "./region-lease.js";
 import { type WithPortalRegion } from "./portal-transfer.js";
@@ -13,6 +13,9 @@ import { applyNetherPopulation, NetherPopulationPlanner } from "./nether-populat
 
 const POPULATION_RADIUS = 3;
 const STREAM_RADIUS = 5;
+const LIVE_STREAM_POLL_TICKS = 5;
+// Only the one-chunk background writer uses the larger slice. Portal preparation keeps its existing budget.
+const LIVE_STREAM_WRITE_SLICE: NetherWriteSlice = { maxBoxes: 112, milliseconds: 7 };
 const STREAM_OFFSETS = chunkRing({ x: 0, z: 0 }, STREAM_RADIUS);
 
 function chunkSlot({ x, z }: ChunkPoint) {
@@ -40,6 +43,7 @@ function markBuilt(chunk: ChunkPoint) {
 
 async function generateRegion(
     d: Dimension, generator: BetaNetherGenerator, chunks: readonly ChunkPoint[], onBuilt: (raw: NetherChunk) => void,
+    writeSlice?: NetherWriteSlice,
 ) {
     const plans: Array<{ chunk: ChunkPoint; write: NetherWritePlan; raw: NetherChunk }> = [];
     for (const chunk of chunks) {
@@ -62,7 +66,7 @@ async function generateRegion(
         for (const { chunk, write, raw } of plans) {
             const writer = new NetherChunkPhaseWriter(write, phase, sink);
             while (true) {
-                const progress = writer.advance();
+                const progress = writer.advance(writeSlice);
                 if (progress.state === "unwritable") throw new Error("Beta Nether chunk became unwritable");
                 if (progress.state === "complete") break;
                 await system.waitTicks(1);
@@ -200,9 +204,9 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             // Advance even on a failed lease so one player's unavailable chunk cannot stall the other.
             lastServed = player.id;
             void useOrdered(() => withWritableRegion(d, next, 0,
-                () => generateRegion(d, worldGenerator(), [next], enqueuePopulation)))
+                () => generateRegion(d, worldGenerator(), [next], enqueuePopulation, LIVE_STREAM_WRITE_SLICE)))
                 .catch((error: unknown) => console.warn("Goldenrock Nether stream: " + String(error)));
-        }, 10);
+        }, LIVE_STREAM_POLL_TICKS);
     }
 
     return { withRegion, startBackgroundStreaming };

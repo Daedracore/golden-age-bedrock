@@ -271,9 +271,67 @@ function streamFairnessNeighborCount(center) {
     return count;
 }
 
+async function profileNetherStream(host) {
+    const d = world.getDimension(BETA_NETHER);
+    const center = { x: 64, z: -48 };
+    const pos = { x: center.x * 16 + 8, y: 108, z: center.z * 16 + 8 };
+    const events = [];
+    let arrived;
+    const rigidBursts = [];
+    globalThis.goldenrockNetherBurstTrace = (phase, chunk, ms, boxes) => {
+        if (phase === "rigid" && Math.max(Math.abs(chunk.x - center.x), Math.abs(chunk.z - center.z)) <= 3) {
+            rigidBursts.push({ ms, boxes });
+        }
+    };
+    globalThis.goldenrockNetherStreamTrace = (stage, chunk) => {
+        if (Math.max(Math.abs(chunk.x - center.x), Math.abs(chunk.z - center.z)) > 3) return;
+        events.push({ stage, x: chunk.x, z: chunk.z, tick: system.currentTick });
+    };
+    try {
+        host.setGameMode(GameMode.Creative);
+        await previewLease(d, center, 0, async () => {
+            if (streamFairnessNeighborCount(center) !== 0) throw new Error("Nether timing fixture must start cold");
+            previewPut(d, { ...pos, y: pos.y - 1 }, "minecraft:obsidian");
+            streamFairnessMarkCenter(center);
+            if (!host.tryTeleport(previewInside(pos), { dimension: d, checkForBlocks: true })) {
+                throw new Error("Nether timing traveller could not reach the test ledge");
+            }
+            arrived = system.currentTick;
+        });
+        for (let tick = 0; tick < 950; tick++) {
+            await wait();
+            const committed = events.filter((e) => e.stage === "commit");
+            if (committed.length < 8) continue;
+            const here = previewChunkAt(host.location);
+            if (here.x !== center.x || here.z !== center.z) throw new Error("Nether timing traveller moved");
+            const rows = committed.slice(0, 8).map((end) => {
+                const byStage = Object.fromEntries(events.filter((e) => e.x === end.x && e.z === end.z)
+                    .map((e) => [e.stage, e.tick]));
+                for (const step of ["selected", "leaseReady", "rawReady", "rigid", "gravel", "lava", "commit"]) {
+                    if (!Number.isInteger(byStage[step])) throw new Error("Missing Nether timing stage " + step);
+                }
+                return { x: end.x, z: end.z, ...Object.fromEntries(Object.entries(byStage)
+                    .map(([stage, stamp]) => [stage, stamp - arrived])) };
+            });
+            const walls = rigidBursts.map(({ ms }) => ms).sort((a, b) => a - b);
+            const bursts = { count: walls.length, medianMs: walls[Math.floor(walls.length / 2)],
+                p95Ms: walls[Math.floor(walls.length * 0.95)], worstMs: walls.at(-1),
+                boxes: rigidBursts.reduce((total, e) => total + e.boxes, 0) };
+            log("NETHER STREAM TIMING PASS " + JSON.stringify({
+                variant: netherTimingVariant, center, total: system.currentTick - arrived, bursts, rows,
+            }));
+            return;
+        }
+        throw new Error("Nether timing could not observe eight committed chunks: " + JSON.stringify(events));
+    } finally {
+        delete globalThis.goldenrockNetherStreamTrace;
+        delete globalThis.goldenrockNetherBurstTrace;
+    }
+}
+
 async function previewWiderHorizon(host) {
     const nether = world.getDimension(BETA_NETHER);
-    const center = { x: 64, z: -48 };
+    const center = { x: 84, z: -68 };
     const pos = { x: center.x * 16 + 8, y: 108, z: center.z * 16 + 8 };
     const fringe = [];
     for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) {
@@ -626,6 +684,7 @@ register("grwalk", "nether_template", (test) => {
             await previewManualPortalBreak(test, p,
                 { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" });
             await previewManualPortalBreak(test, p, { ...first, dimension: BETA_NETHER });
+            if (netherTimingProof) await profileNetherStream(p);
             if (widerHorizonProof) await previewWiderHorizon(p);
             if (streamFairnessExpectation) await previewStreamFairness(test, p, streamFairnessExpectation);
             log("NETHER TEMPLATE PASS");
@@ -635,4 +694,4 @@ register("grwalk", "nether_template", (test) => {
             test.fail(String(error));
         } finally { bootstrap = false; }
     })();
-}).structureName("grwalk:marker").maxTicks(4600);
+}).structureName("grwalk:marker").maxTicks(5800);
