@@ -198,6 +198,14 @@ async function previewCoopPortal(test, host, source, beta) {
         if (!exits[0] || JSON.stringify(exits[0]) !== JSON.stringify(exits[1])) {
             throw new Error("Concurrent travellers did not share one intact exit");
         }
+        // Match the regular round-trip test: let the controller sample both arrivals outside the aperture.
+        for (let i = 0; i < 6; i++) await wait();
+        for (const player of [host, guest]) {
+            if (player.dimension.id !== BETA_NETHER || read(previewCell(player.location)) === BETA_PORTAL_BLOCK) {
+                throw new Error("A co-op arrival bounced or did not settle outside the exit");
+            }
+        }
+        const returning = system.currentTick;
         guest.teleport(previewInside(exits[0].origin), { dimension: destination });
         await waitPreview(guest, ID);
         const landed = previewCell(guest.location);
@@ -206,7 +214,7 @@ async function previewCoopPortal(test, host, source, beta) {
             host.dimension.id !== BETA_NETHER) {
             throw new Error("Second traveller did not return without moving the first");
         }
-        log("NETHER COOP PORTAL PASS " + JSON.stringify({ exit: exits[0], guestReturn: landed }));
+        log("NETHER COOP PORTAL PASS " + JSON.stringify({ exit: exits[0], guestReturn: landed, returnTicks: system.currentTick - returning }));
     } finally { delete globalThis.goldenrockPortalStatusEvidence; }
 }
 
