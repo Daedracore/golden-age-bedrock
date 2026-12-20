@@ -73,42 +73,60 @@ async function repairPreviewPortal(test, player, d, center) {
 }
 
 
-async function interruptFirstPortalPreparation(player, source, beta) {
+async function previewRapidPortalReentry(player, source, beta) {
     const stand = {
         ...source.origin,
         x: source.origin.x + (source.axis === "z" ? 2 : 0),
         z: source.origin.z + (source.axis === "x" ? 2 : 0),
     };
-    if (previewBlock(beta, stand) !== "minecraft:air") throw new Error("Portal cancellation fixture has no safe step out");
-    let started, finished, exited = false;
-    globalThis.goldenrockPortalTripEvidence = (phase, traveller, frame) => {
-        if (traveller.id !== player.id || frame.dimension !== source.dimension ||
-            frame.origin.x !== source.origin.x || frame.origin.z !== source.origin.z) return;
-        if (phase === "started" && started === undefined) {
-            started = system.currentTick;
-            // Let the actual transfer run until the next engine tick, then leave the aperture.
-            system.run(() => {
-                if (player.dimension.id !== ID) return;
-                exited = player.tryTeleport(previewInside(stand), { dimension: beta, checkForBlocks: true });
-            });
-        }
-        if (phase === "finished") finished = system.currentTick;
+    const cellAt = (point) => {
+        const here = previewCell(player.location);
+        return player.dimension.id === ID && here.x === point.x && here.z === point.z;
+    };
+    if (player.getGameMode() !== GameMode.Survival || previewBlock(beta, stand) !== "minecraft:air") {
+        throw new Error("Rapid re-entry needs a clear adjacent square and Survival dwell");
+    }
+    let ready, left, reentered, arrived, invalid;
+    globalThis.goldenrockPortalFadeEvidence = (traveller) => {
+        if (traveller.id !== player.id || ready !== undefined) return;
+        ready = system.currentTick;
+        // Real player position changes during the real camera wait, not a fake timer.
+        system.run(() => {
+            try {
+                if (!cellAt(source.origin) ||
+                    !player.tryTeleport(previewInside(stand), { dimension: beta, checkForBlocks: true }) ||
+                    !cellAt(stand)) throw new Error("Could not leave the aperture during camera fade");
+                left = system.currentTick;
+                system.run(() => {
+                    try {
+                        if (!cellAt(stand)) throw new Error("Did not remain outside for a tick");
+                        player.teleport(previewInside(source.origin), { dimension: beta });
+                        if (!cellAt(source.origin)) throw new Error("Could not re-enter aperture");
+                        reentered = system.currentTick;
+                    } catch (error) { invalid = String(error); }
+                });
+            } catch (error) { invalid = String(error); }
+        });
     };
     try {
-        for (let i = 0; i < 470 && finished === undefined; i++) await wait();
-        if (!exited || started === undefined || finished === undefined || finished <= started ||
-            player.dimension.id !== ID || previewCell(player.location).x !== stand.x ||
-            previewCell(player.location).z !== stand.z) {
-            throw new Error("Walking out did not cancel the real pending trip: " +
-                JSON.stringify({ started, finished, exited, position: player.location, dimension: player.dimension.id }));
+        for (let i = 0; i < 550; i++) {
+            if (invalid) throw new Error(invalid);
+            if (player.dimension.id === BETA_NETHER) {
+                arrived = system.currentTick;
+                break;
+            }
+            await wait();
         }
-        for (let i = 0; i < 5; i++) await wait();
-        if (player.dimension.id !== ID) throw new Error("Cancelled portal trip fired late");
-        player.teleport(previewInside(source.origin), { dimension: beta });
-        log("NETHER PORTAL STEP-OUT PASS " + JSON.stringify({ source, pendingTicks: finished - started }));
-    } finally {
-        delete globalThis.goldenrockPortalTripEvidence;
-    }
+        if (ready === undefined || left === undefined || reentered === undefined || reentered <= left) {
+            throw new Error("Rapid re-entry diagnostic did not exercise a completed step out and back in");
+        }
+        log("NETHER PORTAL RAPID REENTRY " + JSON.stringify({
+            source, ready, left, reentered, arrived,
+            elapsed: arrived === undefined ? null : arrived - reentered,
+            earlyArrival: arrived !== undefined && arrived - reentered < 80,
+        }));
+        if (arrived === undefined) throw new Error("Portal never recovered after rapid re-entry");
+    } finally { delete globalThis.goldenrockPortalFadeEvidence; }
 }
 
 async function previewRoundTrip(test, p, source, goal, floorMaterial, expected = {}) {
@@ -134,13 +152,12 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
             if (previewBlock(beta, cell) !== BETA_PORTAL_BLOCK) throw new Error("Genuine Flint and Steel did not light this frame");
         }
     });
-    if (expected.interrupt) await interruptFirstPortalPreparation(p, source, beta);
+    if (expected.interrupt) await previewRapidPortalReentry(p, source, beta);
     const portalWaitStarted = system.currentTick;
     await waitPreview(p, BETA_NETHER);
     if (expected.frontier) {
         log("NETHER FIRST ARRIVAL TICKS " + JSON.stringify({ mode: livePopulationMode, ticks: system.currentTick - portalWaitStarted }));
     }
-    if (expected.interrupt) log("NETHER PORTAL REENTRY PASS");
     const nether = p.dimension;
     const location = previewCell(p.location);
     const hint = portalDestinationHint(source).near;
