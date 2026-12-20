@@ -1,7 +1,7 @@
 name: Nether portal interruption diagnostic
 on:
   push:
-    branches: [research/beta-nether-interrupted-portal]
+    branches: [research/beta-nether-interruption-regression]
 permissions:
   contents: read
 jobs:

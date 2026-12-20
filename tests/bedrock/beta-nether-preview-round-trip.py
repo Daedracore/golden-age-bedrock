@@ -60,13 +60,19 @@ def main():
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
             runtime.write("\nconst interruptedPortalProof = " + json.dumps(interrupted) + ";\n")
         if interrupted:
-            integration = bp / "scripts/world/beta-nether/portal-transfer.js"
+            integration = bp / "scripts/world/beta-nether/index.js"
             production = integration.read_text()
-            original = "await system.waitTicks(4);"
+            original = "installBetaPortalController(createBetaTransfer(regions.withRegion, catalog), catalog.remember);"
             assert production.count(original) == 1
-            integration.write_text(production.replace(
-                original, "globalThis.goldenrockPortalFadeEvidence?.(player, frame);\n        " + original
-            ))
+            instrumented = """
+const portalTripUnderTest = createBetaTransfer(regions.withRegion, catalog);
+installBetaPortalController(async (player, source, entry, inOrigin) => {
+  globalThis.goldenrockPortalTripEvidence?.("started", player, source);
+  try { await portalTripUnderTest(player, source, entry, inOrigin); }
+  finally { globalThis.goldenrockPortalTripEvidence?.("finished", player, source); }
+}, catalog.remember);
+"""
+            integration.write_text(production.replace(original, instrumented))
         if population == "enabled":
             writer = bp / "scripts/world/beta-nether/nether-population-bridge.js"
             compiled = writer.read_text()
