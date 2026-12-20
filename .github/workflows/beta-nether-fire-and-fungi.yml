@@ -34,7 +34,7 @@ jobs:
       - name: Build just the seed-neutral template
         run: |
           # Give this independent acceptance pipeline its own version range.
-          GITHUB_RUN_NUMBER="$((165 + GITHUB_RUN_NUMBER))" npm run build:addon
+          GITHUB_RUN_NUMBER="$((220 + GITHUB_RUN_NUMBER))" npm run build:addon
           python3 - <<'PY'
           import runpy
           import sys
@@ -48,3 +48,11 @@ jobs:
           PY
           python3 scripts/package-beta-template.py --world build/seed-neutral-base.zip
       - run: python3 tests/bedrock/beta-nether-preview-round-trip.py
+      - name: Keep the exact verified preview as a private CI artifact
+        if: matrix.seed == '1024'
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldenrock-nether-fire-and-fungi-preview
+          path: build/releases/*-Nether-Preview.mctemplate
+          if-no-files-found: error
+          retention-days: 7
