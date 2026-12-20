@@ -271,6 +271,41 @@ function streamFairnessNeighborCount(center) {
     return count;
 }
 
+async function previewWiderHorizon(host) {
+    const nether = world.getDimension(BETA_NETHER);
+    const center = { x: 64, z: -48 };
+    const pos = { x: center.x * 16 + 8, y: 108, z: center.z * 16 + 8 };
+    const fringe = [];
+    for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) {
+        const chunk = { x: center.x + x, z: center.z + z };
+        if (streamFairnessComplete(chunk.x, chunk.z)) throw new Error("Wide-horizon fixture is not cold");
+        if (Math.max(Math.abs(x), Math.abs(z)) === 5) fringe.push(chunk);
+        else streamFairnessMarkCenter(chunk);
+    }
+    host.setGameMode(GameMode.Creative);
+    await previewLease(nether, center, 0, async () => {
+        previewPut(nether, { ...pos, y: pos.y - 1 }, "minecraft:obsidian");
+        if (!host.tryTeleport(previewInside(pos), { dimension: nether, checkForBlocks: true })) {
+            throw new Error("Wide-horizon traveller did not reach the test ledge");
+        }
+        for (let tick = 0; tick < 240; tick++) {
+            await wait();
+            const built = fringe.find(({ x, z }) => streamFairnessComplete(x, z));
+            if (!built) continue;
+            await previewLease(nether, built, 0, async () => {
+                if (previewBlock(nether, { x: built.x * 16 + 8, y: 127, z: built.z * 16 + 8 }) !== "minecraft:bedrock") {
+                    throw new Error("The wider tile was marked without actually generating");
+                }
+            });
+            const here = previewChunkAt(host.location);
+            if (here.x !== center.x || here.z !== center.z) throw new Error("Traveller moved towards the distant tile");
+            log("NETHER WIDER HORIZON PASS " + JSON.stringify({ center, built, ticks: tick + 1 }));
+            return;
+        }
+        throw new Error("No new terrain five chunks away from the stationary traveller");
+    });
+}
+
 async function previewStreamFairness(test, host, expectation) {
     const nether = world.getDimension(BETA_NETHER);
     const guest = test.spawnSimulatedPlayer({ x: 1, y: 1, z: 0 }, "NetherStreamGuest");
@@ -591,6 +626,7 @@ register("grwalk", "nether_template", (test) => {
             await previewManualPortalBreak(test, p,
                 { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" });
             await previewManualPortalBreak(test, p, { ...first, dimension: BETA_NETHER });
+            if (widerHorizonProof) await previewWiderHorizon(p);
             if (streamFairnessExpectation) await previewStreamFairness(test, p, streamFairnessExpectation);
             log("NETHER TEMPLATE PASS");
             test.succeed();

@@ -11,7 +11,9 @@ import { startSurvivalFrontier } from "./survival-frontier.js";
 import { nextStreamRequest } from "./stream-fairness.js";
 import { applyNetherPopulation, NetherPopulationPlanner } from "./nether-population-bridge.js";
 
-const STREAM_RADIUS = 3;
+const POPULATION_RADIUS = 3;
+const STREAM_RADIUS = 5;
+const STREAM_OFFSETS = chunkRing({ x: 0, z: 0 }, STREAM_RADIUS);
 
 function chunkSlot({ x, z }: ChunkPoint) {
     const rx = Math.floor(x / 16), rz = Math.floor(z / 16);
@@ -143,7 +145,7 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             if (players.length === 0) return;
             const entry = [...pendingPopulation].find(([, { chunk }]) => players.some((p) => {
                 const center = chunkAt(p.location);
-                return Math.max(Math.abs(center.x - chunk.x), Math.abs(center.z - chunk.z)) <= STREAM_RADIUS;
+                return Math.max(Math.abs(center.x - chunk.x), Math.abs(center.z - chunk.z)) <= POPULATION_RADIUS;
             }));
             if (!entry) return;
             const [key, { chunk, edits }] = entry;
@@ -180,12 +182,17 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             const selection = nextStreamRequest(players, lastServed, (player) => {
                 const center = chunkAt(player.location);
                 const heading = player.getViewDirection();
-                const priority = ({ x, z }: ChunkPoint) => {
-                    const dx = x - center.x, dz = z - center.z;
-                    return 4 * (dx * dx + dz * dz) - (dx * heading.x + dz * heading.z);
-                };
-                return chunkRing(center, STREAM_RADIUS)
-                    .sort((a, b) => priority(a) - priority(b)).find((chunk) => !built(chunk));
+                let nearest: ChunkPoint | undefined;
+                let best = Infinity;
+                for (const { x, z } of STREAM_OFFSETS) {
+                    const priority = 4 * (x * x + z * z) - (x * heading.x + z * heading.z);
+                    if (priority >= best) continue;
+                    const candidate = { x: center.x + x, z: center.z + z };
+                    if (built(candidate)) continue;
+                    nearest = candidate;
+                    best = priority;
+                }
+                return nearest;
             });
             if (!selection) return;
             const { player, request: next } = selection;
