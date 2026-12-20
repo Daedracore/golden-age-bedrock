@@ -514,10 +514,15 @@ async function examineEmptyHandBed(test, player, frame) {
                 if (mode === "raycast-empty") {
                     const foot = { x: at.x + .5, y, z: at.z + (bed({ ...at, z: at.z + 1 }) ? -1.5 : 2.5) };
                     player.teleport(foot, { dimension: d });
-                    player.lookAtLocation({ x: at.x + .5, y: y + .3, z: at.z + .5 });
-                    for (let tick = 0; tick < 4; tick++) await wait();
+                    await wait();
+                    const eye = player.getHeadLocation();
+                    const target = { x: at.x + .5, y: y + .3, z: at.z + .5 };
+                    const dx = target.x - eye.x, dy = target.y - eye.y, dz = target.z - eye.z;
+                    const rotation = { x: Math.atan2(-dy, Math.hypot(dx, dz)) * 180 / Math.PI,
+                        y: Math.atan2(-dx, dz) * 180 / Math.PI };
+                    player.setRotation(rotation);
                     const hit = player.getBlockFromViewDirection({ maxDistance: 5 });
-                    rayTarget = hit ? { type: hit.block.typeId, at: hit.block.location } : null;
+                    rayTarget = hit ? { type: hit.block.typeId, at: hit.block.location, rotation: player.getRotation() } : null;
                 }
                 const used = mode === "raycast-empty" ? player.interact() : mode === "block-empty" ?
                     player.interactWithBlock(relative, Direction.Up) :
