@@ -510,12 +510,21 @@ async function examineEmptyHandBed(test, player, frame) {
                 const priorExplosions = explosions.length;
                 const relative = test.relativeBlockLocation(at);
                 const held = inventory.getItem(0)?.typeId ?? null;
+                let rayTarget;
+                if (mode === "raycast-empty") {
+                    const foot = { x: at.x + .5, y, z: at.z + (bed({ ...at, z: at.z + 1 }) ? -1.5 : 2.5) };
+                    player.teleport(foot, { dimension: d });
+                    player.lookAtLocation({ x: at.x + .5, y: y + .3, z: at.z + .5 });
+                    for (let tick = 0; tick < 4; tick++) await wait();
+                    const hit = player.getBlockFromViewDirection({ maxDistance: 5 });
+                    rayTarget = hit ? { type: hit.block.typeId, at: hit.block.location } : null;
+                }
                 const used = mode === "raycast-empty" ? player.interact() : mode === "block-empty" ?
                     player.interactWithBlock(relative, Direction.Up) :
                     player.useItemInSlotOnBlock(0, relative, Direction.Up, { x: .5, y: .5, z: .5 });
                 for (let tick = 0; tick < 12; tick++) await wait();
                 const s = player.getSpawnPoint();
-                rows.push({ mode, held, used, events: events.slice(before),
+                rows.push({ mode, held, used, rayTarget, events: events.slice(before),
                     explosions: explosions.slice(priorExplosions),
                     bedRemaining: pair.filter(bed).length,
                     spawnUnchanged: s?.dimension.id === over.id && s.x === stableSpawn.x && s.y === stableSpawn.y && s.z === stableSpawn.z });
