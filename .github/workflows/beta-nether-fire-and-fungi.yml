@@ -8,7 +8,12 @@ jobs:
   nether-template:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: ["1024", "-774131146"]
     env:
+      GOLDENROCK_NETHER_CENSUS_SEED: ${{ matrix.seed }}
       GOLDENROCK_NETHER_PREVIEW: "1"
       GOLDENROCK_STREAM_FAIRNESS_FIXTURE: "fair"
       GOLDENROCK_LIVE_POPULATION_PROOF: "enabled"

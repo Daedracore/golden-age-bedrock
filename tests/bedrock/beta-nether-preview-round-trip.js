@@ -160,10 +160,15 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
             await previewNaturalPopulation(p, nether);
         }
     }
-    p.teleport(previewInside(backThrough), { dimension: nether });
+    const reverseEntry = previewInside(backThrough);
+    p.teleport(reverseEntry, { dimension: nether });
     await waitPreview(p, ID);
     const returned = previewCell(p.location);
-    const expectedReturn = expected.returnFrame?.origin ?? source.origin;
+    const target = { x: Math.floor(reverseEntry.x * 8), y: reverseEntry.y, z: Math.floor(reverseEntry.z * 8) };
+    const score = (frame) => Math.min(...[...previewAperture(frame)].map((cell) =>
+        (cell.x - target.x) ** 2 + (cell.y - target.y) ** 2 + (cell.z - target.z) ** 2
+    ));
+    const expectedReturn = [...(expected.returnOptions ?? [source])].sort((a, b) => score(a) - score(b))[0].origin;
     if (Math.abs(returned.x - expectedReturn.x) > 2 || Math.abs(returned.z - expectedReturn.z) > 2 || returned.y !== expectedReturn.y) {
         throw new Error("Did not return to the exact source frame");
     }
@@ -236,7 +241,27 @@ async function previewStreamFairness(test, host, expectation) {
     }));
 }
 
+async function previewDecorationSample(d, duration, elapsed = 0) {
+    const evidence = globalThis.goldenrockNativePopulationEvidence;
+    for (let tick = 0; tick < duration; tick++) await wait();
+    const ticks = elapsed + duration;
+    const counts = {};
+    const surviving = {};
+    for (const feature of evidence) {
+        counts[feature.kind] = (counts[feature.kind] ?? 0) + 1;
+        if (!["fire", "brown_mushroom", "red_mushroom"].includes(feature.kind)) continue;
+        if (previewBlock(d, feature) === "minecraft:" + feature.kind) {
+            surviving[feature.kind] = (surviving[feature.kind] ?? 0) + 1;
+        }
+    }
+    log("NETHER NATURAL DECORATION SAMPLE " + JSON.stringify({ seed: censusSeed, ticks, counts, surviving }));
+}
+
 async function previewNaturalPopulation(player, d) {
+    if (censusSeed !== "1024") {
+        await previewDecorationSample(d, 410);
+        return;
+    }
     const evidence = globalThis.goldenrockNativePopulationEvidence;
     const lightAt = (p) => {
         try { return d.getBlock(p)?.getLightLevel() ?? 0; }
@@ -262,19 +287,7 @@ async function previewNaturalPopulation(player, d) {
                 throw new Error("Native population interfered with the traveller or roof");
             }
             log("NETHER NATURAL POPULATION PASS " + JSON.stringify({ glow, spring, ticks, placements: evidence.length }));
-            // Continue observing normal streaming, with no extra ticking areas or edits.
-            const sampleTicks = 240;
-            for (let tick = 0; tick < sampleTicks; tick++) await wait();
-            const counts = {};
-            const surviving = {};
-            for (const feature of evidence) {
-                counts[feature.kind] = (counts[feature.kind] ?? 0) + 1;
-                if (!["fire", "brown_mushroom", "red_mushroom"].includes(feature.kind)) continue;
-                if (previewBlock(d, feature) === "minecraft:" + feature.kind) {
-                    surviving[feature.kind] = (surviving[feature.kind] ?? 0) + 1;
-                }
-            }
-            log("NETHER NATURAL DECORATION SAMPLE " + JSON.stringify({ ticks: ticks + sampleTicks, counts, surviving }));
+            await previewDecorationSample(d, 240, ticks);
             return;
         }
     }
@@ -432,7 +445,7 @@ async function previewManualPortalBreak(test, player, frame) {
 
 register("grwalk", "nether_template", (test) => {
     bootstrap = true;
-    selectSeed("1024");
+    selectSeed(censusSeed);
     globalThis.goldenrockNativePopulationEvidence = [];
     const p = test.spawnSimulatedPlayer({ x: 0, y: 1, z: 0 }, "NetherTemplateVisitor");
     p.setGameMode(GameMode.Survival);
@@ -441,8 +454,9 @@ register("grwalk", "nether_template", (test) => {
             const source = { dimension: ID, origin: { x: -129, y: 81, z: 137 }, axis: "x" };
             const first = await previewRoundTrip(test, p, source,
                 { x: -17, y: 81, z: 17 }, "minecraft:netherrack", { frontier: true });
-            await previewRoundTrip(test, p, { dimension: ID, origin: { x: 32, y: 81, z: 137 }, axis: "x" },
-                { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnFrame: source });
+            const nearby = { dimension: ID, origin: { x: 32, y: 81, z: 137 }, axis: "x" };
+            await previewRoundTrip(test, p, nearby,
+                { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnOptions: [source, nearby] });
             await previewRoundTrip(test, p, { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" },
                 { x: 160, y: 81, z: 31 }, "minecraft:oak_planks");
             await previewNetherPopulation();

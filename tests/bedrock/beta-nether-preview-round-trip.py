@@ -38,18 +38,21 @@ def unpack_preview(archive, save):
 
 def main():
     preview, = (ROOT / "build/releases").glob("*-Nether-Preview.mctemplate")
+    seed = int(os.environ.get("GOLDENROCK_NETHER_CENSUS_SEED", "1024"))
+    assert -(1 << 63) <= seed < (1 << 63)
     with TemporaryDirectory(prefix="goldenrock-portable-nether-") as scratch:
         server = build.get_bds(Path(scratch))
         name = "PortableNetherPreview"
         save = server / "worlds" / name
         save.mkdir(parents=True)
         unpack_preview(preview, save)
-        (save / "level.dat").write_bytes(build.metadata(1024, name))
+        (save / "level.dat").write_bytes(build.metadata(seed, name))
         bp = save / "behavior_packs/BP"
         walk_probe_assets(bp, "phased", stream_windows=False)
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
             expectation = os.environ.get("GOLDENROCK_STREAM_FAIRNESS_FIXTURE", "")
             runtime.write("\nconst streamFairnessExpectation = " + json.dumps(expectation) + ";\n")
+            runtime.write("\nconst censusSeed = " + json.dumps(str(seed)) + ";\n")
             population = os.environ.get("GOLDENROCK_LIVE_POPULATION_PROOF", "")
             runtime.write("\nconst livePopulationMode = " + json.dumps(population) + ";\n")
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
@@ -60,7 +63,7 @@ def main():
             assert compiled.count(line) == 1
             writer.write_text(compiled.replace(line, line + "\n        globalThis.goldenrockNativePopulationEvidence?.push(p);"))
         (server / "server.properties").write_text(
-            f"level-name={name}\nlevel-seed=1024\nallow-cheats=true\nonline-mode=false\n"
+            f"level-name={name}\nlevel-seed={seed}\nallow-cheats=true\nonline-mode=false\n"
             "server-port=19440\nserver-portv6=19441\ncontent-log-file-enabled=true\n"
             "difficulty=normal\ntick-distance=4\n"
         )
