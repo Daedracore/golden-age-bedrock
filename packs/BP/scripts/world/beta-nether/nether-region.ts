@@ -17,12 +17,14 @@ const LIVE_STREAM_POLL_TICKS = 5;
 // Only the one-chunk background writer uses the larger slice. Portal preparation keeps its existing budget.
 const LIVE_STREAM_WRITE_SLICE: NetherWriteSlice = { maxBoxes: 112, milliseconds: 7 };
 const STREAM_OFFSETS = chunkRing({ x: 0, z: 0 }, STREAM_RADIUS);
-const MAX_MOTION_SAMPLE_TICKS = 40;
+const MAX_MOTION_SAMPLE_TICKS = 15;
 const MIN_STREAM_MOTION_PER_TICK = 0.045;
 const MAX_STREAM_MOTION_PER_TICK = 0.8;
-const MAX_MOTION_SAMPLE_BLOCKS = 10;
+const MAX_MOTION_SAMPLE_BLOCKS = 6;
+const STREAM_MOTION_MEMORY_TICKS = 15;
 
 type MotionSample = { x: number; z: number; tick: number };
+type StreamMotion = MotionSample & { direction?: { x: number; z: number; tick: number } };
 
 function movementDirection(previous: MotionSample | undefined, current: MotionSample) {
     if (!previous) return undefined;
@@ -208,27 +210,36 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             }).finally(() => { populating = false; });
         }, 10);
         let lastServed: string | undefined;
-        let previousPositions = new Map<string, MotionSample>();
+        let motionSamples = new Map<string, StreamMotion>();
         system.runInterval(() => {
-            if (reserved > 0) return;
             const players = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
             if (players.length === 0) {
-                previousPositions.clear();
+                motionSamples.clear();
                 return;
             }
-            const sampleTick = system.currentTick;
-            const positions = new Map(players.map((player) => {
+            // Motion sampling continues while a tile is writing, so long fills cannot hide a turn.
+            const tick = system.currentTick;
+            const positions = new Map<string, StreamMotion>();
+            for (const player of players) {
                 const { x, z } = player.location;
-                return [player.id, { x, z, tick: sampleTick }] as const;
-            }));
-            const earlier = previousPositions;
-            previousPositions = positions;
+                const next = { x, z, tick };
+                const previous = motionSamples.get(player.id);
+                const direction = movementDirection(previous, next);
+                const previousDirection = previous?.direction;
+                // Low displacement can be a gap between steps. Never carry direction across a jump.
+                const smallStep = previous !== undefined && Math.hypot(x - previous.x, z - previous.z) < 1;
+                const remembered = smallStep && previousDirection && tick - previousDirection.tick <= STREAM_MOTION_MEMORY_TICKS
+                    ? previousDirection : undefined;
+                positions.set(player.id, { ...next, direction: direction ? { ...direction, tick } : remembered });
+            }
+            motionSamples = positions;
+            if (reserved > 0) return;
             const selection = nextStreamRequest(players, lastServed, (player) => {
                 const sample = positions.get(player.id);
                 if (!sample) return undefined;
                 const center = chunkAt(sample);
                 const heading = player.getViewDirection();
-                const movement = movementDirection(earlier.get(player.id), sample);
+                const movement = sample.direction;
                 let nearest: ChunkPoint | undefined;
                 let best = Infinity;
                 for (const { x, z } of STREAM_OFFSETS) {

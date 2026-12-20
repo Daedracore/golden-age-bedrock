@@ -406,9 +406,8 @@ async function measureMovingNetherFrontier(host, route) {
     const east = { x: 0, y: -90 }, south = { x: 0, y: 0 };
     const turnAt = route === "turn" ? 160 : movingTicks;
     host.setGameMode(GameMode.Creative);
-    await previewLease(nether, start, 0, async () => {
-        host.teleport(arrival, { dimension: nether, rotation: east });
-    });
+    // No test ticking lease here: the traveller makes its own view writable.
+    host.teleport(arrival, { dimension: nether, rotation: east });
 
     let previous = key(start.x, start.z);
     for (let tick = 0; tick <= warmupTicks + movingTicks + cooldownTicks; tick++) {
@@ -444,18 +443,18 @@ async function measureMovingNetherFrontier(host, route) {
     }
     const naturalEntries = entries.filter((entry) => !entry.fixture);
     if (entries.length !== 4 || naturalEntries.length !== 3) throw new Error("Unexpected traversal: " + JSON.stringify(entries));
+    const finish = previewChunkAt(host.location);
     let witness;
-    for (let x = start.x + 8; x >= start.x - 1 && !witness; x--) for (let z = start.z - 3; z <= start.z + 3; z++) {
-        if (!marked.has(key(x, z)) && streamFairnessComplete(x, z)) {
-            witness = { x, z };
-            break;
-        }
-    }
-    if (!witness) throw new Error("No natural chunk was ever prepared");
-    await previewLease(nether, witness, 0, async () => {
-        const roof = { x: witness.x * 16 + 8, y: 127, z: witness.z * 16 + 8 };
+    for (let dx = -2; dx <= 2 && !witness; dx++) for (let dz = -2; dz <= 2; dz++) {
+        const x = finish.x + dx, z = finish.z + dz;
+        if (marked.has(key(x, z)) || !streamFairnessComplete(x, z)) continue;
+        const roof = { x: x * 16 + 8, y: 127, z: z * 16 + 8 };
+        if (!nether.isChunkLoaded(roof)) continue;
         if (previewBlock(nether, roof) !== "minecraft:bedrock") throw new Error("Witness was marked but has no Beta roof");
-    });
+        witness = { x, z };
+        break;
+    }
+    if (!witness) throw new Error("No natural chunk available as a loaded roof witness");
     log("NETHER MOVING FRONTIER PASS " + JSON.stringify({
         route, start, blocksPerTick, warmupTicks, movingTicks, cooldownTicks, entries, samples, witness,
     }));
@@ -765,6 +764,13 @@ register("grwalk", "nether_template", (test) => {
     p.setGameMode(GameMode.Survival);
     void (async () => {
         try {
+            if (movingFrontierProof) {
+                await measureMovingNetherFrontier(p, "straight");
+                await measureMovingNetherFrontier(p, "turn");
+                log("NETHER TEMPLATE PASS");
+                test.succeed();
+                return;
+            }
             const source = { dimension: ID, origin: { x: -129, y: 81, z: 137 }, axis: "x" };
             const first = await previewRoundTrip(test, p, source,
                 { x: -17, y: 81, z: 17 }, "minecraft:netherrack", { frontier: true });
@@ -783,10 +789,6 @@ register("grwalk", "nether_template", (test) => {
             await previewManualPortalBreak(test, p, { ...first, dimension: BETA_NETHER });
             if (netherTimingProof) await profileNetherStream(p);
             if (widerHorizonProof) await previewWiderHorizon(p);
-            if (movingFrontierProof) {
-                await measureMovingNetherFrontier(p, "straight");
-                await measureMovingNetherFrontier(p, "turn");
-            }
             if (streamFairnessExpectation) await previewStreamFairness(test, p, streamFairnessExpectation);
             log("NETHER TEMPLATE PASS");
             test.succeed();
