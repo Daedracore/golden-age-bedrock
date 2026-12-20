@@ -402,6 +402,50 @@ async function previewNetherMushrooms() {
     });
 }
 
+async function examinePreviewWaterPaths(test, player, frame) {
+    const trials = ["air-above-floor", "slab-above-floor", "slab-under-solid"];
+    const results = [];
+    for (const dimensionId of ["minecraft:overworld", BETA_NETHER]) {
+        const d = world.getDimension(dimensionId);
+        const x = Math.floor(frame.origin.x / 16) * 16 + 6;
+        const z = Math.floor(frame.origin.z / 16) * 16 + 6;
+        const y = dimensionId === BETA_NETHER ? 114 : 155;
+        await previewLease(d, previewChunkAt({ x, z }), 0, async () => {
+            const inventory = player.getComponent("minecraft:inventory").container;
+            for (const [i, trial] of trials.entries()) {
+                const at = { x: x + i * 2, y, z };
+                const above = { ...at, y: y + 1 };
+                const stand = { ...at, z: z + 2, y: y + 1 };
+                for (const side of [-1, 0, 1, 2, 3]) {
+                    previewPut(d, { ...at, z: z + side }, "minecraft:stone");
+                    previewPut(d, { ...above, z: z + side }, "minecraft:air");
+                    previewPut(d, { ...above, y: y + 2, z: z + side }, "minecraft:air");
+                }
+                if (trial === "slab-above-floor") previewPut(d, above, "minecraft:oak_slab");
+                if (trial === "slab-under-solid") {
+                    previewPut(d, at, "minecraft:oak_slab");
+                    previewPut(d, above, "minecraft:stone");
+                }
+                player.teleport(previewInside(stand), { dimension: d, rotation: { x: 45, y: 180 } });
+                player.stopUsingItem();
+                player.stopInteracting();
+                for (let tick = 0; tick < 24; tick++) await wait();
+                player.selectedSlotIndex = 0;
+                inventory.setItem(0, new ItemStack("minecraft:water_bucket"));
+                const used = player.useItemInSlotOnBlock(0, test.relativeBlockLocation(at), Direction.Up, { x: .5, y: 1, z: .5 });
+                for (let tick = 0; tick < 20; tick++) await wait();
+                const observe = (position) => {
+                    const block = d.getBlock(position);
+                    return { type: block.typeId, waterlogged: block.isWaterlogged };
+                };
+                results.push({ dimensionId, trial, used, slot: inventory.getItem(0)?.typeId,
+                    playerDimension: player.dimension.id, clicked: observe(at), adjacent: observe(above) });
+            }
+        });
+    }
+    log("NETHER BUCKET COVERAGE DIAGNOSTIC " + JSON.stringify(results));
+}
+
 async function previewManualPortalBreak(test, player, frame) {
     const d = world.getDimension(frame.dimension);
     const near = previewChunkAt(frame.origin);
@@ -462,6 +506,7 @@ register("grwalk", "nether_template", (test) => {
             await previewNetherPopulation();
             await previewNetherFire();
             await previewNetherMushrooms();
+            await examinePreviewWaterPaths(test, p, first);
             await previewManualPortalBreak(test, p,
                 { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" });
             await previewManualPortalBreak(test, p, { ...first, dimension: BETA_NETHER });
