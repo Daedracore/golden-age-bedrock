@@ -5,9 +5,11 @@ import type { NetherChunk } from "./nether-generator.js";
 export interface PopulationChunk { readonly x: number; readonly z: number }
 interface Point { readonly x: number; readonly y: number; readonly z: number }
 export type NetherFeature = Readonly<Point & {
-    kind: "glowstone" | "spring" | "brown_mushroom" | "red_mushroom";
+    kind: "glowstone" | "spring" | "fire" | "brown_mushroom" | "red_mushroom";
     replaces: "air" | "netherrack";
 }>;
+
+export const netherPopulationPriority = { spring: 0, glowstone: 1, fire: 2, brown_mushroom: 3, red_mushroom: 3 } as const;
 
 const OFFSETS = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0], [0, 1, 0]] as const;
 type ReadTerrain = (x: number, y: number, z: number) => number | undefined;
@@ -50,7 +52,7 @@ export function* planNetherPopulation(
         if (x < ownerX || x >= ownerX + 16 || z < ownerZ || z >= ownerZ + 16) return;
         const key = netherBlockIndex(x - ownerX, y, z - ownerZ);
         const previous = owned.get(key);
-        if (!previous || kind === "spring" || (kind === "glowstone" && previous.kind.endsWith("_mushroom"))) {
+        if (!previous || netherPopulationPriority[kind] < netherPopulationPriority[previous.kind]) {
             owned.set(key, { x, y, z, kind, replaces });
         }
     }
@@ -95,6 +97,20 @@ export function* planNetherPopulation(
                     }
                     if (count === 1) addLight(px, py, pz);
                 }
+            }
+        }
+        const fireRandom = new JavaRandom(mixed ^ 621512n);
+        const patches = 1 + fireRandom.nextInt(fireRandom.nextInt(10) + 1);
+        for (let patch = 0; patch < patches; patch++) {
+            const x = baseX + 8 + fireRandom.nextInt(16);
+            const y = 4 + fireRandom.nextInt(120);
+            const z = baseZ + 8 + fireRandom.nextInt(16);
+            for (let roll = 0; roll < 64; roll++) {
+                const px = x + fireRandom.nextInt(8) - fireRandom.nextInt(8);
+                const py = y + fireRandom.nextInt(4) - fireRandom.nextInt(4);
+                const pz = z + fireRandom.nextInt(8) - fireRandom.nextInt(8);
+                if (py > 0 && py < HEIGHT - 1 && readRaw(px, py, pz) === BLOCK.AIR &&
+                    readRaw(px, py - 1, pz) === BLOCK.NETHERRACK) addOwned(px, py, pz, "fire", "air");
             }
         }
         // Beta samples one origin per colour and scatters 64 points near each.

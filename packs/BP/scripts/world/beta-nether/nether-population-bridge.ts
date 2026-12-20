@@ -1,6 +1,6 @@
 import { system, type Dimension } from "@minecraft/server";
 import { BetaNetherGenerator, type NetherChunk } from "./nether-generator.js";
-import { planNetherPopulation, populationHalo, springMaterial, type PopulationChunk, type NetherFeature } from "./nether-population.js";
+import { planNetherPopulation, populationHalo, netherPopulationPriority, springMaterial, type PopulationChunk, type NetherFeature } from "./nether-population.js";
 import { NETHER_BLOCK } from "./nether-chunk.js";
 
 const RAW_CACHE_SIZE = 40;
@@ -50,7 +50,6 @@ export class NetherPopulationPlanner {
 }
 
 const NETHER_PHYSICAL_FEATURE_BUDGET = 48;
-const POPULATION_ORDER = { spring: 0, glowstone: 1, brown_mushroom: 2, red_mushroom: 2 } as const;
 const MUSHROOM_FLOORS = new Set(["minecraft:netherrack", "minecraft:soul_sand", "minecraft:gravel"]);
 
 export async function applyNetherPopulation(
@@ -59,7 +58,7 @@ export async function applyNetherPopulation(
     wasEdited: (position: NetherFeature) => boolean,
 ) {
     // A glowstone neighbor can close a valid spring opening; apply springs first.
-    const ordered = [...plan].sort((a, b) => POPULATION_ORDER[a.kind] - POPULATION_ORDER[b.kind]);
+    const ordered = [...plan].sort((a, b) => netherPopulationPriority[a.kind] - netherPopulationPriority[b.kind]);
     let visited = 0;
     for (const p of ordered) {
         if (visited++ % NETHER_PHYSICAL_FEATURE_BUDGET === 0 && visited > 1) await system.waitTicks(1);
@@ -77,6 +76,8 @@ export async function applyNetherPopulation(
             };
             if (springMaterial(read, p.x, p.y, p.z) !== p.replaces) continue;
         }
+        if (p.kind === "fire" &&
+            d.getBlock({ x: p.x, y: p.y - 1, z: p.z })?.typeId !== "minecraft:netherrack") continue;
         if (p.kind === "brown_mushroom" || p.kind === "red_mushroom") {
             const floor = d.getBlock({ x: p.x, y: p.y - 1, z: p.z });
             if (!floor || !MUSHROOM_FLOORS.has(floor.typeId) || target.getLightLevel() >= 13) continue;
