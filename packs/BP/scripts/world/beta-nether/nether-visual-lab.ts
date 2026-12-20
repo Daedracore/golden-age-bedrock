@@ -10,7 +10,7 @@ const CLEAR = "_n0";
 function setOverlay(player: Player, enabled: boolean) {
     if (enabled) active.add(player.id);
     else active.delete(player.id);
-    runCatching({ system: "netherVisualLab", operation: "writeOverlay", target: player.name }, () => {
+    runCatching({ system: "netherVisualLab", operation: "writeOverlay", target: player.id }, () => {
         player.onScreenDisplay.setTitle(enabled ? SHOW : CLEAR, {
             fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0,
         });
@@ -19,9 +19,15 @@ function setOverlay(player: Player, enabled: boolean) {
 
 /** Lab-only appearance control; never places lights or reads block light. */
 export function installNetherVisualLab() {
-    world.afterEvents.playerDimensionChange.subscribe(({ player, toDimension, fromDimension }) => {
-        if (toDimension.id === BETA_NETHER) setOverlay(player, !disabled.has(player.id));
-        else if (fromDimension.id === BETA_NETHER || active.has(player.id)) setOverlay(player, false);
+    world.afterEvents.playerDimensionChange.subscribe(({ player, fromDimension }) => {
+        const leftNether = fromDimension.id === BETA_NETHER;
+        system.run(() => {
+            if (!player.isValid) return;
+            const inNether = player.dimension.id === BETA_NETHER;
+            if (inNether || leftNether || active.has(player.id)) {
+                setOverlay(player, inNether && !disabled.has(player.id));
+            }
+        });
     });
     world.afterEvents.playerSpawn.subscribe(({ player }) => {
         system.run(() => {

@@ -245,8 +245,9 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
     p.teleport(reverseEntry, { dimension: nether });
     await waitPreview(p, ID);
     if (expected.frontier && classicLightProof) {
-        await wait();
-        const events = globalThis.goldenrockClassicLightEvents.filter((item) => item.playerId === p.id);
+        const recorded = () => globalThis.goldenrockClassicLightEvents.filter((item) => item.playerId === p.id);
+        for (let tick = 0; tick < 10 && recorded().at(-1)?.dimension !== ID; tick++) await wait();
+        const events = recorded();
         if (events.at(-1)?.enabled !== false || events.at(-1)?.dimension !== ID) {
             throw new Error("Shadow preview was not cleared on return");
         }
