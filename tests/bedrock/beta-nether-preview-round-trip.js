@@ -459,6 +459,76 @@ async function examinePreviewWaterPaths(test, player, frame) {
     log("NETHER BUCKET COVERAGE PASS " + JSON.stringify(results));
 }
 
+async function examineEmptyHandBed(test, player, frame) {
+    const inventory = player.getComponent("minecraft:inventory").container;
+    const events = [];
+    const explosions = [];
+    const listen = world.beforeEvents.playerInteractWithBlock.subscribe((e) => {
+        if (e.player.id === player.id && e.block.typeId === "minecraft:bed") {
+            events.push({ cancelled: e.cancel, held: e.itemStack?.typeId ?? null, dimension: e.block.dimension.id });
+        }
+    });
+    const listenExplosion = world.afterEvents.explosion.subscribe((e) => explosions.push(e.dimension.id));
+    try {
+        const d = world.getDimension(BETA_NETHER);
+        const over = world.getDimension("minecraft:overworld");
+        const savedSpawn = player.getSpawnPoint();
+        const stableSpawn = { x: 1, y: 150, z: 1, dimension: over };
+        const bed = (p) => previewBlock(d, p) === "minecraft:bed";
+        const x = Math.floor(frame.origin.x / 16) * 16 + 6;
+        const z = Math.floor(frame.origin.z / 16) * 16 + 6;
+        const y = 100;
+        const origin = { x, y, z };
+        const rows = [];
+        await previewLease(d, previewChunkAt(origin), 0, async () => {
+            player.addEffect("resistance", 500, { amplifier: 4, showParticles: false });
+            for (const mode of ["raycast-empty", "block-empty", "held-control"]) {
+                for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+                    const p = { x: x + dx, y, z: z + dz };
+                    previewPut(d, { ...p, y: y - 1 }, "minecraft:stone");
+                    for (let dy = 0; dy < 3; dy++) previewPut(d, { ...p, y: y + dy }, "minecraft:air");
+                }
+                player.setSpawnPoint(stableSpawn);
+                player.teleport(previewInside(origin), { dimension: d, rotation: { x: 30, y: 180 } });
+                player.stopUsingItem();
+                player.stopInteracting();
+                for (let tick = 0; tick < 24; tick++) await wait();
+                player.selectedSlotIndex = 0;
+                inventory.setItem(0, new ItemStack("minecraft:bed"));
+                const usedToPlace = player.useItemInSlotOnBlock(0,
+                    test.relativeBlockLocation({ ...origin, y: y - 1 }), Direction.Up, { x: .5, y: 1, z: .5 });
+                for (let tick = 0; tick < 6; tick++) await wait();
+                const pair = [origin, ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dz]) => ({ x: x + dx, y, z: z + dz }))].filter(bed);
+                if (!usedToPlace || pair.length !== 2) throw new Error("Empty-hand probe could not place a real bed: " + mode);
+                const at = pair[0];
+                player.teleport({ x: at.x + .5, y: y + 1, z: at.z + .5 }, { dimension: d, rotation: { x: 89, y: 0 } });
+                player.stopUsingItem();
+                player.stopInteracting();
+                for (let tick = 0; tick < 24; tick++) await wait();
+                inventory.setItem(0, mode === "held-control" ? new ItemStack("minecraft:stick") : undefined);
+                const before = events.length;
+                const priorExplosions = explosions.length;
+                const relative = test.relativeBlockLocation(at);
+                const held = inventory.getItem(0)?.typeId ?? null;
+                const used = mode === "raycast-empty" ? player.interact() : mode === "block-empty" ?
+                    player.interactWithBlock(relative, Direction.Up) :
+                    player.useItemInSlotOnBlock(0, relative, Direction.Up, { x: .5, y: .5, z: .5 });
+                for (let tick = 0; tick < 12; tick++) await wait();
+                const s = player.getSpawnPoint();
+                rows.push({ mode, held, used, events: events.slice(before),
+                    explosions: explosions.slice(priorExplosions),
+                    bedRemaining: pair.filter(bed).length,
+                    spawnUnchanged: s?.dimension.id === over.id && s.x === stableSpawn.x && s.y === stableSpawn.y && s.z === stableSpawn.z });
+            }
+        });
+        if (savedSpawn) player.setSpawnPoint(savedSpawn);
+        log("NETHER BED INPUT DIAGNOSTIC " + JSON.stringify(rows));
+    } finally {
+        world.beforeEvents.playerInteractWithBlock.unsubscribe(listen);
+        world.afterEvents.explosion.unsubscribe(listenExplosion);
+    }
+}
+
 async function previewManualPortalBreak(test, player, frame) {
     const d = world.getDimension(frame.dimension);
     const near = previewChunkAt(frame.origin);
@@ -520,6 +590,7 @@ register("grwalk", "nether_template", (test) => {
             await previewNetherFire();
             await previewNetherMushrooms();
             await examinePreviewWaterPaths(test, p, first);
+            await examineEmptyHandBed(test, p, first);
             await previewManualPortalBreak(test, p,
                 { dimension: ID, origin: { x: 1281, y: 81, z: 249 }, axis: "z" });
             await previewManualPortalBreak(test, p, { ...first, dimension: BETA_NETHER });
