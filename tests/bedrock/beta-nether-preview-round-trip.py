@@ -93,6 +93,15 @@ def main():
             assert compiled.count(line) == 1
             streamer.write_text(compiled.replace(line,
                 "const priority = 4 * (x * x + z * z) - (x * heading.x + z * heading.z);"))
+        portal_batch = os.environ.get("GOLDENROCK_NETHER_PORTAL_BATCH")
+        if portal_batch:
+            assert portal_batch in {"boxes", "sparse"}
+            streamer = bp / "scripts/world/beta-nether/nether-region.js"
+            compiled = streamer.read_text()
+            enable = "createBedrockNetherSink(d, writeSlice !== undefined)"
+            assert compiled.count(enable) == 1
+            if portal_batch == "sparse":
+                streamer.write_text(compiled.replace(enable, "createBedrockNetherSink(d, true)"))
         if timing:
             streamer = bp / "scripts/world/beta-nether/nether-region.js"
             compiled = streamer.read_text()

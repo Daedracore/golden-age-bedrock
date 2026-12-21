@@ -1,0 +1,53 @@
+name: Native cold Nether portal batching comparison
+on:
+  push:
+    branches: [research/beta-nether-cold-portal-batching]
+permissions:
+  contents: read
+jobs:
+  nether-template:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: ["1024", "-774131146"]
+        portal: [boxes, sparse]
+    env:
+      GOLDENROCK_NETHER_CENSUS_SEED: ${{ matrix.seed }}
+      GOLDENROCK_NETHER_PREVIEW: "1"
+      GOLDENROCK_NETHER_PORTAL_BATCH: ${{ matrix.portal }}
+      GOLDENROCK_PORTAL_INTERRUPTION_PROOF: "1"
+      GOLDENROCK_STREAM_FAIRNESS_FIXTURE: "fair"
+      GOLDENROCK_LIVE_POPULATION_PROOF: "enabled"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - name: Build just the seed-neutral template
+        run: |
+          # Give this independent acceptance pipeline its own version range.
+          GITHUB_RUN_NUMBER="$((360 + GITHUB_RUN_NUMBER))" npm run build:addon
+          python3 - <<'PY'
+          import runpy
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+          sys.path.insert(0, "scripts")
+          metadata = runpy.run_path("scripts/build-beta-world.py")["metadata"]
+          with ZipFile("build/seed-neutral-base.zip", "w") as bundle:
+              bundle.writestr("level.dat", metadata(0, "Goldenrock Nether Preview"))
+              bundle.write(Path("assets/world_icon.jpeg"), "world_icon.jpeg")
+          PY
+          python3 scripts/package-beta-template.py --world build/seed-neutral-base.zip
+      - run: python3 tests/bedrock/beta-nether-preview-round-trip.py
