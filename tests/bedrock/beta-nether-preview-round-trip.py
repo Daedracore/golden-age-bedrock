@@ -144,6 +144,14 @@ def main():
                 assert compiled.count(enable) == 1
                 compiled = compiled.replace(enable, "createBedrockNetherSink(d)")
             streamer.write_text(compiled)
+        poll_ticks = os.environ.get("GOLDENROCK_NETHER_LIVE_POLL_TICKS", "5")
+        assert poll_ticks in {"5", "2"}
+        if poll_ticks != "5":
+            streamer = bp / "scripts/world/beta-nether/nether-region.js"
+            compiled = streamer.read_text()
+            line = "const LIVE_STREAM_POLL_TICKS = 5;"
+            assert compiled.count(line) == 1
+            streamer.write_text(compiled.replace(line, "const LIVE_STREAM_POLL_TICKS = " + poll_ticks + ";"))
         if os.environ.get("GOLDENROCK_NETHER_LIVE_TRACE") == "1":
             streamer = bp / "scripts/world/beta-nether/nether-region.js"
             compiled = streamer.read_text()
