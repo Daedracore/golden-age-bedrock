@@ -108,7 +108,7 @@ async function generateRegion(
                 markBuilt(chunk);
                 onBuilt(raw);
             }
-            await system.waitTicks(1);
+            if (!writeSlice || write.phases[phase].length > 0) await system.waitTicks(1);
         }
     }
 }
