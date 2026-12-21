@@ -5,8 +5,10 @@
 ## Packaging
 
 - Use `v1.0.0` as the public GitHub tag and release title, and `1.0.0` in the public package names and in-game labels. Keep the stable Bedrock pack UUIDs and a matching internal manifest version higher than previous stable packs; the public version and the internal upgrade counter are separate.
+- Verify that Create New shows **Goldenrock v1.0.0 - New World**, not the dev build name, and that the join message has no old product name or test version.
 - Confirm all three packages contain the custom Overworld and Nether runtime, the approved gold artwork and Warm lighting as the Nether default. Exclude test fixtures, downloaded game binaries and lab-only assets. Preserve upstream credits and the license.
 - Open each exact release candidate. Check pack links, clean import, custom Nether portal travel in both directions, a fresh seed, a saved/reopened world, saved blocks, and co-op arrival. Test the public template with a blank seed, and use the ready world as shipped.
+- On a fresh retail world, confirm the first-load heading and live chunk counter show without an extra square, and that the empty first-person hand is visible at rest and while punching. Both are release blockers.
 - Development playtesting was done in Minecraft Bedrock on **iPhone 17 Pro**. Before publishing, verify the actual release packages in retail client play: fresh portal entry, return, Simple/Fancy lighting and initial chunk fill. Also check a Windows import and portal round trip. Do not claim Windows or exact-release retail results before they happen.
 - Stage the verified assets before publishing. Don't promise exact Java parity or compatibility with older test saves.
 
