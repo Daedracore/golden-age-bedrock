@@ -12,3 +12,5 @@ The active integration anchor for the private Nether is [Warm default](https://g
 - **Overworld:** the [canopy and ore audit](https://github.com/Daedracore/golden-age-bedrock/pull/8) documents verified historic density and the need for larger openings, rather than thinning every forest.
 
 [Branch cleanup manifest](branch-cleanup-2026-12-21.json): each exact head either matched a merged PR into main or is an ancestor of the retained Nether branch. Keep the exact head to recover an old name if necessary. Open PRs, unique work, existing release tags, and the legacy iPhone build are not part of this pass.
+
+The older unique experiment heads are indexed in the [recoverable experiment archive](https://github.com/Daedracore/golden-age-bedrock/blob/archive/goldenrock-experiments/docs/goldenrock-experiment-archive.md). Consult the archive before redoing a historical experiment.
