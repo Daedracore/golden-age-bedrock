@@ -77,6 +77,36 @@ def main():
             runtime.write("\nconst firstViewProof = " + json.dumps(first_view) + ";\n")
             runtime.write("\nconst portalFringeFixture = " + json.dumps(portal_fringe) + ";\n")
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
+        footprint = os.environ.get("GOLDENROCK_NETHER_VIEW_FOOTPRINT", "control")
+        assert footprint in {"control", "exit_ring"}
+        if footprint == "exit_ring":
+            region = bp / "scripts/world/beta-nether/nether-region.js"
+            compiled = region.read_text()
+            service = "    return { withRegion, startBackgroundStreaming };"
+            assert compiled.count(service) == 1
+            hook = """    globalThis.goldenrockWarmArrivalRing = async (d, stand) => {
+        delete globalThis.goldenrockWarmArrivalRing;
+        const center = chunkAt(stand);
+        if (chunkRing(center, 1).every(built)) return;
+        await withWritableRegion(d, center, 1, () =>
+            generateRegion(d, worldGenerator(), chunkRing(center, 1), enqueuePopulation, LIVE_STREAM_WRITE_SLICE));
+    };
+"""
+            region.write_text(compiled.replace(service, hook + service))
+            portal = bp / "scripts/world/beta-nether/portal-transfer.js"
+            compiled = portal.read_text()
+            teleport = "    if (!stand ||"
+            assert compiled.count(teleport) == 1
+            # Warm before fade without changing the production frame choice or cancellation check.
+            fade = "    try {\n        player.camera.fade("
+            assert compiled.count(fade) == 1
+            warm = """    if (d.id === BETA_NETHER && globalThis.goldenrockWarmArrivalRing) {
+        const preflight = safeStandingPoint(frame, (p) => blockAt(d, p)?.typeId);
+        if (preflight) await globalThis.goldenrockWarmArrivalRing(d, preflight);
+        if (!inOrigin()) return;
+    }
+"""
+            portal.write_text(compiled.replace(fade, warm + fade))
         interrupted = os.environ.get("GOLDENROCK_PORTAL_INTERRUPTION_PROOF") == "1"
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
             runtime.write("\nconst interruptedPortalProof = " + json.dumps(interrupted) + ";\n")

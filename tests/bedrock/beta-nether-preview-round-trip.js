@@ -237,7 +237,7 @@ async function measureFirstNetherView(net, player) {
                 at({ x: feature.x, y: feature.y - descent - 1, z: feature.z })?.typeId)) descent++;
             springDrops.push({ x: feature.x, y: feature.y, z: feature.z, descent });
         }
-        log("NETHER FIRST VIEW SAMPLE " + JSON.stringify({ seed: censusSeed, elapsed, origin, center, rings, columns, sources, springDrops }));
+        log("NETHER FIRST VIEW SAMPLE " + JSON.stringify({ seed: censusSeed, elapsed, origin, current: previewCell(player.location), center, rings, columns, sources, springDrops }));
     }
     log("NETHER FIRST VIEW PROBE PASS");
 }
@@ -295,7 +295,6 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
         previewBlock(nether, { ...location, y: 127 }) !== "minecraft:bedrock") {
         throw new Error("Wrong custom Nether biome or absent generated bedrock roof");
     }
-    if (firstViewProof && expected.frontier) await measureFirstNetherView(nether, p);
     const floor = previewBlock(nether, { ...location, y: location.y - 1 });
     if (!["minecraft:netherrack", "minecraft:gravel", "minecraft:soul_sand"].includes(floor)) {
         throw new Error("Nether arrival must be naturally supported: " + floor);
@@ -303,6 +302,10 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
     let backThrough = nearbyPreviewAperture(nether, p);
     const destination = previewLitFrame(backThrough, (position) => previewBlock(nether, position), BETA_PORTAL_BLOCK);
     if (!destination) throw new Error("Could not identify the actual destination frame");
+    if (firstViewProof && expected.frontier) {
+        await measureFirstNetherView(nether, p);
+        return destination;
+    }
     if (expected.reuse) {
         if (JSON.stringify(destination) !== JSON.stringify(expected.reuse)) {
             throw new Error("A nearby source generated a duplicate instead of reusing its destination");
@@ -960,6 +963,11 @@ register("grwalk", "nether_template", (test) => {
             const source = { dimension: ID, origin: { x: -129, y: 81, z: 137 }, axis: "x" };
             const first = await previewRoundTrip(test, p, source,
                 { x: -17, y: 81, z: 17 }, "minecraft:netherrack", { frontier: true });
+            if (firstViewProof) {
+                log("NETHER TEMPLATE PASS");
+                test.succeed();
+                return;
+            }
             const nearby = { dimension: ID, origin: { x: 32, y: 81, z: 137 }, axis: "x" };
             await previewRoundTrip(test, p, nearby,
                 { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnOptions: [source, nearby] });
