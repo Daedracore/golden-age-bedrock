@@ -13,7 +13,7 @@ import { applyNetherPopulation, NetherPopulationPlanner } from "./nether-populat
 
 const POPULATION_RADIUS = 3;
 const STREAM_RADIUS = 5;
-const LIVE_STREAM_POLL_TICKS = 5;
+const LIVE_STREAM_POLL_TICKS = 2;
 const LIVE_STREAM_RETRY_TICKS = 60;
 const MAX_DEFERRED_TILES = 128;
 // Only the one-chunk background writer uses the larger slice. Portal preparation keeps its existing budget.
@@ -134,6 +134,7 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
         }
     }
     let reserved = 0;
+    let pendingPortalRegions = 0;
     let tail: Promise<unknown> = Promise.resolve();
 
     const useOrdered = <T>(task: () => Promise<T>): Promise<T> => {
@@ -156,17 +157,20 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
 
     const withRegion: WithPortalRegion = (dimension, point, work,
         { existingOnly = false, radius = INITIAL_NETHER_PORTAL_RADIUS } = {},
-    ) => useOrdered(async () => {
-        const d = world.getDimension(dimension);
-        const center = chunkAt(point);
-        return withWritableRegion(d, center, radius, async () => {
-            if (!existingOnly) {
-                if (dimension === BETA_OVERWORLD) await prepareOverworld(d, center);
-                else await generateRegion(d, worldGenerator(), chunkRing(center, radius), enqueuePopulation);
-            }
-            return work(d);
-        });
-    });
+    ) => {
+        pendingPortalRegions++;
+        return useOrdered(async () => {
+            const d = world.getDimension(dimension);
+            const center = chunkAt(point);
+            return withWritableRegion(d, center, radius, async () => {
+                if (!existingOnly) {
+                    if (dimension === BETA_OVERWORLD) await prepareOverworld(d, center);
+                    else await generateRegion(d, worldGenerator(), chunkRing(center, radius), enqueuePopulation);
+                }
+                return work(d);
+            });
+        }).finally(() => { pendingPortalRegions--; });
+    };
 
     function startBackgroundStreaming() {
         startSurvivalFrontier(built);
@@ -178,7 +182,7 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
         world.afterEvents.playerBreakBlock.subscribe(({ block }) => markEdit(block));
         world.afterEvents.playerPlaceBlock.subscribe(({ block }) => markEdit(block));
         system.runInterval(() => {
-            if (populating || reserved > 0 || !population || pendingPopulation.size === 0) return;
+            if (populating || pendingPortalRegions > 0 || reserved > 1 || !population || pendingPopulation.size === 0) return;
             const players = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
             if (players.length === 0) return;
             const tick = system.currentTick;
@@ -200,17 +204,18 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             // Planning holds no travel ticket; native writes use a one-chunk lease.
             void population.plan(chunk).then((plan) => {
                 if (pendingPopulation.get(key) !== task || plan.length === 0) return true;
-                return useOrdered(() => withLiveNetherChunk(d, chunk, async () => {
-                    const nearby = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
-                    return applyNetherPopulation(d, plan, (p) => edits.has(editKey(p)) || nearby.some((visitor) => {
-                        if (!visitor.isValid || visitor.dimension.id !== BETA_NETHER) return false;
-                        const foot = visitor.location;
-                        const distance = Math.max(Math.abs(p.x + 0.5 - foot.x), Math.abs(p.z + 0.5 - foot.z));
-                        // Never decorate a live player's headroom or start lava above their column.
-                        return p.kind === "spring" ? distance <= 4 && p.y >= foot.y - 2 :
-                            distance <= 2 && Math.abs(p.y - foot.y) <= 3;
+                return useOrdered(() => pendingPortalRegions > 0 ? Promise.resolve(false) :
+                    withLiveNetherChunk(d, chunk, async () => {
+                        const nearby = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
+                        return applyNetherPopulation(d, plan, (p) => edits.has(editKey(p)) || nearby.some((visitor) => {
+                            if (!visitor.isValid || visitor.dimension.id !== BETA_NETHER) return false;
+                            const foot = visitor.location;
+                            const distance = Math.max(Math.abs(p.x + 0.5 - foot.x), Math.abs(p.z + 0.5 - foot.z));
+                            // Never decorate a live player's headroom or start lava above their column.
+                            return p.kind === "spring" ? distance <= 4 && p.y >= foot.y - 2 :
+                                distance <= 2 && Math.abs(p.y - foot.y) <= 3;
+                        }));
                     }));
-                }));
             }).then((placed) => {
                 if (!placed) defer();
                 else if (pendingPopulation.get(key) === task) pendingPopulation.delete(key);

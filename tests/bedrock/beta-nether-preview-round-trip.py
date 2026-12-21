@@ -144,6 +144,21 @@ def main():
                 assert compiled.count(enable) == 1
                 compiled = compiled.replace(enable, "createBedrockNetherSink(d)")
             streamer.write_text(compiled)
+        if os.environ.get("GOLDENROCK_NETHER_LIVE_TRACE") == "1":
+            streamer = bp / "scripts/world/beta-nether/nether-region.js"
+            compiled = streamer.read_text()
+            for old, updated in (
+                ("            populating = true;", "            populating = true;\n            globalThis.goldenrockLiveBudgetTrace?.(\"decorationPlan\");"),
+                ("                    return applyNetherPopulation(d, plan,", "                    globalThis.goldenrockLiveBudgetTrace?.(\"decorationWritable\");\n                    return applyNetherPopulation(d, plan,"),
+                ("            }).finally(() => { populating = false; });", "            }).finally(() => { globalThis.goldenrockLiveBudgetTrace?.(\"decorationDone\"); populating = false; });"),
+                ("            lastServed = player.id;", "            lastServed = player.id;\n            globalThis.goldenrockLiveBudgetTrace?.(\"terrainSelected\");"),
+                ("() => generateRegion(d, worldGenerator(), [next], enqueuePopulation, LIVE_STREAM_WRITE_SLICE)", "() => { globalThis.goldenrockLiveBudgetTrace?.(\"terrainWritable\"); return generateRegion(d, worldGenerator(), [next], enqueuePopulation, LIVE_STREAM_WRITE_SLICE); }"),
+                ("                if (placed)\n                    retryAt.delete(populationKey(next));", "                globalThis.goldenrockLiveBudgetTrace?.(\"terrainResult\");\n                if (placed)\n                    retryAt.delete(populationKey(next));"),
+                ("                console.warn(\"Goldenrock Nether stream: \" + String(error));", "                globalThis.goldenrockLiveBudgetTrace?.(\"terrainError\");\n                console.warn(\"Goldenrock Nether stream: \" + String(error));"),
+            ):
+                assert compiled.count(old) == 1, old
+                compiled = compiled.replace(old, updated)
+            streamer.write_text(compiled)
         if population == "enabled":
             writer = bp / "scripts/world/beta-nether/nether-population-bridge.js"
             compiled = writer.read_text()
