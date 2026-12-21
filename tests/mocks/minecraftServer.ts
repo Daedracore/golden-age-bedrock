@@ -160,7 +160,11 @@ export class BlockVolume {
 }
 
 export class ListBlockVolume {
-    constructor(readonly locations: { x: number; y: number; z: number }[]) {}
+    readonly locations: { x: number; y: number; z: number }[];
+
+    constructor(locations: { x: number; y: number; z: number }[]) {
+        this.locations = locations;
+    }
 }
 
 const FACE_OFFSETS: Readonly<Record<string, { x: number; y: number; z: number }>> = Object.freeze({
