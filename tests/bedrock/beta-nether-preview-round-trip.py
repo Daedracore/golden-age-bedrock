@@ -152,6 +152,15 @@ def main():
             line = "const LIVE_STREAM_POLL_TICKS = 5;"
             assert compiled.count(line) == 1
             streamer.write_text(compiled.replace(line, "const LIVE_STREAM_POLL_TICKS = " + poll_ticks + ";"))
+        decoration_mode = os.environ.get("GOLDENROCK_NETHER_DECORATION_CADENCE", "unchanged")
+        assert decoration_mode in {"unchanged", "plan_overlap"}
+        if decoration_mode == "plan_overlap":
+            streamer = bp / "scripts/world/beta-nether/nether-region.js"
+            compiled = streamer.read_text()
+            guard = "populating || reserved > 0 || !population || pendingPopulation.size === 0"
+            assert compiled.count(guard) == 1
+            compiled = compiled.replace(guard, guard.replace("reserved > 0", "reserved > 1"))
+            streamer.write_text(compiled)
         if os.environ.get("GOLDENROCK_NETHER_LIVE_TRACE") == "1":
             streamer = bp / "scripts/world/beta-nether/nether-region.js"
             compiled = streamer.read_text()
