@@ -192,56 +192,6 @@ async function previewRapidPortalReentry(player, source, beta) {
     } finally { delete globalThis.goldenrockPortalFadeEvidence; }
 }
 
-async function measureFirstNetherView(net, player) {
-    const origin = previewCell(player.location);
-    const center = previewChunkAt(origin);
-    const evidence = globalThis.goldenrockNativePopulationEvidence;
-    const at = (p) => { try { return net.getBlock(p); } catch { return undefined; } };
-    let elapsed = 0;
-    for (const target of [0, 5, 15, 30, 60, 120, 180]) {
-        while (elapsed < target) { await wait(); elapsed++; }
-        if (player.dimension.id !== BETA_NETHER) throw new Error("First-view traveller left the Nether");
-        const rings = [];
-        for (let radius = 0; radius <= 5; radius++) {
-            let built = 0, readable = 0, roofs = 0;
-            for (let x = -radius; x <= radius; x++) for (let z = -radius; z <= radius; z++) {
-                if (Math.max(Math.abs(x), Math.abs(z)) !== radius) continue;
-                const cx = center.x + x, cz = center.z + z;
-                if (streamFairnessComplete(cx, cz)) built++;
-                const roof = at({ x: cx * 16 + 8, y: 127, z: cz * 16 + 8 });
-                if (!roof) continue;
-                readable++;
-                if (roof.typeId === "minecraft:bedrock") roofs++;
-            }
-            rings.push({ built, readable, roofs });
-        }
-        const columns = [0, -8, 8, -16, 16, -32, 32].map((dx) => {
-            const point = { ...origin, x: origin.x + dx, y: origin.y + 1 };
-            const block = at(point);
-            if (!block) return { dx, available: false };
-            let ceiling = null;
-            for (let y = point.y + 1; y <= 127; y++) {
-                const b = at({ ...point, y });
-                if (b?.isSolid) { ceiling = y; break; }
-            }
-            return { dx, type: block.typeId, ceiling, sky: block.getSkyLightLevel(), light: block.getLightLevel() };
-        });
-        const sources = {};
-        const springDrops = [];
-        for (const feature of evidence) {
-            if (Math.max(Math.abs(feature.x - origin.x), Math.abs(feature.z - origin.z)) > 32) continue;
-            sources[feature.kind] = (sources[feature.kind] ?? 0) + 1;
-            if (feature.kind !== "spring") continue;
-            let descent = 0;
-            while (descent < 32 && ["minecraft:lava", "minecraft:flowing_lava"].includes(
-                at({ x: feature.x, y: feature.y - descent - 1, z: feature.z })?.typeId)) descent++;
-            springDrops.push({ x: feature.x, y: feature.y, z: feature.z, descent });
-        }
-        log("NETHER FIRST VIEW SAMPLE " + JSON.stringify({ seed: censusSeed, elapsed, origin, current: previewCell(player.location), center, rings, columns, sources, springDrops }));
-    }
-    log("NETHER FIRST VIEW PROBE PASS");
-}
-
 async function previewRoundTrip(test, p, source, goal, floorMaterial, expected = {}) {
     const beta = world.getDimension(ID);
     const center = previewChunkAt(source.origin);
@@ -302,8 +252,6 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
     let backThrough = nearbyPreviewAperture(nether, p);
     const destination = previewLitFrame(backThrough, (position) => previewBlock(nether, position), BETA_PORTAL_BLOCK);
     if (!destination) throw new Error("Could not identify the actual destination frame");
-    await measureFirstNetherView(nether, p);
-    return destination;
     if (expected.reuse) {
         if (JSON.stringify(destination) !== JSON.stringify(expected.reuse)) {
             throw new Error("A nearby source generated a duplicate instead of reusing its destination");
@@ -961,9 +909,6 @@ register("grwalk", "nether_template", (test) => {
             const source = { dimension: ID, origin: { x: -129, y: 81, z: 137 }, axis: "x" };
             const first = await previewRoundTrip(test, p, source,
                 { x: -17, y: 81, z: 17 }, "minecraft:netherrack", { frontier: true });
-            log("NETHER TEMPLATE PASS");
-            test.succeed();
-            return;
             const nearby = { dimension: ID, origin: { x: 32, y: 81, z: 137 }, axis: "x" };
             await previewRoundTrip(test, p, nearby,
                 { x: 4, y: 81, z: 17 }, "minecraft:netherrack", { reuse: first, returnOptions: [source, nearby] });

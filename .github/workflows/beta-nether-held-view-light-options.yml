@@ -1,0 +1,74 @@
+name: Private Nether held-arrival and lighting options preview
+on:
+  push:
+    branches: [research/beta-nether-held-view-light-options]
+permissions:
+  contents: read
+jobs:
+  nether-template:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: ["1024", "-774131146"]
+    env:
+      GOLDENROCK_NETHER_CENSUS_SEED: ${{ matrix.seed }}
+      GOLDENROCK_NETHER_PREVIEW: "1"
+      GOLDENROCK_PORTAL_FRINGE_FIXTURE: "1"
+      GOLDENROCK_PORTAL_INTERRUPTION_PROOF: "1"
+      GOLDENROCK_STREAM_FAIRNESS_FIXTURE: "fair"
+      GOLDENROCK_LIVE_POPULATION_PROOF: "enabled"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - name: Build just the seed-neutral template
+        run: |
+          # Give this independent acceptance pipeline its own version range.
+          GITHUB_RUN_NUMBER="$((440 + GITHUB_RUN_NUMBER))" npm run build:addon
+          python3 - <<'PY'
+          import runpy
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+          sys.path.insert(0, "scripts")
+          metadata = runpy.run_path("scripts/build-beta-world.py")["metadata"]
+          with ZipFile("build/seed-neutral-base.zip", "w") as bundle:
+              bundle.writestr("level.dat", metadata(0, "Goldenrock Nether Preview"))
+              bundle.write(Path("assets/world_icon.jpeg"), "world_icon.jpeg")
+          PY
+          python3 scripts/package-beta-template.py --world build/seed-neutral-base.zip
+      - name: Check the preview presets and control coverage
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('packs/RP/ui/.bfui/screens/hud_screen.json')
+          panels=json.loads(p.read_text())['nether_classic_film']['controls'][1:]
+          assert len(panels)==5
+          for item in panels:
+              (panel,) = item.values()
+              assert panel['size']==['400%', '400%']
+              assert panel['anchor_from']==panel['anchor_to']=='center'
+          assert [next(iter(item.values()))['alpha'] for item in panels] == [0.05263,0.08,0.105,0.145,0.245]
+          PY
+      - run: python3 tests/bedrock/beta-nether-preview-round-trip.py
+      - name: Stage exact candidate as a private workflow artifact
+        if: matrix.seed == '1024'
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldenrock-nether-held-view-light-options
+          path: build/releases/*-Nether-Preview.mctemplate
+          if-no-files-found: error
+          retention-days: 7

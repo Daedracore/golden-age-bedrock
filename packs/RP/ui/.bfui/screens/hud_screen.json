@@ -219,16 +219,83 @@
               "target_property_name": "#visible" }
           ]
       }},
-      { "nether_film_image": {
+      { "nether_film_original": {
           "type": "image",
           "texture": "textures/ui/nether_classic_white",
-          "size": ["100%", "100%"],
+          "anchor_from": "center",
+          "anchor_to": "center",
+          "size": ["400%", "400%"],
           "keep_ratio": false,
           "layer": 0,
           "alpha": 0.05263,
+          "color": [1,1,1],
           "bindings": [
             { "binding_type": "view", "source_control_name": "nether_film_state", "resolve_sibling_scope": true,
               "source_property_name": "(#nether_frame_state = '_n1')",
+              "target_property_name": "#visible" }
+          ]
+      }},
+      { "nether_film_warm": {
+          "type": "image",
+          "texture": "textures/ui/nether_classic_white",
+          "anchor_from": "center",
+          "anchor_to": "center",
+          "size": ["400%", "400%"],
+          "keep_ratio": false,
+          "layer": 0,
+          "alpha": 0.08,
+          "color": [1,0.8,0.7],
+          "bindings": [
+            { "binding_type": "view", "source_control_name": "nether_film_state", "resolve_sibling_scope": true,
+              "source_property_name": "(#nether_frame_state = '_n2')",
+              "target_property_name": "#visible" }
+          ]
+      }},
+      { "nether_film_rich": {
+          "type": "image",
+          "texture": "textures/ui/nether_classic_white",
+          "anchor_from": "center",
+          "anchor_to": "center",
+          "size": ["400%", "400%"],
+          "keep_ratio": false,
+          "layer": 0,
+          "alpha": 0.105,
+          "color": [1,0.77,0.65],
+          "bindings": [
+            { "binding_type": "view", "source_control_name": "nether_film_state", "resolve_sibling_scope": true,
+              "source_property_name": "(#nether_frame_state = '_n3')",
+              "target_property_name": "#visible" }
+          ]
+      }},
+      { "nether_film_strong": {
+          "type": "image",
+          "texture": "textures/ui/nether_classic_white",
+          "anchor_from": "center",
+          "anchor_to": "center",
+          "size": ["400%", "400%"],
+          "keep_ratio": false,
+          "layer": 0,
+          "alpha": 0.145,
+          "color": [1,1,1],
+          "bindings": [
+            { "binding_type": "view", "source_control_name": "nether_film_state", "resolve_sibling_scope": true,
+              "source_property_name": "(#nether_frame_state = '_n4')",
+              "target_property_name": "#visible" }
+          ]
+      }},
+      { "nether_film_extreme": {
+          "type": "image",
+          "texture": "textures/ui/nether_classic_white",
+          "anchor_from": "center",
+          "anchor_to": "center",
+          "size": ["400%", "400%"],
+          "keep_ratio": false,
+          "layer": 0,
+          "alpha": 0.245,
+          "color": [1,0.83,0.74],
+          "bindings": [
+            { "binding_type": "view", "source_control_name": "nether_film_state", "resolve_sibling_scope": true,
+              "source_property_name": "(#nether_frame_state = '_n5')",
               "target_property_name": "#visible" }
           ]
       }}
