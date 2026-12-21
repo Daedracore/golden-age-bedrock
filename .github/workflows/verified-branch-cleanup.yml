@@ -1,0 +1,66 @@
+name: Remove verified redundant branches
+on:
+  push:
+    branches: [release/v1-preparation]
+    paths: [.github/workflows/verified-branch-cleanup.yml]
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  prune:
+    if: github.repository == 'Daedracore/golden-age-bedrock'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Recheck exact refs and remove atomically
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess
+          root = os.environ["GITHUB_REPOSITORY"]
+          rows = json.loads(pathlib.Path("docs/branch-cleanup-2026-12-21.json").read_text())
+          def run(*args):
+              return subprocess.check_output(args, text=True).strip()
+          def gh(path):
+              return json.loads(run("gh", "api", path))
+          repo = gh(f"repos/{root}")
+          default = repo["default_branch"]
+          assert default == "main"
+          open_prs = json.loads(run("gh","api","--paginate","--slurp", f"repos/{root}/pulls?state=open&per_page=100"))
+          active = {default, "release/v1-preparation", "research/beta-nether-warm-default",
+                    "research/beta-nether-held-view-light-options", "iphone-build", "dev", "stats"}
+          for page in open_prs:
+              for pr in page:
+                  active.update((pr["head"]["ref"], pr["base"]["ref"]))
+          refs = dict((ref, sha) for sha, ref in (line.split() for line in run("git","ls-remote","--heads","origin").splitlines()))
+          leases, removals = [], []
+          for row in rows:
+              name, sha = row["name"], row["sha"]
+              ref = f"refs/heads/{name}"
+              if ref not in refs:
+                  continue
+              assert name not in active and refs[ref] == sha, f"Ref changed or is in use: {name}"
+              if "pr" in row:
+                  pr = gh(f"repos/{root}/pulls/{row['pr']}")
+                  assert pr["merged_at"] and pr["base"]["ref"] == default
+                  assert pr["head"]["repo"]["full_name"] == root
+                  assert pr["head"]["ref"] == name and pr["head"]["sha"] == sha
+                  subprocess.run(["git","merge-base","--is-ancestor",pr["merge_commit_sha"],f"origin/{default}"],check=True)
+              else:
+                  retained = row["retained"]
+                  assert retained == "research/beta-nether-warm-default"
+                  anchor = run("git","rev-parse",f"origin/{retained}")
+                  assert refs[f"refs/heads/{retained}"] == anchor
+                  subprocess.run(["git","merge-base","--is-ancestor",sha,anchor],check=True)
+              leases.append(f"--force-with-lease={ref}:{sha}")
+              removals.append(f":{ref}")
+          if removals:
+              subprocess.run(["git","push","--atomic",*leases,"origin",*removals],check=True)
+          surviving = {line.split()[1] for line in run("git","ls-remote","--heads","origin").splitlines()}
+          assert not surviving.intersection({f"refs/heads/{r['name']}" for r in rows})
+          print(f"VERIFIED REDUNDANT BRANCHES ABSENT: {len(rows)}; deleted in this run: {len(removals)}")
+          PY

@@ -1,0 +1,197 @@
+[
+  {
+    "name": "enhancement/stone-vein-width",
+    "sha": "46d32ea9453ac620f933cfa1f9b1bb8a590e5192",
+    "pr": 9
+  },
+  {
+    "name": "feature/beta-nether-populated-preview",
+    "sha": "a4a2d391a85daf4c88d959258fb65771e531d21b",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "feature/beta-nether-preview",
+    "sha": "94b985685627fe630ae4471856d0152d29bc5d7a",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "feature/beta-nether-safe-exit-preview",
+    "sha": "585756d93aeb5ee68a0f861f03ff8b3c604998a4",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "fix/bds-pinned-layer-retries",
+    "sha": "6cfc6fd372d9f3f47a25640aeb58e98a7326fe3b",
+    "pr": 11
+  },
+  {
+    "name": "integrate/beta-terrain-main",
+    "sha": "dd46aeb1da84f006aa61e32e184162cbb084f23d",
+    "pr": 2
+  },
+  {
+    "name": "refactor/isolate-terrain-writer-benchmark",
+    "sha": "2748b284a5ac25d100bef2ed65d454052041131b",
+    "pr": 10
+  },
+  {
+    "name": "release/beta-streaming",
+    "sha": "85a7c62a3b9307edc4ca46ac4ff6bcac48b15ead",
+    "pr": 5
+  },
+  {
+    "name": "research/beta-canopy-audit",
+    "sha": "65dce04b8587d7ca85e573bba65de952d4d877b2",
+    "pr": 8
+  },
+  {
+    "name": "research/beta-nether-adaptive-frontier",
+    "sha": "0bbfadacff0920031603a3259a10bb115df81dd1",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-adaptive-sampled-frontier",
+    "sha": "bfd67c0565c74d700225e9a7fe8aa79b1732853e",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-alternate-return",
+    "sha": "b077dc0932fe6a3ee7a3f4b044eae581ed163b6e",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-batched-live-preview",
+    "sha": "6d5c1f5ee71dbf5bafcbd7c6db60f8412c326f03",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-bounded-live-leases",
+    "sha": "1f661915f358a06389613fab0829f10f0e1ef807",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-bounded-live-preview-proof",
+    "sha": "dc0a75b49362ec1d66793d2e5d97840f68747529",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-bucket-coverage",
+    "sha": "f96673f274b831104da8351450486ec6a560c556",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-cold-portal-batching",
+    "sha": "8e8885176f9a4e3608b6ac502634d0d77d56fe9e",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-cold-portal-preview",
+    "sha": "c099ef022b74f21e76ecd7284438fa8fc96e1fce",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-decoration-deferral",
+    "sha": "50a13a29e547fe98446106b43f7e598e9bc79de9",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-faster-stream-preview",
+    "sha": "0b5a6296496a65c6ea51b1dc3d38ac358db48251",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-fire-and-fungi",
+    "sha": "7920000eeece257c920bf6e0eba245bcc996466c",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-fresh-population",
+    "sha": "12eaa26722fdffe5b0f182606d446236a9d51fc1",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-interrupted-portal",
+    "sha": "7a1dad1d9f8891375c5126c981460d59b96715cf",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-motion-preview-proof",
+    "sha": "350dc1a91ba9b94409b253fce5773b3f41715fac",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-moving-frontier",
+    "sha": "9e238efbb8ff4885f8f12ae0e6ec8b49a3308c54",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-mushroom-groves",
+    "sha": "5a6d00aab667878a256d7ec80a3c51a6973e7748",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-nearby-index",
+    "sha": "18465f16be720d1e559c7fc7f6cba93bc19452d9",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-portal-retry-preview",
+    "sha": "be2e4501e6be964e4e9187f08e00cb8382d17b4e",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-preview-fast-ci",
+    "sha": "1ebbecec98af59fec8b026aea275de2a0fa99636",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-priority-matrix",
+    "sha": "18a31334bf2a6009acad381b1999735e7867e1cf",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-rapid-reentry",
+    "sha": "cdd7c9ae0b07a70971f900f17151bc184ad77fc5",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-rapid-reentry-fix",
+    "sha": "e15d0b826c704c62d460e9b2b3a93d3653710751",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-sparse-native-fill",
+    "sha": "adefafcfc953ca660d7b54ec0df95d8a6ca3973d",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-sparse-voxel-proof",
+    "sha": "113d7b66a2bdb232e8e386f1b7a8f50f3c90970b",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-stream-fairness",
+    "sha": "f6fd7be14aa4047349bc7a1fbb0ac09494e00b48",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-sustained-horizon-preview",
+    "sha": "263c6f082175a0b741da3cfbf14eabec5c70e2f7",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/beta-nether-wider-stream",
+    "sha": "36525b0fdc6a0c9a8a16191a9690833fe4fa191a",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "research/isolated-nether-preview-packaging",
+    "sha": "20c01161ac24c5bd4d79f52ee786096a262f8800",
+    "retained": "research/beta-nether-warm-default"
+  },
+  {
+    "name": "test/beta-multiplayer-join",
+    "sha": "6dff908786be6dac4abd6d75beeef507b724b16c",
+    "pr": 7
+  }
+]
