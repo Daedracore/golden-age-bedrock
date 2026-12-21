@@ -1,15 +1,25 @@
-# First public Goldenrock playtest
+# Goldenrock v1.0.0 release checklist
 
-The first public version must include the custom Beta Nether. Do not publish a draft that contains only the Overworld.
+**The first stable release must include the custom Beta Nether in every format:** `.mcaddon`, seed-neutral `.mctemplate` and ready-world `.mcworld`. The existing Overworld-only draft is not v1.0.0 and must not be published as such.
 
-## Before preparing the draft
-- Bring the reviewed production Nether runtime, packs and regression tests onto current main. Keep experimental UI or renderer variants out unless accepted. Retain the retail pack IDs; do not reuse private preview IDs.
-- Verify that the version, pack manifests, template, world links, artifact filenames and release tag agree.
-- Validate imports of the actual release assets: New World, Prebuilt and Add-on. Check a fresh seed, a reopened world, return from the custom Nether, co-op arrival and preservation of saved blocks.
-- On retail, check first Nether arrival and revisits, Simple/Fancy shadows and chunk fill on iPhone, and a Windows import and portal smoke test. Record the exact build, seed and platform for each check.
-- Review LICENSE and upstream credits. Exclude test fixtures, research harnesses, downloaded game binaries and unaccepted lab assets.
+## Packaging
 
-## Draft release copy
-Goldenrock is a Beta 1.7.3-inspired playtest for Bedrock Edition, built on Betafied. Use the **New World** template for a fresh seed or **Prebuilt** to start in an existing generated world. This first release also includes a custom Beta Nether reached through portals.
+- Use `v1.0.0` as the public GitHub tag and release title, and `1.0.0` in the public package names and in-game labels. Keep the stable Bedrock pack UUIDs and a matching internal manifest version higher than previous stable packs; the public version and the internal upgrade counter are separate.
+- Confirm all three packages contain the custom Overworld and Nether runtime, the approved gold artwork and Warm lighting as the Nether default. Exclude test fixtures, downloaded game binaries and lab-only assets. Preserve upstream credits and the license.
+- Open each exact release candidate. Check pack links, clean import, custom Nether portal travel in both directions, a fresh seed, a saved/reopened world, saved blocks, and co-op arrival. Test the public template with a blank seed, and use the ready world as shipped.
+- Development playtesting was done in Minecraft Bedrock on **iPhone 17 Pro**. Before publishing, verify the actual release packages in retail client play: fresh portal entry, return, Simple/Fancy lighting and initial chunk fill. Also check a Windows import and portal round trip. Do not claim Windows or exact-release retail results before they happen.
+- Stage the verified assets before publishing. Don't promise exact Java parity or compatibility with older test saves.
 
-Before using this copy, add the verified Bedrock version, known limitations and the feedback link. Do not promise that every aspect exactly matches Java Beta or that upgrades from preview saves are supported.
+## Draft GitHub release notes
+
+**Goldenrock v1.0.0** brings new, seed-driven Beta 1.7.3-inspired worlds to Minecraft Bedrock. Both the Overworld and Nether generate as you explore. Light an obsidian portal to travel between them. Classic gameplay and much of the look come from Betafied: thank you to the Betafied team and its contributors.
+
+- **New World** `.mctemplate`: Start here for a random seed or enter your own. Both packs and Beta APIs are set up for you.
+- **Ready World** `.mcworld`: Open an already generated starting area and explore from there.
+- **Add-on** `.mcaddon`: Enable both Goldenrock packs and Beta APIs in a fresh world you set up yourself.
+
+**Development playtesting:** Minecraft Bedrock on iPhone 17 Pro.
+
+**Known limitations:** The first visit takes time to generate terrain. Distant Nether terrain, lava or glowstone can appear late, and the sky can occasionally show through. Use a fresh save for v1.0.0.
+
+[Report an issue](https://github.com/Daedracore/golden-age-bedrock/issues/new) with your game version, device, seed and coordinates.
