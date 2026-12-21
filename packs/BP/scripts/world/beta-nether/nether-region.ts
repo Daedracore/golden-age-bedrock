@@ -47,7 +47,7 @@ function streamPriority(x: number, z: number, heading: { x: number; z: number },
     // Keep the player's immediate ring ahead of any view-distance work.
     if (!movement || Math.max(Math.abs(x), Math.abs(z)) <= 1) return radial;
     const forward = Math.max(0, x * movement.x + z * movement.z);
-    return 100 + 6 * distance - 4.5 * forward * forward;
+    return 100 + 6 * distance - 5.4 * forward * forward;
 }
 
 function chunkSlot({ x, z }: ChunkPoint) {

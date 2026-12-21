@@ -435,11 +435,11 @@ async function measureMovingNetherFrontier(host, route) {
     const nether = world.getDimension(BETA_NETHER);
     const start = route === "turn" ? { x: -126, z: 118 } : { x: -93, z: 72 };
     const arrival = { x: start.x * 16 + 8, y: 140, z: start.z * 16 + 8 };
-    const blocksPerTick = 0.2, warmupTicks = 80, movingTicks = 320, cooldownTicks = 100;
+    const blocksPerTick = 0.2, warmupTicks = 80, movingTicks = 960, cooldownTicks = 160;
     // Model a small warm portal area. Claims about coverage exclude these fixture-only tiles.
     const marked = new Set();
     const key = (x, z) => x + "," + z;
-    for (let x = start.x - 6; x <= start.x + 10; x++) for (let z = start.z - 6; z <= start.z + 10; z++) {
+    for (let x = start.x - 6; x <= start.x + 17; x++) for (let z = start.z - 6; z <= start.z + 17; z++) {
         if (streamFairnessComplete(x, z)) throw new Error("Moving frontier did not start cold");
         if (Math.max(Math.abs(x - start.x), Math.abs(z - start.z)) <= 1) {
             streamFairnessMarkCenter({ x, z });
@@ -469,9 +469,10 @@ async function measureMovingNetherFrontier(host, route) {
     }
 
     const samples = [];
+    const aheadByDistance = Array.from({ length: 5 }, () => ({ ready: 0, sampled: 0 }));
     const entries = [];
     const east = { x: 0, y: -90 }, south = { x: 0, y: 0 };
-    const turnAt = route === "turn" ? 160 : movingTicks;
+    const turnAt = route === "turn" ? movingTicks / 2 : movingTicks;
     host.setGameMode(GameMode.Creative);
     // No test ticking lease here: the traveller makes its own view writable.
     host.teleport(arrival, { dimension: nether, rotation: east });
@@ -502,6 +503,15 @@ async function measureMovingNetherFrontier(host, route) {
             if (tick % 20 === 0) {
                 let contiguous = 0;
                 while (contiguous < 5 && laneReady(center, contiguous + 1, 0, southbound)) contiguous++;
+                if (elapsedMoving > 0 && elapsedMoving < movingTicks) {
+                    for (let distance = 1; distance <= 5; distance++) {
+                        const counts = aheadByDistance[distance - 1];
+                        for (let side = -1; side <= 1; side++) {
+                            counts.sampled++;
+                            if (laneReady(center, distance, side, southbound)) counts.ready++;
+                        }
+                    }
+                }
                 samples.push({ tick, ...center, contiguous, near: coverage(center, 2, southbound),
                     ahead: coverage(center, 5, southbound), surrounding: surrounding(center) });
             }
@@ -509,7 +519,7 @@ async function measureMovingNetherFrontier(host, route) {
         await wait();
     }
     const naturalEntries = entries.filter((entry) => !entry.fixture);
-    if (entries.length !== 4 || naturalEntries.length !== 3) throw new Error("Unexpected traversal: " + JSON.stringify(entries));
+    if (entries.length !== 12 || naturalEntries.length !== 11) throw new Error("Unexpected traversal: " + JSON.stringify(entries));
     const finish = previewChunkAt(host.location);
     let witness;
     for (let dx = -2; dx <= 2 && !witness; dx++) for (let dz = -2; dz <= 2; dz++) {
@@ -522,8 +532,11 @@ async function measureMovingNetherFrontier(host, route) {
         break;
     }
     if (!witness) throw new Error("No natural chunk available as a loaded roof witness");
-    log("NETHER MOVING FRONTIER PASS " + JSON.stringify({
-        route, start, blocksPerTick, warmupTicks, movingTicks, cooldownTicks, entries, samples, witness,
+    for (let i = 0; i < samples.length; i += 15) {
+        log("NETHER SUSTAINED WALK SAMPLES " + JSON.stringify({ route, samples: samples.slice(i, i + 15) }));
+    }
+    log("NETHER SUSTAINED WALK PASS " + JSON.stringify({
+        route, start, blocksPerTick, warmupTicks, movingTicks, cooldownTicks, entries, aheadByDistance, witness,
     }));
 }
 
