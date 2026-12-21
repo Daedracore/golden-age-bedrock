@@ -1,6 +1,6 @@
-# Golden Age for Bedrock
+# Goldenrock
 
-An experimental Golden Age add-on derived from [Relica Betafied 5.16](https://github.com/relica-studios/betafied/tree/c201ed027847c00c84b380cad5e401a388b9db3e). Targets Minecraft Bedrock **26.70**. The existing gameplay requires **Beta APIs**; later retail updates may change the required versions.
+A Golden Age Minecraft add-on for Bedrock Edition derived from [Relica Betafied 5.16](https://github.com/relica-studios/betafied/tree/c201ed027847c00c84b380cad5e401a388b9db3e). Targets Minecraft Bedrock **26.70**. The existing gameplay requires **Beta APIs**; later retail updates may change the required versions.
 
 ## Play
 
@@ -13,6 +13,10 @@ Download the latest successful [build](https://github.com/Daedracore/golden-age-
 - **Golden-Age.mcaddon** installs both packs. Activate them when creating a new world and enable **Beta APIs**. You start in Beta automatically. A blank seed uses Bedrock's random seed; a numeric seed is reused by the Beta generator. Startup terrain is built on-device, so the initial view is smaller than in the ready world. Worlds with more than 10 seconds of elapsed game time when the pack first loads stay in manual mode. In those worlds, enable cheats and use `/scriptevent ga:beta` to enter manually; pass a signed integer or Java text seed to override the default before any Beta chunks are made. The saved Beta seed never changes on rejoin.
 
 Use a fresh save rather than applying test terrain to a world you care about. The terrain is isolated from the native Overworld and Nether, so the add-on does not redirect existing worlds or overwrite saved chunks. `/scriptevent ga:beta_return` deliberately returns to the native Overworld. `/scriptevent ga:beta_biome` reports the logical Beta biome. Archive travel remains available via `/ga:archive` and `/ga:return`. A portal bridge from the custom terrain into the native Nether is not implemented yet.
+
+## Give feedback
+
+[Report a reproducible issue](https://github.com/Daedracore/golden-age-bedrock/issues/new?template=goldenrock-bug.md) with your Goldenrock and Bedrock versions, platform, world seed and coordinates. For rendering issues, include your graphics mode. Test in a fresh world first and remove account details from screenshots.
 
 ## Maintainer releases
 
