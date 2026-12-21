@@ -1,4 +1,4 @@
-name: Inspect original Beta Nether block-light interface
+name: Measure original Beta Nether physical light
 on:
   push:
     branches: [research/beta-nether-java-block-light]
@@ -24,6 +24,5 @@ jobs:
           python3 "$src/get_reference_client.py" "$tmp/beta.jar"
           javac -cp "$tmp/beta.jar" -d "$tmp" "$src/NetherLightReference.java"
           java -Xmx512m -cp "$tmp:$tmp/beta.jar" NetherLightReference
-          javap -p -cp "$tmp/beta.jar" fd xa qn
-          javap -c -p -cp "$tmp/beta.jar" fd > "$tmp/world-api.txt"
-          grep -A20 -B2 -E 'public (boolean|int) [a-z]+\(int, int, int, int\);|public int [a-z]+\(int, int, int\);|public int [a-z]+\([a-z]+, int, int, int\);' "$tmp/world-api.txt" | head -n 360 || true
+          javac -cp "$tmp/beta.jar" -d "$tmp" "$src/NetherBlockLightReference.java"
+          java -Xmx512m -cp "$tmp:$tmp/beta.jar" NetherBlockLightReference
