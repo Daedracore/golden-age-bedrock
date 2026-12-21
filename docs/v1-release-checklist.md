@@ -24,4 +24,4 @@
 
 **Known limitations:** The first visit takes time to generate terrain. Distant Nether terrain, lava or glowstone can appear late, and the sky can occasionally show through. Use a fresh save for v1.0.0.
 
-[Report an issue](https://github.com/Daedracore/golden-age-bedrock/issues/new) with your game version, device, seed and coordinates.
+[Report an issue](https://github.com/Daedracore/goldenrock/issues/new) with your game version, device, seed and coordinates.
