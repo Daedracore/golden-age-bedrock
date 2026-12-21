@@ -82,6 +82,9 @@ def main():
             assert compiled.count(line) == 1
             streamer.write_text(compiled.replace(line,
                 "const priority = 4 * (x * x + z * z) - (x * heading.x + z * heading.z);"))
+        legacy_writer = os.environ.get("GOLDENROCK_LEGACY_NETHER_WRITER")
+        if legacy_writer:
+            (bp / "scripts/world/beta-nether/nether-write-plan.js").write_text(Path(legacy_writer).read_text())
         if timing:
             streamer = bp / "scripts/world/beta-nether/nether-region.js"
             compiled = streamer.read_text()

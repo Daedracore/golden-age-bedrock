@@ -24,6 +24,42 @@ function isMaterial(id: number): id is NetherMaterial {
     id === NETHER_BLOCK.GRAVEL || id === NETHER_BLOCK.NETHERRACK || id === NETHER_BLOCK.SOUL_SAND;
 }
 
+type RigidMaterial = typeof NETHER_BLOCK.BEDROCK | typeof NETHER_BLOCK.NETHERRACK | typeof NETHER_BLOCK.SOUL_SAND;
+
+function rigidVolumes(left: Uint8Array, ox: number, oz: number): NetherVolume[] {
+  const boxes: NetherVolume[] = [];
+  for (let x = 0; x < NETHER_CHUNK_WIDTH; x++) for (let z = 0; z < NETHER_CHUNK_WIDTH; z++) {
+    const column = netherBlockIndex(x, 0, z);
+    for (let y = 0; y < NETHER_HEIGHT; y++) {
+      const material = left[column + y] as RigidMaterial | 0;
+      if (material === 0) continue;
+      let endY = y + 1, endZ = z + 1, endX = x + 1;
+      while (endY < NETHER_HEIGHT && left[column + endY] === material) endY++;
+
+      const columnMatches = (xx: number, zz: number) => {
+        const start = netherBlockIndex(xx, y, zz);
+        for (let yy = 0; yy < endY - y; yy++) if (left[start + yy] !== material) return false;
+        return true;
+      };
+      while (endZ < NETHER_CHUNK_WIDTH && columnMatches(x, endZ)) endZ++;
+      slices: while (endX < NETHER_CHUNK_WIDTH) {
+        for (let zz = z; zz < endZ; zz++) if (!columnMatches(endX, zz)) break slices;
+        endX++;
+      }
+      for (let xx = x; xx < endX; xx++) for (let zz = z; zz < endZ; zz++) {
+        const start = netherBlockIndex(xx, y, zz);
+        left.fill(0, start, start + endY - y);
+      }
+      boxes.push({
+        material, from: { x: ox + x, y, z: oz + z },
+        to: { x: ox + endX - 1, y: endY - 1, z: oz + endZ - 1 },
+      });
+      y = endY - 1;
+    }
+  }
+  return boxes;
+}
+
 /** Plan exactly one fresh void chunk. Air is intentionally not written. */
 export function planNetherChunk(chunk: NetherChunk): NetherWritePlan {
   const { cx, cz, blocks } = chunk;
@@ -32,21 +68,27 @@ export function planNetherChunk(chunk: NetherChunk): NetherWritePlan {
       !Number.isSafeInteger(ox) || !Number.isSafeInteger(oz)) {
     throw new RangeError("Invalid Beta Nether chunk");
   }
-  const writerOrder = new Uint8Array(NETHER_CHUNK_VOLUME);
-  for (let x = 0; x < NETHER_CHUNK_WIDTH; x++) for (let y = 0; y < NETHER_HEIGHT; y++) {
-    for (let z = 0; z < NETHER_CHUNK_WIDTH; z++) {
-      const contiguousZ = (x * NETHER_HEIGHT + y) * NETHER_CHUNK_WIDTH + z;
-      writerOrder[contiguousZ] = blocks[netherBlockIndex(x, y, z)];
+  const rigid = new Uint8Array(NETHER_CHUNK_VOLUME), physical = new Uint8Array(NETHER_CHUNK_VOLUME);
+  for (let x = 0; x < NETHER_CHUNK_WIDTH; x++) for (let z = 0; z < NETHER_CHUNK_WIDTH; z++) {
+    const column = netherBlockIndex(x, 0, z);
+    for (let y = 0; y < NETHER_HEIGHT; y++) {
+      const id = blocks[column + y];
+      if (id === NETHER_BLOCK.AIR) continue;
+      if (!isMaterial(id)) throw new Error("Unexpected Beta Nether material " + String(id));
+      if (id === NETHER_BLOCK.GRAVEL || id === NETHER_BLOCK.STILL_LAVA) {
+        physical[(x * NETHER_HEIGHT + y) * NETHER_CHUNK_WIDTH + z] = id;
+      } else {
+        rigid[column + y] = id;
+      }
     }
   }
 
-  const phases: Record<NetherWritePhase, NetherVolume[]> = { rigid: [], gravel: [], lava: [] };
-  for (const box of coalesce(writerOrder)) {
-    const id: unknown = box.id;
-    if (typeof id !== "number" || !isMaterial(id)) throw new Error("Unexpected Beta Nether material " + String(id));
-    const { x, x1, y, y1, z, z1 } = box;
-    const phase = id === NETHER_BLOCK.STILL_LAVA ? "lava" : id === NETHER_BLOCK.GRAVEL ? "gravel" : "rigid";
-    phases[phase].push({ material: id, from: { x: ox + x, y, z: oz + z }, to: { x: ox + x1, y: y1, z: oz + z1 } });
+  const phases: Record<NetherWritePhase, NetherVolume[]> = { rigid: rigidVolumes(rigid, ox, oz), gravel: [], lava: [] };
+  // Keep falling gravel and flowing lava in their exact existing order.
+  for (const { id, x, x1, y, y1, z, z1 } of coalesce(physical)) {
+    const material = id === NETHER_BLOCK.GRAVEL ? NETHER_BLOCK.GRAVEL : NETHER_BLOCK.STILL_LAVA;
+    const phase = material === NETHER_BLOCK.GRAVEL ? "gravel" : "lava";
+    phases[phase].push({ material, from: { x: ox + x, y, z: oz + z }, to: { x: ox + x1, y: y1, z: oz + z1 } });
   }
   return { cx, cz, phases };
 }

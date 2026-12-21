@@ -1,0 +1,62 @@
+name: Nether rigid fill order native benchmark
+on:
+  push:
+    branches: [research/beta-nether-vertical-rigid-writer]
+permissions:
+  contents: read
+jobs:
+  nether-template:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: ["1024", "-774131146"]
+        writer: [control, vertical]
+    env:
+      GOLDENROCK_NETHER_CENSUS_SEED: ${{ matrix.seed }}
+      GOLDENROCK_NETHER_PREVIEW: "1"
+      GOLDENROCK_NETHER_MOVING_PROOF: "1"
+      GOLDENROCK_NETHER_FRONTIER_PRIORITY: "adaptive"
+      GOLDENROCK_NETHER_TIMING_PROOF: "1"
+      GOLDENROCK_PORTAL_INTERRUPTION_PROOF: "1"
+      GOLDENROCK_STREAM_FAIRNESS_FIXTURE: "fair"
+      GOLDENROCK_LIVE_POPULATION_PROOF: "enabled"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - name: Build just the seed-neutral template
+        run: |
+          # Give this independent acceptance pipeline its own version range.
+          GITHUB_RUN_NUMBER="$((320 + GITHUB_RUN_NUMBER))" npm run build:addon
+          python3 - <<'PY'
+          import runpy
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+          sys.path.insert(0, "scripts")
+          metadata = runpy.run_path("scripts/build-beta-world.py")["metadata"]
+          with ZipFile("build/seed-neutral-base.zip", "w") as bundle:
+              bundle.writestr("level.dat", metadata(0, "Goldenrock Nether Preview"))
+              bundle.write(Path("assets/world_icon.jpeg"), "world_icon.jpeg")
+          PY
+          python3 scripts/package-beta-template.py --world build/seed-neutral-base.zip
+      - name: Measure writer on the isolated route
+        run: |
+          if [ "${{ matrix.writer }}" = "control" ]; then
+            git show 50a13a29e547fe98446106b43f7e598e9bc79de9:packs/BP/scripts/world/beta-nether/nether-write-plan.ts > "$RUNNER_TEMP/nether-write-plan.ts"
+            node --input-type=module -e 'import fs from "node:fs";import ts from "typescript";const [a,b]=process.argv.slice(1);fs.writeFileSync(b,ts.transpileModule(fs.readFileSync(a,"utf8"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText)' "$RUNNER_TEMP/nether-write-plan.ts" "$RUNNER_TEMP/nether-write-plan.js"
+            export GOLDENROCK_LEGACY_NETHER_WRITER="$RUNNER_TEMP/nether-write-plan.js"
+          fi
+          python3 tests/bedrock/beta-nether-preview-round-trip.py
