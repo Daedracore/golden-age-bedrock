@@ -77,6 +77,15 @@
         "source_property_name": "(not ('%.2s' * #hud_title_text_string = '_a') and (not ('%.2s' * #hud_title_text_string = '_w')) and (not ('%.2s' * #hud_title_text_string = '_n')))",
         "target_property_name": "#visible"
   }]},
+  // The first-visit subtitle is paired with a space as its title. Keep the
+  // native layout but don't paint a background for the invisible placeholder.
+  "hud_title_text/title_frame/title_background": {
+    "bindings": [
+      { "binding_name": "#hud_title_text_string" },
+      { "binding_type": "view",
+        "source_property_name": "(not (#hud_title_text_string = ' ') and not (#hud_title_text_string = ''))",
+        "target_property_name": "#visible"
+  }]},
   "custom_icon_core": {
     "type": "panel",
     "size": [ 8, 9 ],
