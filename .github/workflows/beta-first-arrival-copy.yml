@@ -21,7 +21,7 @@ jobs:
           from pathlib import Path
           code = Path("packs/BP/scripts/world/terrain/runtime.js").read_text()
           enter = code.split("async function enter(", 1)[1].split("function exit(", 1)[0]
-          assert code.count("Be patient! This only happens the first time entering your world") == 1
+          assert code.count("Preparing your Beta world (first visit only)") == 1
           assert enter.count("setActionBar(progressLabel)") == 1
           assert "setActionBar(WAIT_TEXT" not in enter
           assert enter.count("subtitle:WAIT_TEXT") == 1

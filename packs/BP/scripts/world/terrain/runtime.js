@@ -13,7 +13,7 @@ const ID='goldenrock:beta_live', SEED='grlive:seed', RETURN='grlive:return', AUT
 const START_MODE='grlive:start-mode', START_CHUNK='grlive:start-chunk';
 const dryGround=new Set(['grass_block','dirt','stone','sand','gravel','sandstone'].map(x=>'minecraft:'+x));
 const GARGAMEL='-1623774494', STARTER_RADIUS=3, START_RADIUS=3, WARM_TICKS=620, WARM_BUDGET=10;
-const WAIT_TEXT='Be patient! This only happens the first time entering your world';
+const WAIT_TEXT='Preparing your Beta world (first visit only)';
 const names={
   1:'stone',2:'grass_block',3:'dirt',7:'bedrock',9:'water',10:'lava',
   12:'sand',13:'gravel',14:'gold_ore',15:'iron_ore',16:'coal_ore',17:'oak_log',18:'oak_leaves',21:'lapis_ore',24:'sandstone',56:'diamond_ore',73:'redstone_ore',79:'ice',130:'birch_log',131:'birch_leaves',132:'spruce_log',133:'spruce_leaves',134:'ga:granite',135:'ga:diorite'
