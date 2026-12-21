@@ -116,6 +116,33 @@ def main():
                 " const progress = writer.advance(writeSlice);"
                 " sampled?.(phase, chunk, Date.now() - burstStart, progress.written);"
             )
+            lease_experiment = os.environ.get("GOLDENROCK_NETHER_LIVE_LEASE_MODE")
+            if lease_experiment:
+                assert lease_experiment in {"control", "loaded"}
+                anchor = "const placed = await withLiveNetherChunk(d, next,"
+                assert compiled.count(anchor) == 1
+                compiled = compiled.replace(anchor, "const placed = await streamLeaseWithEvidence(d, next,")
+                candidate = "true" if lease_experiment == "loaded" else "false"
+                compiled += f"""
+async function streamLeaseWithEvidence(d, chunk, generate) {{
+    const stats = globalThis.goldenrockStreamLeaseEvidence ??= {{ direct: 0, leased: 0, timeout: 0, error: 0 }};
+    const middle = {{ x: chunk.x * 16 + 8, y: 64, z: chunk.z * 16 + 8 }};
+    try {{
+        if ({candidate} && d.isChunkLoaded(middle)) {{
+            stats.direct++;
+            await generate();
+            return true;
+        }}
+        stats.leased++;
+        const placed = await withLiveNetherChunk(d, chunk, generate);
+        if (!placed) stats.timeout++;
+        return placed;
+    }} catch (error) {{
+        stats.error++;
+        throw error;
+    }}
+}}
+"""
             if writer_mode == "boxes":
                 enable = "createBedrockNetherSink(d, writeSlice !== undefined)"
                 assert compiled.count(enable) == 1

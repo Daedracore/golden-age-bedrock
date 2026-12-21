@@ -828,6 +828,9 @@ register("grwalk", "nether_template", (test) => {
                 await measureMovingNetherFrontier(p, "straight");
                 await measureMovingNetherFrontier(p, "turn");
                 if (netherTimingProof) await profileNetherStream(p);
+                if (globalThis.goldenrockStreamLeaseEvidence) {
+                    log("NETHER STREAM LEASE EVIDENCE " + JSON.stringify(globalThis.goldenrockStreamLeaseEvidence));
+                }
                 log("NETHER TEMPLATE PASS");
                 test.succeed();
                 return;
