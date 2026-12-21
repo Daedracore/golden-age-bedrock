@@ -1,6 +1,7 @@
 import { BlockPermutation, BlockVolume, ListBlockVolume, type Dimension } from "@minecraft/server";
 import { NETHER_BLOCK, NETHER_CHUNK_WIDTH } from "./nether-chunk.js";
 import { type NetherMaterial } from "./nether-write-plan.js";
+import { type NetherSparseFill } from "./nether-sparse-fill.js";
 import { type NetherVolumeSink } from "./nether-writer.js";
 
 const BLOCK_NAMES: Readonly<Record<NetherMaterial, string>> = {
@@ -31,7 +32,7 @@ export function createBedrockNetherSink(dimension: Dimension, sparseRigid = fals
       dimension.fillBlocks(new BlockVolume(from, to), resolve(material));
     },
     ...(sparseRigid ? {
-      fillSparse({ material, positions }) {
+      fillSparse({ material, positions }: NetherSparseFill) {
         dimension.fillBlocks(new ListBlockVolume(positions), resolve(material));
       },
     } : {}),

@@ -159,6 +159,10 @@ export class BlockVolume {
     }
 }
 
+export class ListBlockVolume {
+    constructor(readonly locations: { x: number; y: number; z: number }[]) {}
+}
+
 const FACE_OFFSETS: Readonly<Record<string, { x: number; y: number; z: number }>> = Object.freeze({
     Down: { x: 0, y: -1, z: 0 },
     Up: { x: 0, y: 1, z: 0 },
