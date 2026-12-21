@@ -17,7 +17,7 @@ function warmPortal(frame: PortalFrame) {
     const { near } = portalDestinationFromPoint(frame.dimension, entry);
     if (regions.progress(near, 1) === 9 || catalog.nearby(BETA_NETHER, near, 128).length > 0) return;
     warming = true;
-    void regions.withRegion(BETA_NETHER, near, async () => undefined).catch((error: unknown) => {
+    void regions.withRegion(BETA_NETHER, near, () => Promise.resolve()).catch((error: unknown) => {
         console.warn("Goldenrock portal ignition preload: " + String(error));
     }).finally(() => { warming = false; });
 }
