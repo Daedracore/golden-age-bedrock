@@ -49,6 +49,15 @@ def main():
         (save / "level.dat").write_bytes(build.metadata(seed, name))
         bp = save / "behavior_packs/BP"
         walk_probe_assets(bp, "phased", stream_windows=False)
+        voxel_proof = os.environ.get("GOLDENROCK_NETHER_SPARSE_VOXEL_PROOF") == "1"
+        if voxel_proof:
+            region_dir = bp / "scripts/world/beta-nether"
+            streamer = region_dir / "nether-region.js"
+            compiled = streamer.read_text()
+            anchor = "function startBackgroundStreaming() {"
+            assert compiled.count(anchor) == 1
+            streamer.write_text(compiled.replace(anchor, anchor + " return;"))
+            (region_dir / "nether-sparse-native-test.js").write_text((HERE / "beta-nether-sparse-native-writer.js").read_text())
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
             expectation = os.environ.get("GOLDENROCK_STREAM_FAIRNESS_FIXTURE", "")
             runtime.write("\nconst streamFairnessExpectation = " + json.dumps(expectation) + ";\n")
@@ -63,6 +72,9 @@ def main():
             frontier = os.environ.get("GOLDENROCK_NETHER_MOVING_PROOF") == "1"
             runtime.write("\nconst widerHorizonProof = " + json.dumps(not frontier) + ";\n")
             runtime.write("\nconst movingFrontierProof = " + json.dumps(frontier) + ";\n")
+            runtime.write("\nconst sparseVoxelProof = " + json.dumps(voxel_proof) + ";\n")
+            if voxel_proof:
+                runtime.write('import { SparseRigidWriter as VoxelProbeWriter } from "../beta-nether/nether-sparse-native-test.js";\n')
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
         interrupted = os.environ.get("GOLDENROCK_PORTAL_INTERRUPTION_PROOF") == "1"
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:

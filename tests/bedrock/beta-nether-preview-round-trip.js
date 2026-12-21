@@ -7,6 +7,60 @@ import { aperture as previewAperture, framePoint as previewFramePoint, litFrameA
 import { BETA_NETHER, portalDestinationHint } from "../beta-nether/portal-routing.js";
 import { chunkAt as previewChunkAt, withWritableRegion as previewLease } from "../beta-nether/region-lease.js";
 
+import { BetaNetherGenerator as VoxelProbeGenerator } from "../beta-nether/nether-generator.js";
+import { netherBlockIndex as voxelProbeIndex } from "../beta-nether/nether-chunk.js";
+import { planNetherChunk as voxelProbePlan } from "../beta-nether/nether-write-plan.js";
+import { NetherChunkPhaseWriter as VoxelProbeBoxWriter } from "../beta-nether/nether-writer.js";
+import { createBedrockNetherSink as voxelProbeSink } from "../beta-nether/nether-bedrock-sink.js";
+
+async function previewSparseVoxels() {
+    const d = world.getDimension(BETA_NETHER);
+    const center = { x: 58, z: -64 };
+    const raw = new VoxelProbeGenerator(BigInt(censusSeed)).generate(center.x, center.z).blocks;
+    const bounds = [{ cx: center.x - 1, cz: center.z }, { cx: center.x + 1, cz: center.z }];
+    const materialNames = new Map([[7, "minecraft:bedrock"], [87, "minecraft:netherrack"], [88, "minecraft:soul_sand"]]);
+    let sentinel;
+    for (let y = 20; y < 122 && !sentinel; y++) for (let z = 1; z < 15 && !sentinel; z++) for (let x = 1; x < 15; x++) {
+        if (raw[voxelProbeIndex(x, y, z)] === 0) { sentinel = { x, y, z }; break; }
+    }
+    if (!sentinel) throw new Error("Parity fixture lacks an interior air cell for its sentinel");
+    const at = (i, x, y, z) => ({ x: bounds[i].cx * 16 + x, y, z: bounds[i].cz * 16 + z });
+    const budgets = { maxBoxes: 112, milliseconds: 7 };
+    const solid = new Set(materialNames.values());
+    const writes = [0, 0];
+    await previewLease(d, center, 1, async () => {
+        for (let i = 0; i < 2; i++) {
+            previewPut(d, at(i, sentinel.x, sentinel.y, sentinel.z), "minecraft:gold_block");
+            const plan = voxelProbePlan({ ...bounds[i], blocks: raw });
+            const writer = i === 0 ? new VoxelProbeBoxWriter(plan, "rigid", voxelProbeSink(d)) : new VoxelProbeWriter(d, plan);
+            for (let step = 0; step < 500; step++) {
+                const progress = writer.advance(budgets);
+                writes[i] += progress.written;
+                if (progress.state === "unwritable") throw new Error("Native parity area became unwritable");
+                if (progress.state === "complete") break;
+                if (step === 499) throw new Error("Native parity writer did not finish");
+                await wait();
+            }
+        }
+        let sampled = 0, solids = 0, empty = 0;
+        for (let x = 0; x < 16; x++) for (let z = 0; z < 16; z++) for (let y = 0; y < 128; y++) {
+            const expected = materialNames.get(raw[voxelProbeIndex(x, y, z)]);
+            const original = previewBlock(d, at(0, x, y, z));
+            const sparse = previewBlock(d, at(1, x, y, z));
+            const isSentinel = x === sentinel.x && y === sentinel.y && z === sentinel.z;
+            const target = expected ?? (isSentinel ? "minecraft:gold_block" : "minecraft:air");
+            if (original !== target || sparse !== target) {
+                throw new Error("Native rigid voxel mismatch " + JSON.stringify({ x, y, z, target, original, sparse }));
+            }
+            if (solid.has(target)) solids++;
+            else if (!isSentinel) empty++;
+            if (++sampled % 256 === 0) await wait();
+        }
+        if (writes[1] >= writes[0] || solids === 0 || empty === 0) throw new Error("No usable native comparison");
+        log("NETHER SPARSE VOXEL PASS " + JSON.stringify({ seed: censusSeed, sampled, solids, empty, sentinel, writes }));
+    });
+}
+
 const previewBlock = (d, p) => d.getBlock(p)?.typeId;
 const previewPut = (d, p, material) => d.getBlock(p).setType(material);
 const previewCell = (p) => ({ x: Math.floor(p.x), y: Math.floor(p.y), z: Math.floor(p.z) });
@@ -764,6 +818,12 @@ register("grwalk", "nether_template", (test) => {
     p.setGameMode(GameMode.Survival);
     void (async () => {
         try {
+            if (sparseVoxelProof) {
+                await previewSparseVoxels();
+                log("NETHER TEMPLATE PASS");
+                test.succeed();
+                return;
+            }
             if (movingFrontierProof) {
                 await measureMovingNetherFrontier(p, "straight");
                 await measureMovingNetherFrontier(p, "turn");
