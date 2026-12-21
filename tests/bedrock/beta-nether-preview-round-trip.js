@@ -469,6 +469,9 @@ async function measureMovingNetherFrontier(host, route) {
     }
 
     const samples = [];
+    const budgetEvents = [];
+    const startTick = system.currentTick;
+    globalThis.goldenrockLiveBudgetTrace = (event) => budgetEvents.push([system.currentTick - startTick, event]);
     const aheadByDistance = Array.from({ length: 5 }, () => ({ ready: 0, sampled: 0 }));
     const entries = [];
     const east = { x: 0, y: -90 }, south = { x: 0, y: 0 };
@@ -517,6 +520,10 @@ async function measureMovingNetherFrontier(host, route) {
             }
         }
         await wait();
+    }
+    delete globalThis.goldenrockLiveBudgetTrace;
+    for (let i = 0; i < budgetEvents.length; i += 75) {
+        log("NETHER LIVE BUDGET TRACE " + JSON.stringify({ route, events: budgetEvents.slice(i, i + 75) }));
     }
     const naturalEntries = entries.filter((entry) => !entry.fixture);
     if (entries.length !== 12 || naturalEntries.length !== 11) throw new Error("Unexpected traversal: " + JSON.stringify(entries));
