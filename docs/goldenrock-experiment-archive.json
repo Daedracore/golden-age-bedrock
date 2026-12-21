@@ -1,0 +1,352 @@
+[
+  {
+    "name": "feature/beta-nether-retail-fixes",
+    "sha": "1e9d916ae2a12ba4cbe329ef775eb669656d22e4",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "feature/beta-nether-rules-candidate",
+    "sha": "27cf44e9450cfcf1e009c028a9957842721a2c01",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "feature/beta-nether-terrain-candidate",
+    "sha": "82049251bd66187bf94d94eb0d419be5ac83c613",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "feature/pack-beta-auto-spawn",
+    "sha": "40204a0ec97ab68f2a8362064dabd8754074f18d",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/bds-pinned-download-retry",
+    "sha": "a6ebaf359cba8cc3b1c797ac1105731d24e455ea",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-173-parity",
+    "sha": "239ea794b9b9e9e4caf26080a67d191ede5e802f",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-first-arrival-copy",
+    "sha": "d38a63cd6d6ca4510f6aee24e7c414f77f56557d",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-ambient-graphics",
+    "sha": "ab9497c7f59ec78f4675a0f5fccb43e1c1172229",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-atmosphere",
+    "sha": "dc83820634acd132ad00399e68559d8795f9d546",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-audio-visibility",
+    "sha": "7ab8f492fd2e6ca83d295cf19948de08accd5748",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-balanced-stream-preview",
+    "sha": "92a7dbddf1526140e8966ef35af689e16e2ddc71",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-balanced-stream-repeats",
+    "sha": "1ee7d182d16fd17dd77ce6e9257859ce06658fe6",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-catalog-reopen",
+    "sha": "5a83104c297425be41b7849dbfca0209d329857b",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-caves",
+    "sha": "fe0c648471e771451102d6cd8e2c6660ad8b5dcd",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-classic-film",
+    "sha": "5e284abb42a4b2b05584a3f2470311c1e9f48cb8",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-classic-fire",
+    "sha": "54391ae5026cfa330f7d5b7bae7b8e8ca4e6b6aa",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-classic-light-ab",
+    "sha": "114dfe2c9830ec5ab552f891f1dc5e600ba1f066",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-coop-portal-queue",
+    "sha": "2b4952705a5b7816aa3a51dd3489542bc08a08b2",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-decoration-cadence",
+    "sha": "abfa785630814d61362c13aeab39f7b2b1dfe9d6",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-dispatch-cadence",
+    "sha": "3a7a51ee9c068887bfd1252abbe6a459e17ff833",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-dispenser-parity",
+    "sha": "c96873c502653c02bd70100df72fd736e46a48a5",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-ecology",
+    "sha": "af3ae40a2a90c7c7c842115ea5c1b8022e7b3865",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-empty-hand-bed",
+    "sha": "8bf18a89e1b91b3f0e51de053b8af2868f6e0074",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-empty-phase-preview",
+    "sha": "5fd1480f87acead7700db28c77a36f2d4764c443",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-empty-phase-yield",
+    "sha": "b88f5b1a95a1575ebd7365e6a6a2078254bbc8aa",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-first-view",
+    "sha": "cbce5cdd629c6a5acf920127fdb0b94fdb600bb5",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-first-view-footprint",
+    "sha": "81d463a1e283d7b541a30686a9935b52c9ae18ef",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-first-view-sources",
+    "sha": "1530d6e15126313aeb1a7e23e0fbe35185bc57ce",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-glowstone",
+    "sha": "32ba9e21b2156f4028c58cf4fde5c41135c9f5aa",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-glowstone-budget",
+    "sha": "a31d6e115448fa238915aa10366971cefa0f04a3",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-glowstone-native",
+    "sha": "8bb173886bb6bb4273eb94208e71e9c443ca9101",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-glowstone-ownership",
+    "sha": "06ff13830c3a24485b73d20e27d32c1a5094c08f",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-hold-first-view",
+    "sha": "8bc6b6f342edc6557d13f4ff5d7527826f90c86f",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-independent-motion",
+    "sha": "0f68d763098520dc04fe019d0fa5c1e9f5c68b6b",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-integration",
+    "sha": "b6da93fde616b931f6ed434ae04787ccebf8f991",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-interruption-regression",
+    "sha": "2b751c858f8cf49c270d62817dd708c8eb4cd43d",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-java-block-light",
+    "sha": "9ea559d9e41b249679f5e4b913e12a9016cc3d94",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-light-propagation",
+    "sha": "721713dfec3c3a7019411f2d35f1a9d25a44a688",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-live-budget-trace",
+    "sha": "7a7775d9e74b133ab0fe7ab5b8ee49c400151c61",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-live-loaded-fast-path",
+    "sha": "63f34ae05dca6d4fdfb384f912782b2606795cf2",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-loading-light-preview",
+    "sha": "7fca855fdcddaae893da570a26ec91bf9901ff1e",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-maintainer-notes",
+    "sha": "4f195f44dcd3775f07ed43a6b88746ae98b1b079",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-manual-portal-break",
+    "sha": "adce2fb1bb0f12f162bcd115d35755f3a0f1fd3f",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-mechanics-proof",
+    "sha": "f1b088c393d5ba7da0bafc82453e649f015dcbaf",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-multiseed-travel",
+    "sha": "08a77e00357a704afa13718d567ab167fd833dd2",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-natural-spawn",
+    "sha": "a7aa5709531b10bae0df50e615fa6e14c82e9b66",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-original-light-curve",
+    "sha": "3e85c4244f7c2462fd3a92efc81c2266ea9ab1f5",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-overlay-command-proof",
+    "sha": "845854e72d94cc88c61e30383ca7e137e17aed6d",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-portal-fringe",
+    "sha": "1c4b4871ec637365a2c2b65ad2396fff9ef3a05c",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-portal-input-transition",
+    "sha": "5a2f6d9fb80f42970a4c5259933957bf4776e078",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-portal-persistence",
+    "sha": "81dc909a04da3612575fe592c797a7c35b6ddecd",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-portal-proof",
+    "sha": "96d86d365c219eb433bb0959d9cec85ae43dcc05",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-preparation-status",
+    "sha": "3cc962893dbfb59fc4ec0ce1e25335e01882f7a3",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-reference",
+    "sha": "93cddd5a23f438a671e240a5e930f9bd7149adf4",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-reveal-coverage-422",
+    "sha": "8d5247ca022fe6c417e4598b50f0ac3dc9467e5b",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-roof-first",
+    "sha": "1a45f3b99ec2c06bba38c00a82098a577affff64",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-routing-policy",
+    "sha": "58b30021b44387e3925f6fe4a46f879025b0153f",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-safe-exit-multiseed",
+    "sha": "c5f4161e93d9ee6a78235aca536878f1e73bd09e",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-staged-fringe-proof",
+    "sha": "256380231e3fcd0f257cfeb22bcf97c0cf640e7d",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-stream-scheduler-matrix",
+    "sha": "d2485cabcba590e34a0d06fe790f101306c79c54",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-stream-timing",
+    "sha": "92b10c63cc683a5178654249dd62b2cef9148303",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-sustained-view-priority",
+    "sha": "3833d7a9170d2eeb0fa2ddcc90eeaec0abb02bd1",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-sustained-walking",
+    "sha": "18d050b326f6df3e179d78da92e4db4d17359315",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-vertical-rigid-writer",
+    "sha": "1df6736afaf5d95e0421169308633e79917f0d1a",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-walk-in-regression",
+    "sha": "1b9b1059e97a5cbac431b215f6c6651ca0feed10",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/beta-nether-write-plan",
+    "sha": "77da57a6a2a5d44fb52b823ded8d42a2f4425962",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/native-bedrock-portal-oracle",
+    "sha": "8f23bc32862f7681653b57588a8325abc6ab4bf6",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "research/original-beta-dispenser-buckets",
+    "sha": "e05b521caf10ea24c42b980b67374d764d33ba86",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "review/beta-nether-local-replacement",
+    "sha": "e650603eb0ab6220b51c2d18a5d9aca6d9d99b06",
+    "retained": "archive/goldenrock-experiments"
+  },
+  {
+    "name": "review/beta-nether-survival-frontier",
+    "sha": "6860d104c468ab3cfb9afd0ec39f6c485480b358",
+    "retained": "archive/goldenrock-experiments"
+  }
+]
