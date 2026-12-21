@@ -169,7 +169,7 @@ def main():
                 assert compiled.count(old) == 1, old
                 compiled = compiled.replace(old, updated)
             streamer.write_text(compiled)
-        if population == "enabled":
+        if population in ("enabled", "measure"):
             writer = bp / "scripts/world/beta-nether/nether-population-bridge.js"
             compiled = writer.read_text()
             line = '        target.setType(p.kind === "spring" ? "minecraft:flowing_lava" : "minecraft:" + p.kind);'

@@ -473,6 +473,10 @@ async function measureMovingNetherFrontier(host, route) {
     const startTick = system.currentTick;
     globalThis.goldenrockLiveBudgetTrace = (event) => budgetEvents.push([system.currentTick - startTick, event]);
     const aheadByDistance = Array.from({ length: 5 }, () => ({ ready: 0, sampled: 0 }));
+    const decoratedByDistance = Array.from({ length: 5 }, () => 0);
+    const visible = new Set();
+    const evidence = globalThis.goldenrockNativePopulationEvidence;
+    let evidenceIndex = evidence.length;
     const entries = [];
     const east = { x: 0, y: -90 }, south = { x: 0, y: 0 };
     const turnAt = route === "turn" ? movingTicks / 2 : movingTicks;
@@ -504,6 +508,13 @@ async function measureMovingNetherFrontier(host, route) {
                 previous = current;
             }
             if (tick % 20 === 0) {
+                for (; evidenceIndex < evidence.length; evidenceIndex++) {
+                    const placed = evidence[evidenceIndex];
+                    if (placed.kind === "spring" || placed.kind === "glowstone") {
+                        const owner = previewChunkAt(placed);
+                        visible.add(key(owner.x, owner.z));
+                    }
+                }
                 let contiguous = 0;
                 while (contiguous < 5 && laneReady(center, contiguous + 1, 0, southbound)) contiguous++;
                 if (elapsedMoving > 0 && elapsedMoving < movingTicks) {
@@ -512,6 +523,9 @@ async function measureMovingNetherFrontier(host, route) {
                         for (let side = -1; side <= 1; side++) {
                             counts.sampled++;
                             if (laneReady(center, distance, side, southbound)) counts.ready++;
+                            const k = key(center.x + (southbound ? side : distance),
+                                center.z + (southbound ? distance : side));
+                            if (visible.has(k)) decoratedByDistance[distance - 1]++;
                         }
                     }
                 }
@@ -522,6 +536,7 @@ async function measureMovingNetherFrontier(host, route) {
         await wait();
     }
     delete globalThis.goldenrockLiveBudgetTrace;
+    log("NETHER LIVE DECORATED VIEW " + JSON.stringify({ route, decoratedByDistance, owners: visible.size }));
     for (let i = 0; i < budgetEvents.length; i += 75) {
         log("NETHER LIVE BUDGET TRACE " + JSON.stringify({ route, events: budgetEvents.slice(i, i + 75) }));
     }

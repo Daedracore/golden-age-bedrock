@@ -11,7 +11,6 @@ import { startSurvivalFrontier } from "./survival-frontier.js";
 import { nextStreamRequest } from "./stream-fairness.js";
 import { applyNetherPopulation, NetherPopulationPlanner } from "./nether-population-bridge.js";
 
-const POPULATION_RADIUS = 3;
 const STREAM_RADIUS = 5;
 const LIVE_STREAM_POLL_TICKS = 5;
 const LIVE_STREAM_RETRY_TICKS = 60;
@@ -185,10 +184,25 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             const players = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
             if (players.length === 0) return;
             const tick = system.currentTick;
-            const entry = [...pendingPopulation].find(([, { chunk, retryAt }]) => retryAt <= tick && players.some((p) => {
-                const center = chunkAt(p.location);
-                return Math.max(Math.abs(center.x - chunk.x), Math.abs(center.z - chunk.z)) <= POPULATION_RADIUS;
+            const views = players.map((player) => ({
+                center: chunkAt(player.location), heading: player.getViewDirection(),
+                movement: motionSamples.get(player.id)?.direction,
             }));
+            let entry: [string, PendingDecoration] | undefined;
+            let best = Infinity;
+            for (const candidate of pendingPopulation) {
+                const { chunk, retryAt } = candidate[1];
+                if (retryAt > tick) continue;
+                for (const { center, heading, movement } of views) {
+                    const x = chunk.x - center.x, z = chunk.z - center.z;
+                    if (Math.max(Math.abs(x), Math.abs(z)) > STREAM_RADIUS) continue;
+                    const priority = streamPriority(x, z, heading, movement);
+                    if (priority < best) {
+                        entry = candidate;
+                        best = priority;
+                    }
+                }
+            }
             if (!entry) return;
             const [key, task] = entry;
             const { chunk, edits } = task;
