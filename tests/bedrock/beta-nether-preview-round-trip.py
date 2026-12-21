@@ -93,6 +93,14 @@ def main():
             assert compiled.count(line) == 1
             streamer.write_text(compiled.replace(line,
                 "const priority = 4 * (x * x + z * z) - (x * heading.x + z * heading.z);"))
+        sustained_weight = os.environ.get("GOLDENROCK_NETHER_SUSTAINED_WEIGHT", "4.5")
+        assert sustained_weight in {"4.5", "5.4"}
+        if sustained_weight != "4.5":
+            streamer = bp / "scripts/world/beta-nether/nether-region.js"
+            compiled = streamer.read_text()
+            term = "4.5 * forward * forward"
+            assert compiled.count(term) == 1
+            streamer.write_text(compiled.replace(term, sustained_weight + " * forward * forward"))
         if timing:
             streamer = bp / "scripts/world/beta-nether/nether-region.js"
             compiled = streamer.read_text()
