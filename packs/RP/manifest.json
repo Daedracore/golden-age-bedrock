@@ -1,8 +1,8 @@
 {
     "format_version": 2,
     "header": {
-        "description": "Betafied Resource Pack - Beta 1.7.3 Textures",
-        "name": "Golden Age Test 5.16 RP",
+        "description": "Goldenrock resources for the classic Beta look.",
+        "name": "Goldenrock Resource Pack",
         "uuid": "cf3b3c42-a87f-4f5f-bf13-a09ae2a8b9e1",
         "version": [
             5,
@@ -17,7 +17,7 @@
     },
     "modules": [
         {
-            "description": "Betafied Resource Pack",
+            "description": "Goldenrock Resource Pack",
             "type": "resources",
             "uuid": "74132851-f9ba-4863-a77f-277817decf83",
             "version": [
