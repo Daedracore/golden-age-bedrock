@@ -93,8 +93,9 @@ async function generateRegion(
         await system.waitTicks(1);
     }
 
-    // The live stream only: portal preparation and physical block phases retain the ordered box path.
-    const sink = createBedrockNetherSink(d, writeSlice !== undefined);
+    // Rigid fills can batch for cold portal preparation and live streaming.
+    // The phase writer keeps falling gravel and flowing lava on the ordered box path.
+    const sink = createBedrockNetherSink(d, true);
     for (const phase of NETHER_WRITE_PHASES) {
         for (const { chunk, write, raw } of plans) {
             const writer = new NetherChunkPhaseWriter(write, phase, sink);

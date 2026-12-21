@@ -50,6 +50,7 @@ def main():
         bp = save / "behavior_packs/BP"
         walk_probe_assets(bp, "phased", stream_windows=False)
         voxel_proof = os.environ.get("GOLDENROCK_NETHER_SPARSE_VOXEL_PROOF") == "1"
+        portal_fringe = os.environ.get("GOLDENROCK_PORTAL_FRINGE_FIXTURE") == "1"
         if voxel_proof:
             region_dir = bp / "scripts/world/beta-nether"
             streamer = region_dir / "nether-region.js"
@@ -72,6 +73,7 @@ def main():
             runtime.write("\nconst widerHorizonProof = " + json.dumps(not frontier) + ";\n")
             runtime.write("\nconst movingFrontierProof = " + json.dumps(frontier) + ";\n")
             runtime.write("\nconst sparseVoxelProof = " + json.dumps(voxel_proof) + ";\n")
+            runtime.write("\nconst portalFringeFixture = " + json.dumps(portal_fringe) + ";\n")
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
         interrupted = os.environ.get("GOLDENROCK_PORTAL_INTERRUPTION_PROOF") == "1"
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
@@ -102,6 +104,18 @@ def main():
             assert compiled.count(enable) == 1
             if portal_batch == "sparse":
                 streamer.write_text(compiled.replace(enable, "createBedrockNetherSink(d, true)"))
+        if portal_fringe:
+            leases = bp / "scripts/world/beta-nether/region-lease.js"
+            source = leases.read_text()
+            needle = "    const manager = world.tickingAreaManager;"
+            assert source.count(needle) == 1
+            audit = (
+                '    if (radius === 2 && d.id === "goldenrock:beta_nether") {\n'
+                '        const key = "goldenrock:test_portal_5x5_count";\n'
+                '        world.setDynamicProperty(key, Number(world.getDynamicProperty(key) ?? 0) + 1);\n'
+                '    }\n'
+            )
+            leases.write_text(source.replace(needle, audit + needle))
         if timing:
             streamer = bp / "scripts/world/beta-nether/nether-region.js"
             compiled = streamer.read_text()
