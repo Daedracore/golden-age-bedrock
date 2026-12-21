@@ -192,6 +192,56 @@ async function previewRapidPortalReentry(player, source, beta) {
     } finally { delete globalThis.goldenrockPortalFadeEvidence; }
 }
 
+async function measureFirstNetherView(net, player) {
+    const origin = previewCell(player.location);
+    const center = previewChunkAt(origin);
+    const evidence = globalThis.goldenrockNativePopulationEvidence;
+    const at = (p) => { try { return net.getBlock(p); } catch { return undefined; } };
+    let elapsed = 0;
+    for (const target of [0, 5, 15, 30, 60, 120, 180]) {
+        while (elapsed < target) { await wait(); elapsed++; }
+        if (player.dimension.id !== BETA_NETHER) throw new Error("First-view traveller left the Nether");
+        const rings = [];
+        for (let radius = 0; radius <= 5; radius++) {
+            let built = 0, readable = 0, roofs = 0;
+            for (let x = -radius; x <= radius; x++) for (let z = -radius; z <= radius; z++) {
+                if (Math.max(Math.abs(x), Math.abs(z)) !== radius) continue;
+                const cx = center.x + x, cz = center.z + z;
+                if (streamFairnessComplete(cx, cz)) built++;
+                const roof = at({ x: cx * 16 + 8, y: 127, z: cz * 16 + 8 });
+                if (!roof) continue;
+                readable++;
+                if (roof.typeId === "minecraft:bedrock") roofs++;
+            }
+            rings.push({ built, readable, roofs });
+        }
+        const columns = [0, -8, 8, -16, 16, -32, 32].map((dx) => {
+            const point = { ...origin, x: origin.x + dx, y: origin.y + 1 };
+            const block = at(point);
+            if (!block) return { dx, available: false };
+            let ceiling = null;
+            for (let y = point.y + 1; y <= 127; y++) {
+                const b = at({ ...point, y });
+                if (b?.isSolid) { ceiling = y; break; }
+            }
+            return { dx, type: block.typeId, ceiling, sky: block.getSkyLightLevel(), light: block.getLightLevel() };
+        });
+        const sources = {};
+        const springDrops = [];
+        for (const feature of evidence) {
+            if (Math.max(Math.abs(feature.x - origin.x), Math.abs(feature.z - origin.z)) > 32) continue;
+            sources[feature.kind] = (sources[feature.kind] ?? 0) + 1;
+            if (feature.kind !== "spring") continue;
+            let descent = 0;
+            while (descent < 32 && ["minecraft:lava", "minecraft:flowing_lava"].includes(
+                at({ x: feature.x, y: feature.y - descent - 1, z: feature.z })?.typeId)) descent++;
+            springDrops.push({ x: feature.x, y: feature.y, z: feature.z, descent });
+        }
+        log("NETHER FIRST VIEW SAMPLE " + JSON.stringify({ seed: censusSeed, elapsed, origin, center, rings, columns, sources, springDrops }));
+    }
+    log("NETHER FIRST VIEW PROBE PASS");
+}
+
 async function previewRoundTrip(test, p, source, goal, floorMaterial, expected = {}) {
     const beta = world.getDimension(ID);
     const center = previewChunkAt(source.origin);
@@ -245,6 +295,7 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
         previewBlock(nether, { ...location, y: 127 }) !== "minecraft:bedrock") {
         throw new Error("Wrong custom Nether biome or absent generated bedrock roof");
     }
+    if (firstViewProof && expected.frontier) await measureFirstNetherView(nether, p);
     const floor = previewBlock(nether, { ...location, y: location.y - 1 });
     if (!["minecraft:netherrack", "minecraft:gravel", "minecraft:soul_sand"].includes(floor)) {
         throw new Error("Nether arrival must be naturally supported: " + floor);
