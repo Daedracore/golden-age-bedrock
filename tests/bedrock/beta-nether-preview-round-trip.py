@@ -73,6 +73,8 @@ def main():
             runtime.write("\nconst widerHorizonProof = " + json.dumps(not frontier) + ";\n")
             runtime.write("\nconst movingFrontierProof = " + json.dumps(frontier) + ";\n")
             runtime.write("\nconst sparseVoxelProof = " + json.dumps(voxel_proof) + ";\n")
+            optical_probe = os.environ.get("GOLDENROCK_NETHER_OPTICAL_PROBE") == "1"
+            runtime.write("\nconst opticalProbe = " + json.dumps(optical_probe) + ";\n")
             runtime.write("\nconst portalFringeFixture = " + json.dumps(portal_fringe) + ";\n")
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
         interrupted = os.environ.get("GOLDENROCK_PORTAL_INTERRUPTION_PROOF") == "1"

@@ -884,6 +884,56 @@ async function previewPortalFringe(test, player) {
     log("NETHER PORTAL FRINGE PASS " + JSON.stringify({ hint, frame, preservedInner: true, widerLeases: 1 }));
 }
 
+async function previewLightPropagation() {
+    const sources = ["glowstone", "fire", "lava"];
+    const reports = [];
+    for (const dimension of [BETA_NETHER, "nether"]) {
+        const d = world.getDimension(dimension);
+        const vectors = [];
+        for (const [index, source] of sources.entries()) {
+            const center = { x: -37, z: 39 + index * 2 };
+            const at = (x, y, z) => ({ x: center.x * 16 + x, y: 84 + y, z: center.z * 16 + z });
+            await previewLease(d, center, 0, async () => {
+                const fill = (lo, hi, block) =>
+                    d.fillBlocks(new FringeVolume(at(...lo), at(...hi)), FringePermutation.resolve(block));
+                fill([1, 1, 1], [14, 6, 7], "minecraft:netherrack");
+                fill([2, 2, 2], [13, 5, 6], "minecraft:air");
+                const lamp = at(2, 2, 4);
+                const sample = () => Array.from({ length: 10 }, (_, i) => {
+                    const b = d.getBlock(at(2 + i, 3, 4));
+                    if (!b?.isAir) throw new Error("Expected clear optical probe lane: " + b?.typeId);
+                    return [b.getLightLevel(), b.getSkyLightLevel()];
+                });
+                const settle = async () => {
+                    for (let t = 0; t < 20; t++) await wait();
+                    return sample();
+                };
+                if (source === "lava") {
+                    for (const [x, z] of [[3, 4], [2, 3], [2, 5]]) {
+                        previewPut(d, at(x, 2, z), "minecraft:netherrack");
+                    }
+                }
+                const before = await settle();
+                previewPut(d, lamp, "minecraft:" + source);
+                const open = await settle();
+                fill([7, 2, 2], [7, 5, 6], "minecraft:netherrack");
+                for (let t = 0; t < 20; t++) await wait();
+                const blocked = d.getBlock(at(9, 3, 4));
+                if (before.some(([light, sky]) => light || sky) ||
+                    open.some(([, sky]) => sky) || open[0][0] < 13 || blocked.getLightLevel() !== 0 ||
+                    blocked.getSkyLightLevel() !== 0 || d.getBlock(lamp).typeId !== "minecraft:" + source) {
+                    throw new Error("Unexpected light propagation " + JSON.stringify({ dimension, source, before, open, blocked: blocked.getLightLevel() }));
+                }
+                vectors.push({ source, levels: open.map(([light]) => light), occluded: blocked.getLightLevel(), coveredSky: 0 });
+            });
+        }
+        reports.push(vectors);
+    }
+    const matching = JSON.stringify(reports[0]) === JSON.stringify(reports[1]);
+    log("NETHER OPTICAL PROBE " + JSON.stringify({ custom: reports[0], native: reports[1], matching }));
+    if (!matching) throw new Error("Native and custom Nether differ in the controlled probe");
+}
+
 register("grwalk", "nether_template", (test) => {
     bootstrap = true;
     selectSeed(censusSeed);
@@ -892,6 +942,12 @@ register("grwalk", "nether_template", (test) => {
     p.setGameMode(GameMode.Survival);
     void (async () => {
         try {
+            if (opticalProbe) {
+                await previewLightPropagation();
+                log("NETHER TEMPLATE PASS");
+                test.succeed();
+                return;
+            }
             if (sparseVoxelProof) {
                 await previewSparseVoxels();
                 log("NETHER TEMPLATE PASS");
