@@ -93,8 +93,7 @@ async function generateRegion(
         await system.waitTicks(1);
     }
 
-    // Rigid fills can batch for cold portal preparation and live streaming.
-    // The phase writer keeps falling gravel and flowing lava on the ordered box path.
+    // Only rigid fills batch; the phase writer keeps gravel and lava ordered.
     const sink = createBedrockNetherSink(d, true);
     for (const phase of NETHER_WRITE_PHASES) {
         for (const { chunk, write, raw } of plans) {
