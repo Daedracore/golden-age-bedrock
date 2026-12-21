@@ -7,8 +7,8 @@
         ]
     },
     "header": {
-        "name": "Golden Age Test 5.16 BP",
-        "description": "Betafied recreates Minecraft Beta 1.7.3 in Bedrock Edition.",
+        "name": "Goldenrock Behavior Pack",
+        "description": "Classic Beta gameplay and seeded worlds for Minecraft Bedrock.",
         "min_engine_version": [
             1,
             26,

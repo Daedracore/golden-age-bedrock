@@ -1,41 +1,58 @@
-# Golden Age for Bedrock
+# Goldenrock
 
-An experimental Golden Age add-on derived from [Relica Betafied 5.16](https://github.com/relica-studios/betafied/tree/c201ed027847c00c84b380cad5e401a388b9db3e). Targets Minecraft Bedrock **26.70**. The existing gameplay requires **Beta APIs**; later retail updates may change the required versions.
+![Goldenrock: Beta 1.7.3 add-on for Minecraft Bedrock](assets/banner.png)
 
-## Play
+**The feel of Minecraft Beta 1.7.3, with a new world every time.** Goldenrock is an independent Bedrock add-on built on [Betafied](https://github.com/relica-studios/betafied/tree/c201ed027847c00c84b380cad5e401a388b9db3e). It keeps the classic gameplay and look, then adds its own seed-driven Overworld and Nether.
 
-Download the latest successful [build](https://github.com/Daedracore/golden-age-bedrock/actions/workflows/build.yml), then choose one:
+> **Release status:** v1.0.0 is in preparation. The custom Nether is in the [Nether preview](https://github.com/Daedracore/golden-age-bedrock/tree/research/beta-nether-warm-default), not the older iPhone prereleases or the current Overworld-only build from `main`.
 
-- **New World (.mctemplate)** is the easiest install: it includes both packs and Beta APIs, but does not fix the seed. Leave the seed box blank to generate a new world. Imports in `build/releases/` have versioned filenames and in-game names.
-- **Gargamel fast start**: enter `-1623774494` in the seed box. The same generator made the bundled 7×7 starter tiles at build time; the pack places them as their chunks become available, then generates normal Beta terrain beyond them. All other seeds still generate live and show first-join progress.
-- The experimental native BP settings build is opt-in (`npm run build:template -- --preview-settings`): **Use world seed** is default, or choose **Gargamel (fast start)**. It is an alternative import, not a second pack to install alongside the normal one. Until retail supports the menu, use the seed box above.
-- **Golden-Age-Beta.mcworld** is the ready world. Open it in Minecraft and play **Golden Age Beta Terrain**. The build generates a wide starting region from the seed ahead of time and automatically moves first-time players into the Beta terrain dimension after verifying the landing. Normal exploration continues to generate new chunks. The linked packs, needed experiments, cheats and coordinates are already configured.
-- **Golden-Age.mcaddon** installs both packs. Activate them when creating a new world and enable **Beta APIs**. You start in Beta automatically. A blank seed uses Bedrock's random seed; a numeric seed is reused by the Beta generator. Startup terrain is built on-device, so the initial view is smaller than in the ready world. Worlds with more than 10 seconds of elapsed game time when the pack first loads stay in manual mode. In those worlds, enable cheats and use `/scriptevent ga:beta` to enter manually; pass a signed integer or Java text seed to override the default before any Beta chunks are made. The saved Beta seed never changes on rejoin.
+## Quick start
 
-Use a fresh save rather than applying test terrain to a world you care about. The terrain is isolated from the native Overworld and Nether, so the add-on does not redirect existing worlds or overwrite saved chunks. `/scriptevent ga:beta_return` deliberately returns to the native Overworld. `/scriptevent ga:beta_biome` reports the logical Beta biome. Archive travel remains available via `/ga:archive` and `/ga:return`. A portal bridge from the custom terrain into the native Nether is not implemented yet.
+**Use Minecraft Bedrock 26.70 and start with a fresh world.** Goldenrock uses Bedrock's **Beta APIs** experiment.
 
-## Maintainer releases
+1. Open the Goldenrock **New World** `.mctemplate` in Minecraft. It sets up both packs and enables Beta APIs.
+2. Create a world. Leave the seed blank for a random world, or enter a numeric seed. Try `-1623774494` for **Gargamel**.
+3. Wait for the first-load chunk counter, then play. In the Nether preview, light and enter an obsidian portal to travel between the two Beta dimensions.
 
-Pull requests validate the packs, safe first arrival on separate seeds, and a live walk in a fresh and reopened Bedrock save. Successful builds export three versioned imports: the add-on, the seed-neutral New World template, and a ready-to-play world. On a successful push to `main`, the build also stages those files in an unpublished [GitHub release](https://github.com/Daedracore/golden-age-bedrock/releases). Review and publish the draft when ready. PR and branch builds do not publish releases.
+The latest files are listed under [Releases](https://github.com/Daedracore/golden-age-bedrock/releases) when published. During development, use a preview shared for your platform, not an older prerelease with a different feature set.
 
-## Terrain
+| File | Choose it if… |
+| --- | --- |
+| **New World** `.mctemplate` | You want a new seed and the simplest setup. Start here. |
+| **Ready World** `.mcworld` | You want to start in an already generated area. The seed is fixed and exploration carries on from there. |
+| **Add-on** `.mcaddon` | You want to set up the world yourself. Enable both Goldenrock packs and Beta APIs when creating it. |
 
-Golden Age's independent Beta generator replaces the legacy-world trick, terrain cleanup and native Overworld feature overrides. Core density, surface, climate and cave placement were checked against Java Beta 1.7.3. Tree locations and ore veins are deterministic, not the exact Java population at each coordinate. [Ore audit](research/integrated-ore-audit/README.md) compares counts and mining heights with the original. A custom dimension still has one native Bedrock biome; the Beta climate map drives logical biomes and tree types.
+Don't mix the preview and stable pack sets. Updating an older preview save to the stable release isn't guaranteed; keep a backup.
 
-Granite and diorite use the existing custom blocks, cobbled drops, smelting and crafting recipes. Their rare underground pockets replace only stone, after ores, so they do not consume ore or fill caves. The existing resource pack assets and Beta gameplay are preserved. The older legacy template/erosion files are historical experiments and are not used by this build.
+## What Goldenrock adds to Betafied
 
-## Build
+Betafied is the foundation, not just a reference. Its classic textures and UI, instant-heal food, combat, mob behaviour and other Beta mechanics are a big part of how Goldenrock plays. The comparison below is with the **Betafied 5.16** snapshot we forked, not a claim about later upstream releases.
 
-Use Node 24 and Python 3.12 on Linux x64 (or WSL). Run:
+- **New Beta worlds from a seed.** Goldenrock runs its own terrain generator in a separate dimension. It builds the hills, caves, beaches, biomes and ores as you explore, rather than requiring a particular prebuilt world. The core terrain was checked against Java Beta; tree and ore placements aren't guaranteed to match block for block.
+- **A generated Beta Nether.** The Nether preview builds its own terrain, lava and glowstone instead of cleaning up modern Nether terrain. Two-way portals link the Beta dimensions with 8:1 horizontal coordinate scaling. The Nether has ghasts and zombie pigmen, and its own bed and water rules.
+- **A simpler start.** The seed-neutral template puts both packs, Beta APIs and automatic first arrival together. A chunk counter explains the first-time wait, and the ready world is there if you'd rather skip setup.
+- **A small addition of our own.** Granite and diorite can appear in stone pockets without replacing the classic ores.
 
-    npm ci --ignore-scripts
-    npm run check
-    npm run build
+## What to expect in a preview
 
-Outputs: `build/Golden-Age.mcaddon` and `build/Golden-Age-Beta.mcworld`. The world build uses pinned Bedrock Dedicated Server 1.26.70.3 in a temporary directory. Set `GOLDENROCK_BDS_DIR` to an unpacked matching Linux server to avoid the pinned download. No server binary, Java binary or build-only structure tiles ship. The builder reopens an extracted copy and verifies arrival, saved regional state, new terrain outside the prep area, and native Nether. Full builds take several minutes.
+The first visit needs time to build terrain. Nether chunks, lava and glowstone can appear late when you move into a new area, and the distant sky can occasionally show through. Warm lighting is on by default in the Nether preview; it's a visual adjustment, not a change to torch light or mob spawning. Beta terrain and biome placement are recreated, but some native Bedrock rendering and biome behaviour still differ from Java Beta.
 
-`npm run build:addon` makes the packs only, without BDS. `WORLD_SEED=1024 WORLD_RADIUS=3 npm run build` makes a smaller development world. The default is Gargamel with a radius of 24 chunks (49×49); CI PR checks use a smaller prefill. The add-on and ready world share the matching BP/RP IDs and linked version.
+[Report a Goldenrock issue](https://github.com/Daedracore/golden-age-bedrock/issues/new) with your Goldenrock version, Bedrock version, device, seed and coordinates. For visual issues, include your graphics mode if you know it.
 
-## Credits
+## Build from source
 
-See [upstream credits](UPSTREAM.md) and the [AGPL-3.0-only license](LICENSE). The official game was used to verify the generator; no Java source, game binaries, or Terrain Beta assets were copied into this implementation. Unofficial project, unaffiliated with Mojang or Microsoft.
+Use Node.js 24 and Python 3.12 on Linux or WSL.
+
+```sh
+npm ci --ignore-scripts
+npm run check
+npm run build:addon
+```
+
+`npm run build` also builds a ready world and New World template on the Overworld release-prep base. For a custom-Nether template, use the [Nether preview workflow](https://github.com/Daedracore/golden-age-bedrock/actions/workflows/beta-nether-overlay-command-proof.yml) and its matching preview branch. The local world build uses pinned Bedrock Dedicated Server 1.26.70.3; `GOLDENROCK_BDS_DIR` points it at a matching local installation. See the [release checklist](https://github.com/Daedracore/golden-age-bedrock/blob/release/v1-preparation/docs/v1-release-checklist.md) before preparing public packages.
+
+## Thanks to the Betafied team
+
+Goldenrock wouldn't exist without **the Betafied team and its contributors**. Thank you for bringing Beta gameplay to Bedrock, for the art and mechanics that still shape Goldenrock, and for making your work open source so projects like this can build on it. See [the original project](https://betafied.net), [the fork point](https://github.com/relica-studios/betafied/tree/c201ed027847c00c84b380cad5e401a388b9db3e), and the [upstream credits and project history](UPSTREAM.md).
+
+Goldenrock is licensed under [AGPL-3.0](LICENSE). It's an unofficial fan project, not affiliated with or endorsed by Mojang or Microsoft.
