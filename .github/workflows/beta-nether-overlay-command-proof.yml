@@ -1,7 +1,7 @@
-name: Native overlay command routing proof
+name: Native Nether Warm default proof
 on:
   push:
-    branches: [research/beta-nether-overlay-command-proof]
+    branches: [research/beta-nether-warm-default]
 permissions:
   contents: read
 jobs:

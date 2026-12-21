@@ -2,10 +2,13 @@ import { world, system, Player } from "@minecraft/server";
 import { runCatching } from "../../core/errorReporter.js";
 import { BETA_NETHER } from "./portal-routing.js";
 
+const DEFAULT_OVERLAY = "_n2";
+const OFF_OVERLAY = "_n0";
+
 const PRESETS = new Map<string, string>([
-    ["off", "_n0"], ["on", "_n1"],
+    ["off", OFF_OVERLAY], ["on", DEFAULT_OVERLAY],
     ["original", "_n1"],
-    ["warm", "_n2"],
+    ["warm", DEFAULT_OVERLAY],
     ["rich", "_n3"],
     ["strong", "_n4"],
     ["extreme", "_n5"],
@@ -14,7 +17,7 @@ const selected = new Map<string, string>();
 const active = new Set<string>();
 
 function setOverlay(player: Player, token: string) {
-    if (token === "_n0") active.delete(player.id);
+    if (token === OFF_OVERLAY) active.delete(player.id);
     else active.add(player.id);
     runCatching({ system: "netherVisualLab", operation: "writeOverlay", target: player.id }, () => {
         player.onScreenDisplay.setTitle(token, { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 });
@@ -28,7 +31,7 @@ export function installNetherVisualLab() {
             if (!player.isValid) return;
             const inNether = player.dimension.id === BETA_NETHER;
             if (inNether || leftNether || active.has(player.id)) {
-                setOverlay(player, inNether ? (selected.get(player.id) ?? "_n0") : "_n0");
+                setOverlay(player, inNether ? (selected.get(player.id) ?? DEFAULT_OVERLAY) : OFF_OVERLAY);
             }
         });
     });
@@ -37,7 +40,7 @@ export function installNetherVisualLab() {
             if (!player.isValid) return;
             const inNether = player.dimension.id === BETA_NETHER;
             if (inNether || active.has(player.id)) {
-                setOverlay(player, inNether ? (selected.get(player.id) ?? "_n0") : "_n0");
+                setOverlay(player, inNether ? (selected.get(player.id) ?? DEFAULT_OVERLAY) : OFF_OVERLAY);
             }
         });
     });
@@ -50,10 +53,9 @@ export function installNetherVisualLab() {
             sourceEntity.onScreenDisplay.setActionBar("Nether light: off | original | warm | rich | strong | extreme");
             return;
         }
-        if (token === "_n0") selected.delete(sourceEntity.id);
-        else selected.set(sourceEntity.id, token);
+        selected.set(sourceEntity.id, token);
         setOverlay(sourceEntity, token);
-        sourceEntity.onScreenDisplay.setActionBar("Nether light: " + (preset === "on" ? "original" : preset));
+        sourceEntity.onScreenDisplay.setActionBar("Nether light: " + (preset === "on" ? "warm" : preset));
     });
     world.afterEvents.playerLeave.subscribe(({ playerId }) => {
         active.delete(playerId);

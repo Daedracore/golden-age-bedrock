@@ -296,10 +296,10 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
     }
     if (expected.frontier && lightOptionsProof) {
         const records = globalThis.goldenrockOverlayOptionsEvents.filter((event) => event.playerId === p.id);
-        if (records.at(-1)?.token !== "_n0" || records.at(-1)?.dimension !== BETA_NETHER)
-            throw new Error("Nether film should arrive off by default");
+        if (records.at(-1)?.token !== "_n2" || records.at(-1)?.dimension !== BETA_NETHER)
+            throw new Error("Nether film should arrive Warm by default");
         const cases = [["original", "_n1"], ["warm", "_n2"], ["rich", "_n3"], ["strong", "_n4"],
-            ["extreme", "_n5"], ["off", "_n0"], ["on", "_n1"], ["extreme", "_n5"]];
+            ["extreme", "_n5"], ["off", "_n0"], ["on", "_n2"], ["extreme", "_n5"], ["off", "_n0"]];
         for (const [preset, token] of cases) {
             const before = globalThis.goldenrockOverlayOptionsEvents.length;
             p.runCommand("scriptevent goldenrock:nether_light " + preset);
@@ -330,6 +330,23 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
     const expectedReturn = [...(expected.returnOptions ?? [source])].sort((a, b) => score(a) - score(b))[0].origin;
     if (Math.abs(returned.x - expectedReturn.x) > 2 || Math.abs(returned.z - expectedReturn.z) > 2 || returned.y !== expectedReturn.y) {
         throw new Error("Did not return to the exact source frame");
+    }
+    if (expected.frontier && lightOptionsProof) {
+        const returnLocation = { ...p.location };
+        const beta = world.getDimension(ID);
+        const events = globalThis.goldenrockOverlayOptionsEvents;
+        const before = events.length;
+        p.teleport(previewInside(backThrough), { dimension: nether });
+        let next;
+        for (let tick = 0; tick < 12; tick++) {
+            await wait();
+            next = events.slice(before).find((event) => event.playerId === p.id && event.dimension === BETA_NETHER);
+            if (next) break;
+        }
+        if (next?.token !== "_n0") throw new Error("Explicit Off should survive leaving and re-entering the Nether");
+        p.teleport(returnLocation, { dimension: beta });
+        await wait();
+        log("NETHER WARM DEFAULT AND OFF PERSISTENCE PASS");
     }
     log("NETHER TEMPLATE TRIP PASS " + JSON.stringify({ source, goal, location, destination, returned, floor }));
     return destination;
