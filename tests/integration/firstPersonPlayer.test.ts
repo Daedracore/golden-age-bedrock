@@ -28,7 +28,7 @@ test("player override supplies the first-person arm and map inputs", () => {
   assert.equal(player.animations.first_person_empty_hand, "animation.player.first_person.empty_hand");
 });
 
-it("uses the stock first-person render controller and keeps third-person shading", () => {
+test("uses the stock first-person render controller and keeps third-person shading", () => {
     const manifest = JSON.parse(readFileSync("packs/RP/render_controllers/beta_mob_shading.render_controllers.json", "utf8"));
     const controllers = manifest.render_controllers;
     assert.ok(!("controller.render.player.first_person" in controllers));
