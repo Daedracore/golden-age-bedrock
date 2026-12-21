@@ -32,7 +32,7 @@ async function previewSparseVoxels() {
         for (let i = 0; i < 2; i++) {
             previewPut(d, at(i, sentinel.x, sentinel.y, sentinel.z), "minecraft:gold_block");
             const plan = voxelProbePlan({ ...bounds[i], blocks: raw });
-            const writer = i === 0 ? new VoxelProbeBoxWriter(plan, "rigid", voxelProbeSink(d)) : new VoxelProbeWriter(d, plan);
+            const writer = new VoxelProbeBoxWriter(plan, "rigid", voxelProbeSink(d, i === 1));
             for (let step = 0; step < 500; step++) {
                 const progress = writer.advance(budgets);
                 writes[i] += progress.written;

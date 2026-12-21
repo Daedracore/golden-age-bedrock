@@ -57,7 +57,6 @@ def main():
             anchor = "function startBackgroundStreaming() {"
             assert compiled.count(anchor) == 1
             streamer.write_text(compiled.replace(anchor, anchor + " return;"))
-            (region_dir / "nether-sparse-native-test.js").write_text((HERE / "beta-nether-sparse-native-writer.js").read_text())
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
             expectation = os.environ.get("GOLDENROCK_STREAM_FAIRNESS_FIXTURE", "")
             runtime.write("\nconst streamFairnessExpectation = " + json.dumps(expectation) + ";\n")
@@ -73,8 +72,6 @@ def main():
             runtime.write("\nconst widerHorizonProof = " + json.dumps(not frontier) + ";\n")
             runtime.write("\nconst movingFrontierProof = " + json.dumps(frontier) + ";\n")
             runtime.write("\nconst sparseVoxelProof = " + json.dumps(voxel_proof) + ";\n")
-            if voxel_proof:
-                runtime.write('import { SparseRigidWriter as VoxelProbeWriter } from "../beta-nether/nether-sparse-native-test.js";\n')
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
         interrupted = os.environ.get("GOLDENROCK_PORTAL_INTERRUPTION_PROOF") == "1"
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
@@ -119,14 +116,10 @@ def main():
                 " const progress = writer.advance(writeSlice);"
                 " sampled?.(phase, chunk, Date.now() - burstStart, progress.written);"
             )
-            if writer_mode == "sparse":
-                helper = streamer.with_name("nether-sparse-native-test.js")
-                helper.write_text((HERE / "beta-nether-sparse-native-writer.js").read_text())
-                constructor = "new NetherChunkPhaseWriter(write, phase, sink)"
-                assert compiled.count(constructor) == 1
-                compiled = 'import { SparseRigidWriter } from "./nether-sparse-native-test.js";\n' + compiled.replace(
-                    constructor, '(phase === "rigid" && writeSlice ? new SparseRigidWriter(d, write) : ' + constructor + ')'
-                )
+            if writer_mode == "boxes":
+                enable = "createBedrockNetherSink(d, writeSlice !== undefined)"
+                assert compiled.count(enable) == 1
+                compiled = compiled.replace(enable, "createBedrockNetherSink(d)")
             streamer.write_text(compiled)
         if population == "enabled":
             writer = bp / "scripts/world/beta-nether/nether-population-bridge.js"

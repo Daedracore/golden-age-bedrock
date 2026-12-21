@@ -1,9 +1,11 @@
 import { type NetherVolume, type NetherWritePhase, type NetherWritePlan } from "./nether-write-plan.js";
+import { batchRigidFills, type NetherSparseFill, type NetherWriteCommand } from "./nether-sparse-fill.js";
 
 export interface NetherVolumeSink {
   /** Caller holds the lease. Recheck material writability before each burst. */
   isWritable(cx: number, cz: number): boolean;
   fill(volume: NetherVolume): void;
+  fillSparse?(volume: NetherSparseFill): void;
 }
 
 export const DEFAULT_NETHER_WRITE_SLICE = { maxBoxes: 80, milliseconds: 5 } as const;
@@ -18,6 +20,8 @@ export interface NetherWriteProgress {
 export class NetherChunkPhaseWriter {
   private cursor = 0;
   private readonly boxes: readonly NetherVolume[];
+  private readonly sparse: boolean;
+  private commands?: readonly NetherWriteCommand[];
 
   constructor(
     plan: NetherWritePlan,
@@ -30,6 +34,7 @@ export class NetherChunkPhaseWriter {
     this.boxes = plan.phases[phase];
     this.sink = sink;
     this.now = now;
+    this.sparse = phase === "rigid" && sink.fillSparse !== undefined;
   }
 
   private readonly cx: number;
@@ -42,20 +47,34 @@ export class NetherChunkPhaseWriter {
         !Number.isFinite(limits.milliseconds) || limits.milliseconds <= 0) {
       throw new RangeError("A Beta Nether write slice must have a positive box and time budget");
     }
-    if (this.cursor === this.boxes.length) return { state: "complete", written: 0, remaining: 0 };
+    const count = this.commands?.length ?? this.boxes.length;
+    if (this.cursor === count) return { state: "complete", written: 0, remaining: 0 };
     if (!this.sink.isWritable(this.cx, this.cz)) {
-      return { state: "unwritable", written: 0, remaining: this.boxes.length - this.cursor };
+      return { state: "unwritable", written: 0, remaining: count - this.cursor };
     }
 
     const deadline = this.now() + limits.milliseconds;
+    if (this.sparse && !this.commands) {
+      this.commands = batchRigidFills(this.boxes);
+      if (this.now() >= deadline) {
+        return { state: "pending", written: 0, remaining: this.commands.length };
+      }
+    }
+    const commands = this.commands ?? this.boxes;
     let written = 0;
     do {
-      this.sink.fill(this.boxes[this.cursor]);
-      // A failed native write throws without advancing the failing box.
+      const command = commands[this.cursor];
+      if ("positions" in command) {
+        if (!this.sink.fillSparse) throw new Error("Nether sparse fill sink is unavailable");
+        this.sink.fillSparse(command);
+      } else {
+        this.sink.fill(command);
+      }
+      // A failed native write throws without advancing the failing command.
       this.cursor++;
       written++;
-    } while (this.cursor < this.boxes.length && written < limits.maxBoxes && this.now() < deadline);
-    const remaining = this.boxes.length - this.cursor;
+    } while (this.cursor < commands.length && written < limits.maxBoxes && this.now() < deadline);
+    const remaining = commands.length - this.cursor;
     return { state: remaining ? "pending" : "complete", written, remaining };
   }
 }
