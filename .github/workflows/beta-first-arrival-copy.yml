@@ -22,7 +22,11 @@ jobs:
           code = Path("packs/BP/scripts/world/terrain/runtime.js").read_text()
           enter = code.split("async function enter(", 1)[1].split("function exit(", 1)[0]
           assert code.count("Be patient! This only happens the first time entering your world") == 1
-          assert enter.count("setActionBar(WAIT_TEXT)") == 1
-          assert "setTitle" not in enter
+          assert enter.count("setActionBar(progressLabel)") == 1
+          assert "setActionBar(WAIT_TEXT" not in enter
+          assert enter.count("subtitle:WAIT_TEXT") == 1
           assert "getDynamicProperty(ARRIVED)!==true" in enter
+          assert "if(firstVisit)try{p.onScreenDisplay.setTitle(' '," in enter
+          assert "Landscape '+ready+' / '+total+' chunks" in enter
+          assert "+total+' chunks'" in enter
           PY

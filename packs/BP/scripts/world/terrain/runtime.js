@@ -952,9 +952,11 @@ async function enter(p,input,fresh=false) {
   const d=world.getDimension(ID);
   const from={...p.location,dimension:p.dimension.id};
   let showing=false, timer, refresh;
+  const firstVisit=p.getDynamicProperty(ARRIVED)!==true;
+  let progressLabel='Preparing spawn';
   const renderProgress=()=>{
     if(p.isValid&&p.dimension.id===from.dimension){
-      try{p.onScreenDisplay.setActionBar(WAIT_TEXT);}catch{}
+      try{p.onScreenDisplay.setActionBar(progressLabel);}catch{}
     }
   };
   const begin=()=>{
@@ -962,16 +964,17 @@ async function enter(p,input,fresh=false) {
     showing=true;
     renderProgress();
     refresh=system.runInterval(renderProgress,10);
+    if(firstVisit)try{p.onScreenDisplay.setTitle(' ',{subtitle:WAIT_TEXT,fadeInDuration:0,stayDuration:1800,fadeOutDuration:0});}catch{}
   };
   bootstrap=true;
   try {
-    if(p.getDynamicProperty(ARRIVED)!==true){
-      if(seed===GARGAMEL||typeof world.getDynamicProperty(AUTO)==='string')timer=system.runTimeout(begin,24);
-      else begin();
-    }
+    if(seed===GARGAMEL||typeof world.getDynamicProperty(AUTO)==='string')timer=system.runTimeout(begin,24);
+    else begin();
     const center=await chooseStartChunk(seed);
     const arrive=async(landing,warm)=>{
       if(!p.isValid||p.dimension.id!==from.dimension)return false;
+      progressLabel='Entering Beta';
+      if(showing)renderProgress();
       p.setDynamicProperty(RETURN,JSON.stringify(from));
       if(warm.guarded){
         try{p.camera.fade({fadeColor:{red:0,green:0,blue:0},fadeTime:{fadeInTime:.2,holdTime:1.8,fadeOutTime:.25}});}catch{}
@@ -986,12 +989,18 @@ async function enter(p,input,fresh=false) {
       return true;
     };
     if(guardedReveal&&startupSkylineEnabled&&seed!==GARGAMEL&&(fresh||typeof world.getDynamicProperty(AUTO)==='string')){
-      await revealWithTerrain(d,p,center,arrive,()=>{});
+      await revealWithTerrain(d,p,center,arrive,(ready,total)=>{
+        progressLabel='Landscape '+ready+' / '+total+' chunks';
+        if(showing)renderProgress();
+      });
       return;
     }
     if(startupSkylineEnabled&&fresh&&seed!==GARGAMEL){
       try{
-        const joined=await frontWarmProbe(d,center,true,arrive,()=>{});
+        const joined=await frontWarmProbe(d,center,true,arrive,(core,front)=>{
+          progressLabel='Spawn '+core+'/25 · Horizon '+Math.min(13,front)+'/13';
+          if(showing)renderProgress();
+        });
         if(joined||!p.isValid||p.dimension.id!==from.dimension)return;
       }catch(e){
         log('Skyline startup falling back: '+e);
@@ -1000,7 +1009,10 @@ async function enter(p,input,fresh=false) {
     }
     await holdStartArea(d,center,async(radius)=>{
       const {x,z}=center;
-      const warm=await warmLanding(d,center,radius,()=>{});
+      const warm=await warmLanding(d,center,radius,(count,total)=>{
+        progressLabel=count+' / '+total+' chunks';
+        if(showing)renderProgress();
+      });
       const landing=(x===0&&z===0?landingForSeed(d,seed):scanLanding(d,x,z))??oceanLanding(d,center);
       if(!landing)throw Error('No safe Beta landing was found.');
       await arrive(landing,warm);
@@ -1010,6 +1022,7 @@ async function enter(p,input,fresh=false) {
     if(refresh!==undefined)system.clearRun(refresh);
     if(showing&&p.isValid){
       try{p.onScreenDisplay.setActionBar(' ');}catch{}
+      if(firstVisit)try{p.onScreenDisplay.setTitle('',{fadeInDuration:0,stayDuration:0,fadeOutDuration:0});}catch{}
     }
     bootstrap=false;
   }
