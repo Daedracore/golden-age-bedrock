@@ -73,6 +73,8 @@ def main():
             runtime.write("\nconst widerHorizonProof = " + json.dumps(not frontier) + ";\n")
             runtime.write("\nconst movingFrontierProof = " + json.dumps(frontier) + ";\n")
             runtime.write("\nconst sparseVoxelProof = " + json.dumps(voxel_proof) + ";\n")
+            light_proof = os.environ.get("GOLDENROCK_NETHER_OVERLAY_OPTIONS_PROOF") == "1"
+            runtime.write("\nconst lightOptionsProof = " + json.dumps(light_proof) + ";\n")
             runtime.write("\nconst portalFringeFixture = " + json.dumps(portal_fringe) + ";\n")
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
         interrupted = os.environ.get("GOLDENROCK_PORTAL_INTERRUPTION_PROOF") == "1"
@@ -169,6 +171,13 @@ def main():
                 assert compiled.count(old) == 1, old
                 compiled = compiled.replace(old, updated)
             streamer.write_text(compiled)
+        if light_proof:
+            visual = bp / "scripts/world/beta-nether/nether-visual-lab.js"
+            compiled = visual.read_text()
+            anchor = "player.onScreenDisplay.setTitle(token, { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 });"
+            assert compiled.count(anchor) == 1
+            visual.write_text(compiled.replace(anchor, anchor +
+                '\n        globalThis.goldenrockOverlayOptionsEvents?.push({ playerId: player.id, token, dimension: player.dimension.id });'))
         if population == "enabled":
             writer = bp / "scripts/world/beta-nether/nether-population-bridge.js"
             compiled = writer.read_text()

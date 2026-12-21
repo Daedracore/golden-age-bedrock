@@ -294,9 +294,34 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
             await previewNaturalPopulation(p, nether);
         }
     }
+    if (expected.frontier && lightOptionsProof) {
+        const records = globalThis.goldenrockOverlayOptionsEvents.filter((event) => event.playerId === p.id);
+        if (records.at(-1)?.token !== "_n0" || records.at(-1)?.dimension !== BETA_NETHER)
+            throw new Error("Nether film should arrive off by default");
+        const cases = [["original", "_n1"], ["warm", "_n2"], ["rich", "_n3"], ["strong", "_n4"],
+            ["extreme", "_n5"], ["off", "_n0"], ["on", "_n1"], ["extreme", "_n5"]];
+        for (const [preset, token] of cases) {
+            const before = globalThis.goldenrockOverlayOptionsEvents.length;
+            p.runCommand("scriptevent goldenrock:nether_light " + preset);
+            for (let tick = 0; tick < 10 && globalThis.goldenrockOverlayOptionsEvents.length === before; tick++) await wait();
+            const last = globalThis.goldenrockOverlayOptionsEvents.at(-1);
+            if (globalThis.goldenrockOverlayOptionsEvents.length <= before || last?.playerId !== p.id ||
+                last?.dimension !== BETA_NETHER || last.token !== token) throw new Error("Wrong Nether film token for " + preset);
+        }
+    }
     const reverseEntry = previewInside(backThrough);
     p.teleport(reverseEntry, { dimension: nether });
     await waitPreview(p, ID);
+    if (expected.frontier && lightOptionsProof) {
+        const mine = () => globalThis.goldenrockOverlayOptionsEvents.filter((event) => event.playerId === p.id);
+        for (let tick = 0; tick < 12 && mine().at(-1)?.dimension !== ID; tick++) await wait();
+        if (mine().at(-1)?.dimension !== ID || mine().at(-1)?.token !== "_n0") throw new Error("Nether film did not clear on return");
+        const before = mine().length;
+        p.runCommand("scriptevent goldenrock:nether_light extreme");
+        for (let tick = 0; tick < 6; tick++) await wait();
+        if (mine().length !== before) throw new Error("Nether film accepted an Overworld request");
+        log("NETHER OVERLAY OPTIONS PASS " + JSON.stringify(mine().map(event => [event.dimension, event.token])));
+    }
     const returned = previewCell(p.location);
     const target = { x: Math.floor(reverseEntry.x * 8), y: reverseEntry.y, z: Math.floor(reverseEntry.z * 8) };
     const score = (frame) => Math.min(...[...previewAperture(frame)].map((cell) =>
@@ -888,6 +913,7 @@ register("grwalk", "nether_template", (test) => {
     bootstrap = true;
     selectSeed(censusSeed);
     globalThis.goldenrockNativePopulationEvidence = [];
+    if (lightOptionsProof) globalThis.goldenrockOverlayOptionsEvents = [];
     const p = test.spawnSimulatedPlayer({ x: 0, y: 1, z: 0 }, "NetherTemplateVisitor");
     p.setGameMode(GameMode.Survival);
     void (async () => {
