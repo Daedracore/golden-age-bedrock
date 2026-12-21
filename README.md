@@ -16,7 +16,7 @@
 
 **Why Gargamel starts differently:** Enter `-1623774494` to use its bundled 7×7 area of pre-generated starter chunks. That can shorten the first wait; it isn't an instant load or a fixed-size world. Terrain beyond that area still generates as you explore. Other seeds generate their starting area on-device.
 
-When v1.0.0 is ready, get its files from [GitHub Releases](https://github.com/Daedracore/golden-age-bedrock/releases).
+When v1.0.0 is ready, get its files from [GitHub Releases](https://github.com/Daedracore/goldenrock/releases).
 
 | File | Choose it if… |
 | --- | --- |
@@ -39,7 +39,7 @@ Betafied is the foundation, not just a reference. Its classic textures and UI, i
 
 The first visit needs time to build terrain. Nether chunks, lava and glowstone can appear late when you move into a new area, and the distant sky can occasionally show through. Warm lighting is on by default in the Beta Nether; it's a visual adjustment, not a change to torch light or mob spawning. Beta terrain and biome placement are recreated, but some native Bedrock rendering and biome behaviour still differ from Java Beta.
 
-[Report a Goldenrock issue](https://github.com/Daedracore/golden-age-bedrock/issues/new) with your Goldenrock version, Bedrock version, device, seed and coordinates. For visual issues, include your graphics mode if you know it.
+[Report a Goldenrock issue](https://github.com/Daedracore/goldenrock/issues/new) with your Goldenrock version, Bedrock version, device, seed and coordinates. For visual issues, include your graphics mode if you know it.
 
 ## Build from source
 
