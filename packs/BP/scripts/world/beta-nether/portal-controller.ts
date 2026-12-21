@@ -203,6 +203,10 @@ export function installBetaPortalController(
                         session.contact = CLEAR;
                         session.entry = undefined;
                     }
+                } else if (player.dimension.id !== pending.source.dimension && currentPortal(player) === null) {
+                    // A covered arrival can confirm clear ground before its lease releases.
+                    session.contact = CLEAR;
+                    session.entry = undefined;
                 }
                 continue;
             }
