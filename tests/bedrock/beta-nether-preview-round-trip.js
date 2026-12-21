@@ -909,15 +909,59 @@ async function previewPortalFringe(test, player) {
     log("NETHER PORTAL FRINGE PASS " + JSON.stringify({ hint, frame, preservedInner: true, widerLeases: 1 }));
 }
 
+const releasePortalEvidence = "goldenrock:test_release_portal";
+async function verifyReadyWorldPortal(test, p) {
+    const beta = world.getDimension(ID);
+    const source = { dimension: ID, origin: { x: -129, y: 81, z: 137 }, axis: "x" };
+    const raw = world.getDynamicProperty(releasePortalEvidence);
+    if (raw === undefined) {
+        const destination = await previewRoundTrip(test, p, source,
+            { x: -17, y: 81, z: 17 }, "minecraft:netherrack");
+        world.setDynamicProperty(releasePortalEvidence, JSON.stringify(destination));
+        return;
+    }
+    const destination = JSON.parse(raw);
+    await previewLease(beta, previewChunkAt(source.origin), 1, async () => {
+        for (const cell of previewAperture(source)) {
+            if (previewBlock(beta, cell) !== BETA_PORTAL_BLOCK) throw new Error("Source aperture did not persist");
+        }
+        p.teleport(previewInside(source.origin), { dimension: beta });
+        await wait();
+    });
+    await waitPreview(p, BETA_NETHER, 1200);
+    const nether = p.dimension;
+    const aperture = nearbyPreviewAperture(nether, p);
+    const actual = previewLitFrame(aperture, (position) => previewBlock(nether, position), BETA_PORTAL_BLOCK);
+    if (JSON.stringify(actual) !== JSON.stringify(destination)) throw new Error("Reopened save entered a new frame");
+    if (nether.getBiome(aperture)?.id !== "goldenrock:beta_nether_climate" ||
+        previewBlock(nether, { ...aperture, y: 127 }) !== "minecraft:bedrock") {
+        throw new Error("Saved Nether terrain did not persist");
+    }
+    for (let i = 0; i < 10; i++) await wait();
+    p.teleport(previewInside(aperture), { dimension: nether });
+    await waitPreview(p, ID);
+    const returned = previewCell(p.location);
+    if (Math.abs(returned.x - source.origin.x) > 2 || Math.abs(returned.z - source.origin.z) > 2) {
+        throw new Error("Reopened portal did not return to the same overworld frame");
+    }
+    log("NETHER RELEASE REOPEN PASS");
+}
+
 register("grwalk", "nether_template", (test) => {
     bootstrap = true;
-    selectSeed(censusSeed);
+    if (!releaseReadyProof) selectSeed(censusSeed);
     globalThis.goldenrockNativePopulationEvidence = [];
     if (lightOptionsProof) globalThis.goldenrockOverlayOptionsEvents = [];
     const p = test.spawnSimulatedPlayer({ x: 0, y: 1, z: 0 }, "NetherTemplateVisitor");
     p.setGameMode(GameMode.Survival);
     void (async () => {
         try {
+            if (releaseReadyProof) {
+                await verifyReadyWorldPortal(test, p);
+                log("NETHER TEMPLATE PASS");
+                test.succeed();
+                return;
+            }
             if (sparseVoxelProof) {
                 await previewSparseVoxels();
                 log("NETHER TEMPLATE PASS");

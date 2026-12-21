@@ -1,0 +1,79 @@
+name: Validate Goldenrock v1 candidate
+on:
+  push:
+    branches: [research/beta-nether-warm-default]
+    paths:
+      - scripts/**
+      - tests/bedrock/**
+      - packs/**
+      - assets/**
+      - .github/workflows/goldenrock-v1-candidate.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  GOLDENROCK_RELEASE_VERSION: v1.0.0
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WORLD_SEED: gargamel
+      WORLD_RADIUS: "24"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm run build
+      - run: python3 scripts/check-release-packages.py | tee build/releases/SHA256SUMS.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Goldenrock-v1.0.0-candidate
+          path: build/releases/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+  portal-acceptance:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - product: template
+            seed: "1024"
+          - product: template
+            seed: "-774131146"
+          - product: addon
+            seed: "1024"
+          - product: prebuilt
+            seed: "-1623774494"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GOLDENROCK_TEST_PRODUCT: ${{ matrix.product }}
+      GOLDENROCK_NETHER_CENSUS_SEED: ${{ matrix.seed }}
+      GOLDENROCK_NETHER_OVERLAY_OPTIONS_PROOF: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: Goldenrock-v1.0.0-candidate
+          path: build/releases/
+      - run: sha256sum -c SHA256SUMS.txt
+        working-directory: build/releases
+      - run: python3 tests/bedrock/beta-nether-preview-round-trip.py

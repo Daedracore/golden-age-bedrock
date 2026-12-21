@@ -19,7 +19,7 @@ eventBus.onPlayerSpawn((ev) => {
     system.runTimeout(() => {
         if (!player.isValid) return;
         const range = world.getDimension("overworld").heightRange;
-        player.sendMessage(`§eGolden Age §r(v${CONFIG.VERSION}) | seed ${world.seed} | Y ${range.min} to ${range.max - 1}`);
+        player.sendMessage(`§eGoldenrock §r(v${CONFIG.VERSION}) | seed ${world.seed} | Y ${range.min} to ${range.max - 1}`);
     }, CONFIG.DELAY_TICKS);
 });
 

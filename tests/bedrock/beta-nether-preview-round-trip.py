@@ -4,6 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 import json
+import struct
+from io import BytesIO
 import os
 import sys
 
@@ -11,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from nether_preview_packaging import release_version, pack_archive_name
 from terrain_walk_check import walk_probe_assets
 
 spec = spec_from_file_location("goldenrock_build", ROOT / "scripts/build-beta-world.py")
@@ -36,8 +39,54 @@ def unpack_preview(archive, save):
             assert json.loads(template.read(f"world_{kind}_packs.json"))[0]["pack_id"] == pack_id
 
 
+def unpack_candidate(archive, save, product, seed, name):
+    with ZipFile(archive) as package:
+        assert package.testzip() is None
+        if product == "addon":
+            for kind, scope in (("BP", "behavior"), ("RP", "resource")):
+                with ZipFile(BytesIO(package.read(pack_archive_name(kind)))) as pack:
+                    pack.extractall(save / f"{scope}_packs" / kind)
+                    header = json.loads(pack.read("manifest.json"))["header"]
+                    (save / f"world_{scope}_packs.json").write_text(json.dumps(
+                        [{"pack_id": header["uuid"], "version": header["version"]}]))
+            raw = build.metadata(seed, name)
+        else:
+            if product == "prebuilt":
+                assert "db/CURRENT" in package.namelist()
+                package.extractall(save)
+                return
+            manifest = json.loads(package.read("manifest.json"))
+            assert manifest["header"]["allow_random_seed"]
+            assert not any(entry.startswith("db/") for entry in package.namelist())
+            for entry in package.namelist():
+                if entry.startswith(("behavior_packs/", "resource_packs/")) or entry in (
+                    "world_behavior_packs.json", "world_resource_packs.json",
+                ):
+                    package.extract(entry, save)
+            raw = package.read("level.dat")
+        # Reproduce creating a new world from the template's metadata with a
+        # user-entered seed. Preserve its experiment flags and linked packs.
+        key = b"\x04" + build.text("RandomSeed")
+        assert raw.count(key) == 1
+        off = raw.index(key) + len(key)
+        raw = raw[:off] + struct.pack("<q", seed) + raw[off+8:]
+        for key in (b"\x04" + build.text("Time"), b"\x04" + build.text("currentTick")):
+            assert raw.count(key) == 1
+            off = raw.index(key) + len(key)
+            raw = raw[:off] + bytes(8) + raw[off+8:]
+        (save / "level.dat").write_bytes(raw)
+
+
 def main():
-    preview, = (ROOT / "build/releases").glob("*-Nether-Preview.mctemplate")
+    release = release_version()
+    product = os.environ.get("GOLDENROCK_TEST_PRODUCT", "template")
+    suffix = {"template": "-New-World.mctemplate", "addon": ".mcaddon",
+              "prebuilt": "-Prebuilt.mcworld"}[product]
+    if release:
+        preview = ROOT / "build/releases" / f"Goldenrock-{release[0]}{suffix}"
+    else:
+        assert product == "template"
+        preview, = (ROOT / "build/releases").glob("*-Nether-Preview.mctemplate")
     seed = int(os.environ.get("GOLDENROCK_NETHER_CENSUS_SEED", "1024"))
     assert -(1 << 63) <= seed < (1 << 63)
     with TemporaryDirectory(prefix="goldenrock-portable-nether-") as scratch:
@@ -45,8 +94,11 @@ def main():
         name = "PortableNetherPreview"
         save = server / "worlds" / name
         save.mkdir(parents=True)
-        unpack_preview(preview, save)
-        (save / "level.dat").write_bytes(build.metadata(seed, name))
+        if release:
+            unpack_candidate(preview, save, product, seed, name)
+        else:
+            unpack_preview(preview, save)
+            (save / "level.dat").write_bytes(build.metadata(seed, name))
         bp = save / "behavior_packs/BP"
         walk_probe_assets(bp, "phased", stream_windows=False)
         voxel_proof = os.environ.get("GOLDENROCK_NETHER_SPARSE_VOXEL_PROOF") == "1"
@@ -61,6 +113,7 @@ def main():
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
             expectation = os.environ.get("GOLDENROCK_STREAM_FAIRNESS_FIXTURE", "")
             runtime.write("\nconst streamFairnessExpectation = " + json.dumps(expectation) + ";\n")
+            runtime.write("\nconst releaseReadyProof = " + json.dumps(product == "prebuilt") + ";\n")
             runtime.write("\nconst censusSeed = " + json.dumps(str(seed)) + ";\n")
             population = os.environ.get("GOLDENROCK_LIVE_POPULATION_PROOF", "")
             runtime.write("\nconst livePopulationMode = " + json.dumps(population) + ";\n")
@@ -193,6 +246,11 @@ def main():
             ("execute in overworld positioned 0 150 0 run gametest run grwalk:nether_template",
              "NETHER TEMPLATE PASS"),
         ], match=True)
+        if product == "prebuilt":
+            build.bds(server, [
+                ("execute in overworld positioned 0 150 0 run gametest run grwalk:nether_template",
+                 "NETHER RELEASE REOPEN PASS"),
+            ], match=True)
 
 
 if __name__ == "__main__":

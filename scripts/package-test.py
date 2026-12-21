@@ -4,15 +4,16 @@ from book import prepare_book
 from rocks import add_rocks
 from archive_assets import add_archive
 from atmosphere import add_atmosphere
-from nether_preview_packaging import PREVIEW_LABEL, preview_enabled, preview_pack_identity
+from nether_preview_packaging import PREVIEW_LABEL, preview_enabled, preview_pack_identity, release_version, RETAIL_IDS, pack_archive_name
 import hashlib
 import io, json, os, posixpath, re, zipfile
 
 root = Path(__file__).resolve().parents[1]
 out = root / "build"
 revision = int(os.getenv("GITHUB_RUN_NUMBER", "0"))
-version = [5, 20 if preview_enabled() else 19, revision]
-label = ".".join(map(str, version))
+release = release_version()
+version = release[1] if release else [5, 20 if preview_enabled() else 19, revision]
+label = release[0] if release else ".".join(map(str, version))
 assert 0 <= revision < 65536
 
 
@@ -68,6 +69,8 @@ def pack(kind):
     if preview_enabled():
         preview_pack_identity(manifest)
         flavor = f" {PREVIEW_LABEL}"
+    if release:
+        assert manifest["header"]["uuid"] == RETAIL_IDS[kind]
     manifest["header"]["name"] = f"Goldenrock {label}{flavor} {kind}"
     for entry in [manifest["header"], *manifest["modules"]]:
         entry["version"] = version
@@ -84,6 +87,19 @@ def pack(kind):
                     assert posixpath.normpath(posixpath.join(posixpath.dirname(path), dep.decode())) in files, dep
         assert manifest["modules"][1]["entry"] in files
         runtime = files["scripts/world/terrain/runtime.js"]
+        if release:
+            welcome_path = "scripts/player/welcome.js"
+            welcome, replaced = re.subn(
+                rb'(\bVERSION:\s*")[0-9]+(?:\.[0-9]+){1,2}(")',
+                rb"\g<1>" + label.removeprefix("v").encode("ascii") + rb"\g<2>",
+                files[welcome_path],
+            )
+            assert replaced == 1 and b"Goldenrock" in welcome, "Release welcome name/version missing"
+            files[welcome_path] = welcome
+            assert b"./world/beta-nether/index.js" in files["scripts/main.js"]
+            for entry in ("dimensions/beta_nether.json", "blocks/beta_portal.json",
+                          "scripts/world/beta-nether/portal-controller.js"):
+                assert entry in files, entry
         assert b"writerBench" not in runtime and b"grlive:writerbench" not in runtime, "Writer benchmark must stay test-only"
         # Native Overworld feature overrides are replaced by generator stages.
         for path in list(files):
@@ -115,5 +131,5 @@ with zipfile.ZipFile(out / "Golden-Age.mcaddon", "w", zipfile.ZIP_STORED) as add
             with zipfile.ZipFile(io.BytesIO(packed)) as inner:
                 assert inner.testzip() is None
                 assert all(inner.read(name) == data for name, data in files.items())
-            addon.writestr(f"Golden-Age-{kind}.mcpack", packed)
+            addon.writestr(pack_archive_name(kind), packed)
 print("build/Golden-Age.mcaddon")
