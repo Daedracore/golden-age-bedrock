@@ -767,6 +767,7 @@ register("grwalk", "nether_template", (test) => {
             if (movingFrontierProof) {
                 await measureMovingNetherFrontier(p, "straight");
                 await measureMovingNetherFrontier(p, "turn");
+                if (netherTimingProof) await profileNetherStream(p);
                 log("NETHER TEMPLATE PASS");
                 test.succeed();
                 return;

@@ -57,7 +57,9 @@ def main():
             runtime.write("\nconst livePopulationMode = " + json.dumps(population) + ";\n")
             timing = os.environ.get("GOLDENROCK_NETHER_TIMING_PROOF") == "1"
             runtime.write("\nconst netherTimingProof = " + json.dumps(timing) + ";\n")
-            runtime.write('\nconst netherTimingVariant = "preview";\n')
+            writer_mode = os.environ.get("GOLDENROCK_NETHER_SPARSE_MODE", "boxes")
+            assert writer_mode in {"boxes", "sparse"}
+            runtime.write("\nconst netherTimingVariant = " + json.dumps(writer_mode) + ";\n")
             frontier = os.environ.get("GOLDENROCK_NETHER_MOVING_PROOF") == "1"
             runtime.write("\nconst widerHorizonProof = " + json.dumps(not frontier) + ";\n")
             runtime.write("\nconst movingFrontierProof = " + json.dumps(frontier) + ";\n")
@@ -105,6 +107,14 @@ def main():
                 " const progress = writer.advance(writeSlice);"
                 " sampled?.(phase, chunk, Date.now() - burstStart, progress.written);"
             )
+            if writer_mode == "sparse":
+                helper = streamer.with_name("nether-sparse-native-test.js")
+                helper.write_text((HERE / "beta-nether-sparse-native-writer.js").read_text())
+                constructor = "new NetherChunkPhaseWriter(write, phase, sink)"
+                assert compiled.count(constructor) == 1
+                compiled = 'import { SparseRigidWriter } from "./nether-sparse-native-test.js";\n' + compiled.replace(
+                    constructor, '(phase === "rigid" && writeSlice ? new SparseRigidWriter(d, write) : ' + constructor + ')'
+                )
             streamer.write_text(compiled)
         if population == "enabled":
             writer = bp / "scripts/world/beta-nether/nether-population-bridge.js"
