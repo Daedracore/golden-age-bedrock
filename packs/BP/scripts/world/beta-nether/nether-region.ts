@@ -296,13 +296,17 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
     const progress = (point: { x: number; z: number }, radius: number) =>
         chunkRing(chunkAt(point), radius).filter(built).length;
 
-    const prepareArrival: PrepareNetherArrival = async (d, stand, stillInPortal) => {
+    const prepareArrival: PrepareNetherArrival = async (d, stand, stillInPortal, reveal) => {
         const center = chunkAt(stand);
         const ring = chunkRing(center, 2);
-        if (ring.every(built) || !stillInPortal()) return;
-        await withNetherFirstView(d, center, async () => {
+        if (!stillInPortal()) return false;
+        return withNetherFirstView(d, center, async () => {
             await generateRegion(d, worldGenerator(), ring, enqueuePopulation, LIVE_STREAM_WRITE_SLICE, stillInPortal);
-            if (!population || !stillInPortal()) return;
+            if (!stillInPortal()) return;
+            if (!population) {
+                await reveal();
+                return;
+            }
             const start = system.currentTick;
             const rank = (chunk: ChunkPoint) => Math.hypot(chunk.x * 16 + 8 - stand.x, chunk.z * 16 + 8 - stand.z);
             const owners = [...chunkRing(center, 1)].sort((a, b) => rank(a) - rank(b)).slice(0, 3);
@@ -321,6 +325,7 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
                     }));
                 if (pendingPopulation.get(key) === task) pendingPopulation.delete(key);
             }
+            if (stillInPortal()) await reveal();
         });
     };
 

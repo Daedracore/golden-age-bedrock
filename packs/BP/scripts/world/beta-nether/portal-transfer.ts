@@ -28,7 +28,8 @@ export type WithPortalRegion = <T>(
 
 export type PrepareNetherArrival = (
     dimension: Dimension, stand: BlockPosition, stillInPortal: () => boolean,
-) => Promise<void>;
+    reveal: () => Promise<void>,
+) => Promise<boolean>;
 type NetherProgress = (point: BlockPosition, radius: number) => number;
 
 function noticeWhileWaiting(player: Player, ready: () => boolean, text: () => string) {
@@ -84,27 +85,12 @@ async function findSite(
     return undefined;
 }
 
-async function arrive(player: Player, d: Dimension, frame: PortalFrame, inOrigin: () => boolean,
-    prepareArrival: PrepareNetherArrival, progress: NetherProgress,
-) {
-    if (!inOrigin()) return;
-    const landing = frame.dimension === BETA_NETHER ? safeStandingPoint(frame, (p) => blockAt(d, p)?.typeId) : undefined;
-    if (landing && progress(landing, 2) < 25) {
-        const status = () => {
-            const count = progress(landing, 2);
-            return count < 25 ? "Loading new Beta Nether terrain: " + count + "/25 chunks. First visit only." :
-                "Finishing the Beta Nether view... First visit only.";
-        };
-        const refresh = noticeWhileWaiting(player, inOrigin, status);
-        try { await prepareArrival(d, landing, inOrigin); }
-        catch (error: unknown) { console.warn("Goldenrock first Nether view: " + String(error)); }
-        finally { system.clearRun(refresh); }
-    }
+async function revealArrival(player: Player, d: Dimension, frame: PortalFrame, inOrigin: () => boolean, covered: boolean) {
     if (!inOrigin()) return;
     try {
         player.camera.fade({
             fadeColor: { red: 0, green: 0, blue: 0 },
-            fadeTime: { fadeInTime: 0.2, holdTime: 0.5, fadeOutTime: 0.25 },
+            fadeTime: { fadeInTime: 0.2, holdTime: covered ? 1.3 : 0.5, fadeOutTime: 0.25 },
         });
         await system.waitTicks(4);
     } catch { /* Camera support is optional; safe arrival is not. */ }
@@ -121,7 +107,36 @@ async function arrive(player: Player, d: Dimension, frame: PortalFrame, inOrigin
         !player.tryTeleport(stand, { dimension: d, checkForBlocks: true })) {
         throw new Error("Portal landing is no longer safe");
     }
+    if (covered) await system.waitTicks(25);
 }
+
+async function arrive(player: Player, d: Dimension, frame: PortalFrame, inOrigin: () => boolean,
+    prepareArrival: PrepareNetherArrival, progress: NetherProgress,
+) {
+    if (!inOrigin()) return;
+    const landing = frame.dimension === BETA_NETHER ? safeStandingPoint(frame, (p) => blockAt(d, p)?.typeId) : undefined;
+    if (landing && progress(landing, 2) < 25) {
+        const status = () => {
+            const count = progress(landing, 2);
+            return count < 25 ? "Loading new Beta Nether terrain: " + count + "/25 chunks. First visit only." :
+                "Finishing the Beta Nether view... First visit only.";
+        };
+        const refresh = noticeWhileWaiting(player, inOrigin, status);
+        let revealStarted = false;
+        try {
+            const held = await prepareArrival(d, landing, inOrigin, async () => {
+                revealStarted = true;
+                await revealArrival(player, d, frame, inOrigin, true);
+            });
+            if (held) return;
+        } catch (error: unknown) {
+            if (revealStarted) throw error;
+            console.warn("Goldenrock first Nether view: " + String(error));
+        } finally { system.clearRun(refresh); }
+    }
+    await revealArrival(player, d, frame, inOrigin, false);
+}
+
 
 function sameEndpoint(a: PortalFrame, b: PortalFrame) {
     return a.dimension === b.dimension && a.axis === b.axis &&
