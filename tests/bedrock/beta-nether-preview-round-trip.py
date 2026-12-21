@@ -75,6 +75,14 @@ def main():
             runtime.write("\nconst sparseVoxelProof = " + json.dumps(voxel_proof) + ";\n")
             runtime.write("\nconst portalFringeFixture = " + json.dumps(portal_fringe) + ";\n")
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
+        region = bp / "scripts/world/beta-nether/nether-region.js"
+        compiled = region.read_text()
+        start = "await withNetherFirstView(d, center, async () => {"
+        tail = "        });\n    };\n    return { withRegion, startBackgroundStreaming, progress, prepareArrival };"
+        assert compiled.count(start) == 1 and compiled.count(tail) == 1
+        compiled = compiled.replace(start, 'const diagnosticStart = system.currentTick; const diagnosticBuilt = ring.filter(built).length; const diagnosticHeld = ' + start)
+        compiled = compiled.replace(tail, tail.replace("        });", '        });\\n        console.warn("NETHER REVEAL LEASE " + JSON.stringify({ held: diagnosticHeld, before: diagnosticBuilt, after: ring.filter(built).length, ticks: system.currentTick - diagnosticStart }));'.replace("\\n", "\n")))
+        region.write_text(compiled)
         interrupted = os.environ.get("GOLDENROCK_PORTAL_INTERRUPTION_PROOF") == "1"
         with (bp / "scripts/world/terrain/runtime.js").open("a") as runtime:
             runtime.write("\nconst interruptedPortalProof = " + json.dumps(interrupted) + ";\n")
