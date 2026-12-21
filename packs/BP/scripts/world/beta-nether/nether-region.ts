@@ -14,6 +14,7 @@ import { applyNetherPopulation, NetherPopulationPlanner } from "./nether-populat
 const POPULATION_RADIUS = 3;
 const STREAM_RADIUS = 5;
 const LIVE_STREAM_POLL_TICKS = 2;
+const STREAM_MOTION_POLL_TICKS = 5;
 const LIVE_STREAM_RETRY_TICKS = 60;
 const MAX_DEFERRED_TILES = 128;
 // Only the one-chunk background writer uses the larger slice. Portal preparation keeps its existing budget.
@@ -256,13 +257,16 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
                 positions.set(player.id, { ...next, direction: direction ? { ...direction, tick } : remembered });
             }
             motionSamples = positions;
+        }, STREAM_MOTION_POLL_TICKS);
+        system.runInterval(() => {
             if (reserved > 0) return;
+            const players = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
+            if (players.length === 0) return;
+            const tick = system.currentTick;
             const selection = nextStreamRequest(players, lastServed, (player) => {
-                const sample = positions.get(player.id);
-                if (!sample) return undefined;
-                const center = chunkAt(sample);
+                const center = chunkAt(player.location);
                 const heading = player.getViewDirection();
-                const movement = sample.direction;
+                const movement = motionSamples.get(player.id)?.direction;
                 let nearest: ChunkPoint | undefined;
                 let best = Infinity;
                 for (const { x, z } of STREAM_OFFSETS) {
