@@ -14,6 +14,8 @@
 2. Create a world. Leave the seed blank for a random world, or enter a numeric seed. Try `-1623774494` for **Gargamel**.
 3. Wait for the first-load chunk counter, then play. Light and enter an obsidian portal to travel between the two Beta dimensions.
 
+**Why Gargamel starts differently:** Enter `-1623774494` to use its bundled 7×7 area of pre-generated starter chunks. That can shorten the first wait; it isn't an instant load or a fixed-size world. Terrain beyond that area still generates as you explore. Other seeds generate their starting area on-device.
+
 When v1.0.0 is ready, get its files from [GitHub Releases](https://github.com/Daedracore/golden-age-bedrock/releases).
 
 | File | Choose it if… |
