@@ -203,6 +203,37 @@
             }}
       ]}}
   ]},
+  "nether_classic_film": {
+    "type": "panel",
+    "size": ["100%", "100%"],
+    "controls": [
+      { "nether_film_state": {
+          "type": "panel",
+          "property_bag": { "#nether_frame_state": "" },
+          "bindings": [
+            { "binding_name": "#hud_title_text_string" },
+            { "binding_name": "#hud_title_text_string", "binding_name_override": "#nether_frame_state",
+              "binding_condition": "visibility_changed" },
+            { "binding_type": "view",
+              "source_property_name": "(not (#hud_title_text_string = #nether_frame_state) and ('%.2s' * #hud_title_text_string = '_n'))",
+              "target_property_name": "#visible" }
+          ]
+      }},
+      { "nether_film_image": {
+          "type": "image",
+          "texture": "textures/ui/nether_classic_white",
+          "size": ["100%", "100%"],
+          "keep_ratio": false,
+          "layer": 0,
+          "alpha": 0.05263,
+          "bindings": [
+            { "binding_type": "view", "source_control_name": "nether_film_state", "resolve_sibling_scope": true,
+              "source_property_name": "(#nether_frame_state = '_n1')",
+              "target_property_name": "#visible" }
+          ]
+      }}
+    ]
+  },
   "underwater_tint": {
     "type": "image",
     "texture": "textures/ui/underwater",

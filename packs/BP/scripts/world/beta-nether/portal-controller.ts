@@ -123,6 +123,7 @@ type Session = { contact: PortalContact; entry?: GridPoint; trip?: ActiveTrip };
 export function installBetaPortalController(
     transferPlayer: TransferPlayer,
     rememberPortal: (frame: PortalFrame) => void,
+    onIgnition: (frame: PortalFrame) => void = () => undefined,
 ) {
     const sessions = new Map<string, Session>();
     world.afterEvents.playerLeave.subscribe(({ playerId }) => { sessions.delete(playerId); });
@@ -180,7 +181,10 @@ export function installBetaPortalController(
             if (!player.isValid || player.dimension.id !== dimensionId) return;
             const endpoint = { ...frame, dimension: dimensionId };
             try {
-                if (lightPortal(dimension, endpoint)) rememberPortal(endpoint);
+                if (lightPortal(dimension, endpoint)) {
+                    rememberPortal(endpoint);
+                    onIgnition(endpoint);
+                }
             }
             catch (error) { console.warn("Goldenrock could not light the Beta portal: " + String(error)); }
         });

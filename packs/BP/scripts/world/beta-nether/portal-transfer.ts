@@ -26,6 +26,17 @@ export type WithPortalRegion = <T>(
     options?: PortalRegionOptions,
 ) => Promise<T>;
 
+export type PrepareNetherArrival = (
+    dimension: Dimension, stand: BlockPosition, stillInPortal: () => boolean,
+) => Promise<void>;
+type NetherProgress = (point: BlockPosition, radius: number) => number;
+
+function noticeWhileWaiting(player: Player, ready: () => boolean, text: () => string) {
+    const update = () => { if (ready()) player.onScreenDisplay.setActionBar(text()); };
+    update();
+    return system.runInterval(update, 15);
+}
+
 function blockAt(d: Dimension, p: BlockPosition) {
     try { return d.getBlock(p); }
     catch { return undefined; }
@@ -73,7 +84,22 @@ async function findSite(
     return undefined;
 }
 
-async function arrive(player: Player, d: Dimension, frame: PortalFrame, inOrigin: () => boolean) {
+async function arrive(player: Player, d: Dimension, frame: PortalFrame, inOrigin: () => boolean,
+    prepareArrival: PrepareNetherArrival, progress: NetherProgress,
+) {
+    if (!inOrigin()) return;
+    const landing = frame.dimension === BETA_NETHER ? safeStandingPoint(frame, (p) => blockAt(d, p)?.typeId) : undefined;
+    if (landing && progress(landing, 2) < 25) {
+        const status = () => {
+            const count = progress(landing, 2);
+            return count < 25 ? "Loading new Beta Nether terrain: " + count + "/25 chunks. First visit only." :
+                "Finishing the Beta Nether view... First visit only.";
+        };
+        const refresh = noticeWhileWaiting(player, inOrigin, status);
+        try { await prepareArrival(d, landing, inOrigin); }
+        catch (error: unknown) { console.warn("Goldenrock first Nether view: " + String(error)); }
+        finally { system.clearRun(refresh); }
+    }
     if (!inOrigin()) return;
     try {
         player.camera.fade({
@@ -102,7 +128,9 @@ function sameEndpoint(a: PortalFrame, b: PortalFrame) {
         a.origin.x === b.origin.x && a.origin.y === b.origin.y && a.origin.z === b.origin.z;
 }
 
-export function createBetaTransfer(withRegion: WithPortalRegion, catalog: ReturnType<typeof createPortalCatalog>): TransferPlayer {
+export function createBetaTransfer(withRegion: WithPortalRegion, catalog: ReturnType<typeof createPortalCatalog>,
+    prepareArrival: PrepareNetherArrival, progress: NetherProgress,
+): TransferPlayer {
     const links = createPortalStore(world, PORTAL_LINKS);
     // Serialize travel and construction; recheck contact after waiting.
     let tail: Promise<void> = Promise.resolve();
@@ -127,7 +155,7 @@ export function createBetaTransfer(withRegion: WithPortalRegion, catalog: Return
                     const outcome = await withRegion(frame.dimension, frame.origin, async (d) => {
                         const status = readPortalFrame(d, frame);
                         if (status !== "valid") return status;
-                        await arrive(player, d, frame, inOrigin);
+                        await arrive(player, d, frame, inOrigin, prepareArrival, progress);
                         return "arrived";
                     }, { existingOnly: true });
                     if (outcome === "arrived") return;
@@ -147,11 +175,17 @@ export function createBetaTransfer(withRegion: WithPortalRegion, catalog: Return
                 ? portalChunkBounds(target.near, INITIAL_NETHER_PORTAL_RADIUS)
                 : undefined;
             let uncovered = false;
-            const tryArea = (radius: 1 | 2, search: (site: FrameGeometry) => boolean) =>
-                withRegion(target.dimension, target.near, async (d) => {
+            const tryArea = async (radius: 1 | 2, search: (site: FrameGeometry) => boolean) => {
+                const total = (radius * 2 + 1) ** 2;
+                const initialStatus = () => target.dimension === BETA_NETHER ?
+                    "Loading new Beta Nether terrain: " + progress(target.near, radius) + "/" + total + " chunks. First visit only." :
+                    "Preparing the Beta Overworld...";
+                const loading = noticeWhileWaiting(player, inOrigin, initialStatus);
+                try { return await withRegion(target.dimension, target.near, async (d) => {
                     if (!inOrigin()) return true;
                     const status = radius === INITIAL_NETHER_PORTAL_RADIUS
                         ? "Finding a safe portal exit..." : "Checking nearby caverns for a safe exit...";
+                    system.clearRun(loading);
                     player.onScreenDisplay.setActionBar(status);
                     const refresh = system.runInterval(() => {
                         if (inOrigin()) player.onScreenDisplay.setActionBar(status);
@@ -165,9 +199,11 @@ export function createBetaTransfer(withRegion: WithPortalRegion, catalog: Return
                     if (!buildFrame(d, frame)) throw new Error("Portal site changed");
                     catalog.remember(frame);
                     links.connect(source, frame);
-                    await arrive(player, d, frame, inOrigin);
+                    await arrive(player, d, frame, inOrigin, prepareArrival, progress);
                     return true;
-                }, { radius });
+                }, { radius }); }
+                finally { system.clearRun(loading); }
+            };
             if (await tryArea(INITIAL_NETHER_PORTAL_RADIUS, (site) => {
                 if (!initial || portalSiteInside(site, initial)) return true;
                 uncovered = true;

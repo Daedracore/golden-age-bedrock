@@ -110,7 +110,7 @@ def main():
             needle = "    const manager = world.tickingAreaManager;"
             assert source.count(needle) == 1
             audit = (
-                '    if (radius === 2 && d.id === "goldenrock:beta_nether") {\n'
+                '    if (radius === 2 && ticks === PORTAL_LEASE_TICKS && d.id === "goldenrock:beta_nether") {\n'
                 '        const key = "goldenrock:test_portal_5x5_count";\n'
                 '        world.setDynamicProperty(key, Number(world.getDynamicProperty(key) ?? 0) + 1);\n'
                 '    }\n'

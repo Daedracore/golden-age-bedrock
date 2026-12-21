@@ -230,7 +230,7 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
     });
     if (expected.interrupt) await previewRapidPortalReentry(p, source, beta);
     const portalWaitStarted = system.currentTick;
-    await waitPreview(p, BETA_NETHER, expected.fringe ? 900 : 460);
+    await waitPreview(p, BETA_NETHER, 1200);
     if (expected.frontier) {
         log("NETHER FIRST ARRIVAL TICKS " + JSON.stringify({ mode: livePopulationMode, ticks: system.currentTick - portalWaitStarted }));
     }
@@ -933,4 +933,4 @@ register("grwalk", "nether_template", (test) => {
             test.fail(String(error));
         } finally { bootstrap = false; }
     })();
-}).structureName("grwalk:marker").maxTicks(5800);
+}).structureName("grwalk:marker").maxTicks(9000);

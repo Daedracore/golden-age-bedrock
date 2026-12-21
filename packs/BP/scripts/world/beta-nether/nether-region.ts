@@ -4,8 +4,8 @@ import { createBedrockNetherSink } from "./nether-bedrock-sink.js";
 import { NETHER_WRITE_PHASES, planNetherChunk, type NetherWritePlan } from "./nether-write-plan.js";
 import { NetherChunkPhaseWriter, type NetherWriteSlice } from "./nether-writer.js";
 import { BETA_NETHER, BETA_OVERWORLD } from "./portal-routing.js";
-import { chunkAt, chunkRing, withLiveNetherChunk, withWritableRegion, type ChunkPoint } from "./region-lease.js";
-import { type WithPortalRegion } from "./portal-transfer.js";
+import { chunkAt, chunkRing, withLiveNetherChunk, withNetherFirstView, withWritableRegion, type ChunkPoint } from "./region-lease.js";
+import { type PrepareNetherArrival, type WithPortalRegion } from "./portal-transfer.js";
 import { INITIAL_NETHER_PORTAL_RADIUS } from "./portal-landing.js";
 import { startSurvivalFrontier } from "./survival-frontier.js";
 import { nextStreamRequest } from "./stream-fairness.js";
@@ -76,9 +76,11 @@ function markBuilt(chunk: ChunkPoint) {
 async function generateRegion(
     d: Dimension, generator: BetaNetherGenerator, chunks: readonly ChunkPoint[], onBuilt: (raw: NetherChunk) => void,
     writeSlice?: NetherWriteSlice,
+    keepPlanning: () => boolean = () => true,
 ) {
     const plans: Array<{ chunk: ChunkPoint; write: NetherWritePlan; raw: NetherChunk }> = [];
     for (const chunk of chunks) {
+        if (!keepPlanning()) return;
         if (built(chunk)) continue;
         const steps = generator.generateSteps(chunk.x, chunk.z);
         let result = steps.next(), deadline = Date.now() + 4;
@@ -93,6 +95,7 @@ async function generateRegion(
         await system.waitTicks(1);
     }
 
+    if (!keepPlanning()) return;
     // Only rigid fills batch; the phase writer keeps gravel and lava ordered.
     const sink = createBedrockNetherSink(d, true);
     for (const phase of NETHER_WRITE_PHASES) {
@@ -289,5 +292,37 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
         }, LIVE_STREAM_POLL_TICKS);
     }
 
-    return { withRegion, startBackgroundStreaming };
+
+    const progress = (point: { x: number; z: number }, radius: number) =>
+        chunkRing(chunkAt(point), radius).filter(built).length;
+
+    const prepareArrival: PrepareNetherArrival = async (d, stand, stillInPortal) => {
+        const center = chunkAt(stand);
+        const ring = chunkRing(center, 2);
+        if (ring.every(built) || !stillInPortal()) return;
+        await withNetherFirstView(d, center, async () => {
+            await generateRegion(d, worldGenerator(), ring, enqueuePopulation, LIVE_STREAM_WRITE_SLICE, stillInPortal);
+            if (!population || !stillInPortal()) return;
+            const start = system.currentTick;
+            const rank = (chunk: ChunkPoint) => Math.hypot(chunk.x * 16 + 8 - stand.x, chunk.z * 16 + 8 - stand.z);
+            const owners = [...chunkRing(center, 1)].sort((a, b) => rank(a) - rank(b)).slice(0, 3);
+            for (const chunk of owners) {
+                if (!stillInPortal() || system.currentTick - start >= 30) break;
+                const key = populationKey(chunk), task = pendingPopulation.get(key);
+                if (!task) continue;
+                const plan = await population.plan(chunk);
+                if (!stillInPortal() || pendingPopulation.get(key) !== task) continue;
+                const visitors = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER).map((p) => p.location);
+                await applyNetherPopulation(d, plan, (p) => task.edits.has(editKey(p)) ||
+                    [stand, ...visitors].some((pos) => {
+                        const distance = Math.max(Math.abs(p.x + 0.5 - pos.x), Math.abs(p.z + 0.5 - pos.z));
+                        return p.kind === "spring" ? distance <= 4 && p.y >= pos.y - 2 :
+                            distance <= 2 && Math.abs(p.y - pos.y) <= 3;
+                    }));
+                if (pendingPopulation.get(key) === task) pendingPopulation.delete(key);
+            }
+        });
+    };
+
+    return { withRegion, startBackgroundStreaming, progress, prepareArrival };
 }

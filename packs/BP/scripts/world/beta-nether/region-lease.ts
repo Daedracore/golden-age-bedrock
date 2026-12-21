@@ -83,3 +83,8 @@ export async function withLiveNetherChunk(d: Dimension, center: ChunkPoint, use:
     const result = await tryWithWritableRegion(d, center, 0, LIVE_LEASE_TICKS, use);
     return result.ready;
 }
+
+export async function withNetherFirstView(d: Dimension, center: ChunkPoint, use: () => Promise<void>) {
+    const result = await tryWithWritableRegion(d, center, 2, LIVE_LEASE_TICKS, use);
+    return result.ready;
+}
