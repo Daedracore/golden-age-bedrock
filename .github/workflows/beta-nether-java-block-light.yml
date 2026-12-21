@@ -1,0 +1,29 @@
+name: Inspect original Beta Nether block-light interface
+on:
+  push:
+    branches: [research/beta-nether-java-block-light]
+permissions:
+  contents: read
+jobs:
+  original-client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Measure original client rendering tables
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          src=research/beta-nether-reference
+          python3 "$src/get_reference_client.py" "$tmp/beta.jar"
+          javac -cp "$tmp/beta.jar" -d "$tmp" "$src/NetherLightReference.java"
+          java -Xmx512m -cp "$tmp:$tmp/beta.jar" NetherLightReference
+          javap -p -cp "$tmp/beta.jar" fd xa qn
+          javap -c -p -cp "$tmp/beta.jar" fd > "$tmp/world-api.txt"
+          grep -A20 -B2 -E 'public (boolean|int) [a-z]+\(int, int, int, int\);|public int [a-z]+\(int, int, int\);|public int [a-z]+\([a-z]+, int, int, int\);' "$tmp/world-api.txt" | head -n 360 || true
