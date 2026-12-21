@@ -13,7 +13,7 @@ const ID='goldenrock:beta_live', SEED='grlive:seed', RETURN='grlive:return', AUT
 const START_MODE='grlive:start-mode', START_CHUNK='grlive:start-chunk';
 const dryGround=new Set(['grass_block','dirt','stone','sand','gravel','sandstone'].map(x=>'minecraft:'+x));
 const GARGAMEL='-1623774494', STARTER_RADIUS=3, START_RADIUS=3, WARM_TICKS=620, WARM_BUDGET=10;
-const WAIT_TEXT='Please wait while your beta world loads...';
+const WAIT_TEXT='Be patient! This only happens the first time entering your world';
 const names={
   1:'stone',2:'grass_block',3:'dirt',7:'bedrock',9:'water',10:'lava',
   12:'sand',13:'gravel',14:'gold_ore',15:'iron_ore',16:'coal_ore',17:'oak_log',18:'oak_leaves',21:'lapis_ore',24:'sandstone',56:'diamond_ore',73:'redstone_ore',79:'ice',130:'birch_log',131:'birch_leaves',132:'spruce_log',133:'spruce_leaves',134:'ga:granite',135:'ga:diorite'
@@ -952,10 +952,9 @@ async function enter(p,input,fresh=false) {
   const d=world.getDimension(ID);
   const from={...p.location,dimension:p.dimension.id};
   let showing=false, timer, refresh;
-  let progressLabel='Preparing spawn';
   const renderProgress=()=>{
     if(p.isValid&&p.dimension.id===from.dimension){
-      try{p.onScreenDisplay.setActionBar(WAIT_TEXT+' §7'+progressLabel);}catch{}
+      try{p.onScreenDisplay.setActionBar(WAIT_TEXT);}catch{}
     }
   };
   const begin=()=>{
@@ -963,17 +962,16 @@ async function enter(p,input,fresh=false) {
     showing=true;
     renderProgress();
     refresh=system.runInterval(renderProgress,10);
-    try{p.onScreenDisplay.setTitle('Goldenrock',{subtitle:WAIT_TEXT,fadeInDuration:0,stayDuration:1800,fadeOutDuration:0});}catch{}
   };
   bootstrap=true;
   try {
-    if(seed===GARGAMEL||typeof world.getDynamicProperty(AUTO)==='string')timer=system.runTimeout(begin,24);
-    else begin();
+    if(p.getDynamicProperty(ARRIVED)!==true){
+      if(seed===GARGAMEL||typeof world.getDynamicProperty(AUTO)==='string')timer=system.runTimeout(begin,24);
+      else begin();
+    }
     const center=await chooseStartChunk(seed);
     const arrive=async(landing,warm)=>{
       if(!p.isValid||p.dimension.id!==from.dimension)return false;
-      progressLabel='Entering Beta';
-      if(showing)renderProgress();
       p.setDynamicProperty(RETURN,JSON.stringify(from));
       if(warm.guarded){
         try{p.camera.fade({fadeColor:{red:0,green:0,blue:0},fadeTime:{fadeInTime:.2,holdTime:1.8,fadeOutTime:.25}});}catch{}
@@ -988,18 +986,12 @@ async function enter(p,input,fresh=false) {
       return true;
     };
     if(guardedReveal&&startupSkylineEnabled&&seed!==GARGAMEL&&(fresh||typeof world.getDynamicProperty(AUTO)==='string')){
-      await revealWithTerrain(d,p,center,arrive,(ready,total)=>{
-        progressLabel='Landscape '+ready+' / '+total+' chunks';
-        if(showing)renderProgress();
-      });
+      await revealWithTerrain(d,p,center,arrive,()=>{});
       return;
     }
     if(startupSkylineEnabled&&fresh&&seed!==GARGAMEL){
       try{
-        const joined=await frontWarmProbe(d,center,true,arrive,(core,front)=>{
-          progressLabel='Spawn '+core+'/25 · Horizon '+Math.min(13,front)+'/13';
-          if(showing)renderProgress();
-        });
+        const joined=await frontWarmProbe(d,center,true,arrive,()=>{});
         if(joined||!p.isValid||p.dimension.id!==from.dimension)return;
       }catch(e){
         log('Skyline startup falling back: '+e);
@@ -1008,10 +1000,7 @@ async function enter(p,input,fresh=false) {
     }
     await holdStartArea(d,center,async(radius)=>{
       const {x,z}=center;
-      const warm=await warmLanding(d,center,radius,(count,total)=>{
-        progressLabel=count+' / '+total+' chunks';
-        if(showing)renderProgress();
-      });
+      const warm=await warmLanding(d,center,radius,()=>{});
       const landing=(x===0&&z===0?landingForSeed(d,seed):scanLanding(d,x,z))??oceanLanding(d,center);
       if(!landing)throw Error('No safe Beta landing was found.');
       await arrive(landing,warm);
@@ -1021,7 +1010,6 @@ async function enter(p,input,fresh=false) {
     if(refresh!==undefined)system.clearRun(refresh);
     if(showing&&p.isValid){
       try{p.onScreenDisplay.setActionBar(' ');}catch{}
-      try{p.onScreenDisplay.setTitle('',{fadeInDuration:0,stayDuration:0,fadeOutDuration:0});}catch{}
     }
     bootstrap=false;
   }

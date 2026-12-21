@@ -1,0 +1,28 @@
+name: First Beta arrival copy check
+on:
+  push:
+    branches: [research/beta-first-arrival-copy]
+permissions:
+  contents: read
+jobs:
+  arrival-copy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --check packs/BP/scripts/world/terrain/runtime.js
+      - name: Verify one eligible message and no duplicate title
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          code = Path("packs/BP/scripts/world/terrain/runtime.js").read_text()
+          enter = code.split("async function enter(", 1)[1].split("function exit(", 1)[0]
+          assert code.count("Be patient! This only happens the first time entering your world") == 1
+          assert enter.count("setActionBar(WAIT_TEXT)") == 1
+          assert "setTitle" not in enter
+          assert "getDynamicProperty(ARRIVED)!==true" in enter
+          PY
