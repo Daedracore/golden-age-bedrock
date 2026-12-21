@@ -956,7 +956,7 @@ async function enter(p,input,fresh=false) {
   let progressLabel='Preparing spawn';
   const renderProgress=()=>{
     if(p.isValid&&p.dimension.id===from.dimension){
-      try{p.onScreenDisplay.setActionBar(progressLabel+(firstVisit?' · First visit only':''));}catch{}
+      try{p.onScreenDisplay.setActionBar(firstVisit?WAIT_TEXT+' '+progressLabel+' · First visit only':progressLabel);}catch{}
     }
   };
   const begin=()=>{
@@ -964,7 +964,6 @@ async function enter(p,input,fresh=false) {
     showing=true;
     renderProgress();
     refresh=system.runInterval(renderProgress,10);
-    if(firstVisit)try{p.onScreenDisplay.setTitle(' ',{subtitle:WAIT_TEXT,fadeInDuration:0,stayDuration:1800,fadeOutDuration:0});}catch{}
   };
   bootstrap=true;
   try {
@@ -1022,7 +1021,6 @@ async function enter(p,input,fresh=false) {
     if(refresh!==undefined)system.clearRun(refresh);
     if(showing&&p.isValid){
       try{p.onScreenDisplay.setActionBar(' ');}catch{}
-      if(firstVisit)try{p.onScreenDisplay.setTitle('',{fadeInDuration:0,stayDuration:0,fadeOutDuration:0});}catch{}
     }
     bootstrap=false;
   }
