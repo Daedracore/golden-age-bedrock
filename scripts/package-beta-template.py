@@ -8,7 +8,7 @@ import shutil
 import struct
 from zipfile import ZipFile, ZIP_DEFLATED
 from uuid import UUID, uuid5
-from nether_preview_packaging import PREVIEW_LABEL, preview_enabled
+from nether_preview_packaging import PREVIEW_LABEL, preview_enabled, release_version, RETAIL_IDS
 
 
 def nbt_name(value):
@@ -64,12 +64,17 @@ def package(addon,ready,destination,preview=False):
     destination.mkdir(exist_ok=True,parents=True)
     assets={}
     versions=[]
+    retail=release_version()
     with ZipFile(addon) as outer:
         for kind,scope in (("BP","behavior"),("RP","resource")):
             with ZipFile(BytesIO(outer.read(f"Golden-Age-{kind}.mcpack"))) as pack:
                 assert pack.testzip() is None
                 header=json.loads(pack.read("manifest.json"))["header"]
                 versions.append(header["version"])
+                if retail:
+                    assert header["uuid"] == RETAIL_IDS[kind]
+                    assert header["version"] == retail[1]
+                    assert header["name"] == f"Goldenrock {retail[0]} {kind}"
                 assets[f"world_{scope}_packs.json"]=json.dumps([
                     {"pack_id":header["uuid"],"version":header["version"]},
                 ]).encode()
@@ -77,7 +82,7 @@ def package(addon,ready,destination,preview=False):
                     assets[f"{scope}_packs/{kind}/{entry}"]=pack.read(entry)
     version=versions[0]
     assert versions[1]==version
-    label=".".join(map(str,version))
+    label=retail[0] if retail else ".".join(map(str,version))
     is_nether_preview=preview_enabled()
     if is_nether_preview:
         # Prevent accidentally repackaging a retail addon under a preview label.
@@ -85,8 +90,8 @@ def package(addon,ready,destination,preview=False):
             assert PREVIEW_LABEL in json.loads(assets[entry])["header"]["name"]
     suffix="-Nether-Preview" if is_nether_preview else ""
     base=f"Goldenrock-{label}{suffix}"
-    template_version=[version[0],version[1],max(version[2],1)]
-    template_label=".".join(map(str,template_version))
+    template_version=version if retail else [version[0],version[1],max(version[2],1)]
+    template_label=retail[0] if retail else ".".join(map(str,template_version))
     title=(f"Goldenrock {template_label} - {PREVIEW_LABEL}" if is_nether_preview
            else f"Goldenrock {template_label} - New World")
     # Windows can reject a newer version of a template sharing the same import UUID.
@@ -129,9 +134,15 @@ def package(addon,ready,destination,preview=False):
         print(path)
         return
     # Keep the prebuilt world as a separate fallback, never as the setup template.
+    if retail:
+        with ZipFile(ready) as world:
+            assert "db/CURRENT" in world.namelist(), "Release must include a real saved world"
+            for entry,data in assets.items():
+                assert world.read(entry)==data, f"Stale world pack asset: {entry}"
+    ready_title=f"Goldenrock {label} - {'Ready World' if retail else 'Prebuilt'}"
     with ZipFile(ready) as world, ZipFile(destination/f"{base}-Prebuilt.mcworld","w",ZIP_DEFLATED) as out:
-        out.writestr("level.dat",patch_metadata(world.read("level.dat"),f"Goldenrock {label} - Prebuilt",False))
-        out.writestr("levelname.txt",f"Goldenrock {label} - Prebuilt")
+        out.writestr("level.dat",patch_metadata(world.read("level.dat"),ready_title,False))
+        out.writestr("levelname.txt",ready_title)
         for name in world.namelist():
             if name.startswith("db/") or name=="world_icon.jpeg":
                 out.writestr(name,world.read(name))

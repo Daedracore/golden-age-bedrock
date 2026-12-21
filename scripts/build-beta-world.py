@@ -2,11 +2,11 @@
 from pathlib import Path
 from queue import Empty, Queue
 from threading import Thread
-from urllib.request import Request, urlopen
 from zipfile import ZipFile, ZIP_DEFLATED
+from bds_download import download_bds_layer
+from nether_preview_packaging import release_version
 from world_version import enable_test_settings
 from terrain_walk_check import late_join_probe_assets, walk_probe_assets
-import hashlib
 import json
 import os
 import re
@@ -75,16 +75,8 @@ def get_bds(work):
         return run_dir
     # This pinned amd64 image layer carries the exact Bedrock server and stock assets.
     # Verify its content-address before unpacking; never ship the server with the world.
-    scope = "https://auth.docker.io/token?service=registry.docker.io&scope=repository:mbentley/minecraft:pull"
-    with urlopen(scope, timeout=25) as reply:
-        token = json.load(reply)["token"]
-    blob = f"https://registry-1.docker.io/v2/mbentley/minecraft/blobs/sha256:{LAYER}"
     tar = work / "bds-layer.tar.gz"
-    with urlopen(Request(blob, headers={"Authorization": f"Bearer {token}"}), timeout=90) as reply, tar.open("wb") as out:
-        shutil.copyfileobj(reply, out)
-    with tar.open("rb") as f:
-        if hashlib.file_digest(f, "sha256").hexdigest()!=LAYER:
-            raise RuntimeError("Bedrock server download checksum mismatch.")
+    download_bds_layer(LAYER, tar)
     with tarfile.open(tar) as source:
         source.extractall(work, members=(m for m in source if m.name.startswith("opt/minecraft/")), filter="data")
     return work / "opt/minecraft"
@@ -227,14 +219,16 @@ def main():
     radius = int(os.getenv("WORLD_RADIUS", "24"))
     if not 2 <= radius <= 24:
         raise ValueError("WORLD_RADIUS must be between 2 and 24")
-    name = "Golden Age Beta Terrain"
+    release = release_version()
+    name = f"Goldenrock {release[0]} - Ready World" if release else "Golden Age Beta Terrain"
     with tempfile.TemporaryDirectory(prefix="goldenrock-world-") as tmp:
         run = get_bds(Path(tmp))
         config = (f"level-name=GoldenrockBake\nlevel-seed={seed}\nallow-cheats=true\nonline-mode=false\n"
                   "server-port=19420\nserver-portv6=19421\ncontent-log-file-enabled=true\n"
                   "emit-server-telemetry=false\nview-distance=24\n")
         (run/"server.properties").write_text(config)
-        for site, command, expected in (
+        # Retail candidates run the exact-package portal suite separately.
+        for site, command, expected in (() if release else (
             ("GoldenrockMountain", "scriptevent grlive:mountainprobe", "MOUNTAIN PASS"),
             ("GoldenrockMountainFaces", "scriptevent grlive:mountainprobe faces", "MOUNTAIN PASS"),
             ("GoldenrockWarmGargamel", "scriptevent grlive:warmprobe gargamel", "WARM PASS"),
@@ -252,7 +246,7 @@ def main():
             ("GoldenrockWriterVein", "scriptevent grlive:writerbench cached-uniform-vein-reused", "WRITER BENCH"),
             ("GoldenrockWriterVeinAgain", "scriptevent grlive:writerbench cached-uniform-vein-reused", "WRITER BENCH"),
             ("GoldenrockWriterUniformAgain", "scriptevent grlive:writerbench cached-uniform-reused", "WRITER BENCH"),
-        ):
+        )):
             probe_world = run/"worlds"/site
             probe_world.mkdir(parents=True)
             (probe_world/"level.dat").write_bytes(metadata(seed,site))
@@ -264,7 +258,7 @@ def main():
                     script.write("\n" + fixture.read_text(encoding="utf8"))
             (run/"server.properties").write_text(config.replace("GoldenrockBake",site))
             bds(run,[(command,expected)],match=True)
-        if os.getenv("WORLD_RADIUS") == "3":
+        if not release and os.getenv("WORLD_RADIUS") == "3":
             for mode in ("phased","faces","profile"):
                 if mode=="profile" and os.getenv("GOLDENROCK_LEGACY_PROFILE_WALK")!="1":
                     continue
@@ -292,7 +286,7 @@ def main():
                         print("PROFILE UNAVAILABLE: server did not export a CPU profile",flush=True)
                 else:
                     bds(run,[(start_walk,"WALK COVERAGE")],match=True)
-        if os.getenv("GOLDENROCK_LONG_WALK")=="1":
+        if not release and os.getenv("GOLDENROCK_LONG_WALK")=="1":
             queue_world=run/"worlds"/"GoldenrockQueueProbe"
             queue_world.mkdir(parents=True)
             (queue_world/"level.dat").write_bytes(metadata(seed,"Goldenrock Queue Probe"))
@@ -350,7 +344,7 @@ def main():
                 if (camera_ticket,split_pop)==walk_modes[-1]:
                     bds(run,[("scriptevent grlive:replaycontrol on","REPLAY CONTROL ENABLED"),
                              (start,"WALK COVERAGE")],match=True)
-        if os.getenv("GOLDENROCK_LONG_WALK")=="1":
+        if not release and os.getenv("GOLDENROCK_LONG_WALK")=="1":
             label="GoldenrockLateJoin"
             multiplayer=run/"worlds"/label
             multiplayer.mkdir(parents=True)
