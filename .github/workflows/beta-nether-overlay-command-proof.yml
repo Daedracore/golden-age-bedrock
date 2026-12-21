@@ -37,7 +37,7 @@ jobs:
       - name: Build just the seed-neutral template
         run: |
           # Give this independent acceptance pipeline its own version range.
-          GITHUB_RUN_NUMBER="$((440 + GITHUB_RUN_NUMBER))" npm run build:addon
+          GITHUB_RUN_NUMBER="$((446 + GITHUB_RUN_NUMBER))" npm run build:addon
           python3 - <<'PY'
           import runpy
           import sys
@@ -65,3 +65,11 @@ jobs:
           assert [next(iter(item.values()))['alpha'] for item in panels] == [0.05263,0.08,0.105,0.145,0.245]
           PY
       - run: python3 tests/bedrock/beta-nether-preview-round-trip.py
+      - name: Stage exact Warm preview
+        if: matrix.seed == '1024'
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldenrock-nether-warm-default
+          path: build/releases/*-Nether-Preview.mctemplate
+          if-no-files-found: error
+          retention-days: 7

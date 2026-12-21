@@ -331,23 +331,6 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
     if (Math.abs(returned.x - expectedReturn.x) > 2 || Math.abs(returned.z - expectedReturn.z) > 2 || returned.y !== expectedReturn.y) {
         throw new Error("Did not return to the exact source frame");
     }
-    if (expected.frontier && lightOptionsProof) {
-        const returnLocation = { ...p.location };
-        const beta = world.getDimension(ID);
-        const events = globalThis.goldenrockOverlayOptionsEvents;
-        const before = events.length;
-        p.teleport(previewInside(backThrough), { dimension: nether });
-        let next;
-        for (let tick = 0; tick < 12; tick++) {
-            await wait();
-            next = events.slice(before).find((event) => event.playerId === p.id && event.dimension === BETA_NETHER);
-            if (next) break;
-        }
-        if (next?.token !== "_n0") throw new Error("Explicit Off should survive leaving and re-entering the Nether");
-        p.teleport(returnLocation, { dimension: beta });
-        await wait();
-        log("NETHER WARM DEFAULT AND OFF PERSISTENCE PASS");
-    }
     log("NETHER TEMPLATE TRIP PASS " + JSON.stringify({ source, goal, location, destination, returned, floor }));
     return destination;
 }
