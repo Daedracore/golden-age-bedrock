@@ -144,6 +144,21 @@ def main():
                 assert compiled.count(enable) == 1
                 compiled = compiled.replace(enable, "createBedrockNetherSink(d)")
             streamer.write_text(compiled)
+        phase_variant = os.environ.get("GOLDENROCK_NETHER_EMPTY_PHASES", "baseline")
+        assert phase_variant in {"baseline", "skip_empty"}
+        if os.environ.get("GOLDENROCK_NETHER_EMPTY_PHASES"):
+            streamer = bp / "scripts/world/beta-nether/nether-region.js"
+            compiled = streamer.read_text()
+            boundary = "                onBuilt(raw);\n            }\n            await system.waitTicks(1);"
+            assert compiled.count(boundary) == 1
+            trace = """
+            if (writeSlice && write.phases[phase].length === 0)
+                globalThis.goldenrockLiveBudgetTrace?.("emptyPhase:" + phase);
+"""
+            wait = "if (!writeSlice || write.phases[phase].length !== 0) " if phase_variant == "skip_empty" else ""
+            compiled = compiled.replace(boundary, boundary.replace(
+                "\n            await", trace + "            " + wait + "await"))
+            streamer.write_text(compiled)
         if os.environ.get("GOLDENROCK_NETHER_LIVE_TRACE") == "1":
             streamer = bp / "scripts/world/beta-nether/nether-region.js"
             compiled = streamer.read_text()
