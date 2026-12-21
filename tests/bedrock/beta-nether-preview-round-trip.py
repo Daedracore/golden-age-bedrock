@@ -153,7 +153,7 @@ def main():
                 ("            }).finally(() => { populating = false; });", "            }).finally(() => { globalThis.goldenrockLiveBudgetTrace?.(\"decorationDone\"); populating = false; });"),
                 ("            lastServed = player.id;", "            lastServed = player.id;\n            globalThis.goldenrockLiveBudgetTrace?.(\"terrainSelected\");"),
                 ("() => generateRegion(d, worldGenerator(), [next], enqueuePopulation, LIVE_STREAM_WRITE_SLICE)", "() => { globalThis.goldenrockLiveBudgetTrace?.(\"terrainWritable\"); return generateRegion(d, worldGenerator(), [next], enqueuePopulation, LIVE_STREAM_WRITE_SLICE); }"),
-                ("                if (placed) retryAt.delete(populationKey(next));", "                globalThis.goldenrockLiveBudgetTrace?.(\"terrainResult\");\n                if (placed) retryAt.delete(populationKey(next));"),
+                ("                if (placed)\n                    retryAt.delete(populationKey(next));", "                globalThis.goldenrockLiveBudgetTrace?.(\"terrainResult\");\n                if (placed)\n                    retryAt.delete(populationKey(next));"),
                 ("                console.warn(\"Goldenrock Nether stream: \" + String(error));", "                globalThis.goldenrockLiveBudgetTrace?.(\"terrainError\");\n                console.warn(\"Goldenrock Nether stream: \" + String(error));"),
             ):
                 assert compiled.count(old) == 1, old
