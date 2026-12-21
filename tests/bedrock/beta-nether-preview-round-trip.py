@@ -78,8 +78,8 @@ def main():
             runtime.write("\nconst portalFringeFixture = " + json.dumps(portal_fringe) + ";\n")
             runtime.write((HERE / "beta-nether-preview-round-trip.js").read_text())
         footprint = os.environ.get("GOLDENROCK_NETHER_VIEW_FOOTPRINT", "control")
-        assert footprint in {"control", "exit_ring"}
-        if footprint == "exit_ring":
+        assert footprint in {"control", "exit_ring", "exit_lit"}
+        if footprint != "control":
             region = bp / "scripts/world/beta-nether/nether-region.js"
             compiled = region.read_text()
             service = "    return { withRegion, startBackgroundStreaming };"
@@ -92,6 +92,40 @@ def main():
             generateRegion(d, worldGenerator(), chunkRing(center, 1), enqueuePopulation, LIVE_STREAM_WRITE_SLICE));
     };
 """
+            if footprint == "exit_lit":
+                hook = """    globalThis.goldenrockWarmArrivalRing = async (d, stand, stillWaiting) => {
+        delete globalThis.goldenrockWarmArrivalRing;
+        const center = chunkAt(stand);
+        const ring = chunkRing(center, 1);
+        const start = system.currentTick;
+        await withWritableRegion(d, center, 1, async () => {
+            await generateRegion(d, worldGenerator(), ring, enqueuePopulation, LIVE_STREAM_WRITE_SLICE);
+            if (!population || !stillWaiting()) return;
+            const planAt = system.currentTick;
+            const priority = (chunk) => Math.hypot(chunk.x * 16 + 8 - stand.x, chunk.z * 16 + 8 - stand.z);
+            const owners = [...ring].sort((a, b) => priority(a) - priority(b)).slice(0, 3);
+            let completed = 0;
+            const distance = (p, pos) => Math.max(Math.abs(p.x + 0.5 - pos.x), Math.abs(p.z + 0.5 - pos.z));
+            for (const chunk of owners) {
+                if (!stillWaiting() || system.currentTick - planAt >= 30) break;
+                const key = populationKey(chunk);
+                const task = pendingPopulation.get(key);
+                if (!task) continue;
+                const plan = await population.plan(chunk);
+                if (!stillWaiting() || pendingPopulation.get(key) !== task) continue;
+                const avoid = (p, pos) => p.kind === "spring" ? distance(p, pos) <= 4 && p.y >= pos.y - 2 :
+                    distance(p, pos) <= 2 && Math.abs(p.y - pos.y) <= 3;
+                await applyNetherPopulation(d, plan, (p) => task.edits.has(editKey(p)) || avoid(p, stand) ||
+                    world.getAllPlayers().some((visitor) => visitor.dimension.id === BETA_NETHER && avoid(p, visitor.location)));
+                if (pendingPopulation.get(key) === task) pendingPopulation.delete(key);
+                completed++;
+            }
+            console.warn("NETHER ARRIVAL POPULATION PROBE " + JSON.stringify({
+                roofTicks: planAt - start, decorationTicks: system.currentTick - planAt, completed
+            }));
+        });
+    };
+"""
             region.write_text(compiled.replace(service, hook + service))
             portal = bp / "scripts/world/beta-nether/portal-transfer.js"
             compiled = portal.read_text()
@@ -102,7 +136,7 @@ def main():
             assert compiled.count(fade) == 1
             warm = """    if (d.id === BETA_NETHER && globalThis.goldenrockWarmArrivalRing) {
         const preflight = safeStandingPoint(frame, (p) => blockAt(d, p)?.typeId);
-        if (preflight) await globalThis.goldenrockWarmArrivalRing(d, preflight);
+        if (preflight) await globalThis.goldenrockWarmArrivalRing(d, preflight, inOrigin);
         if (!inOrigin()) return;
     }
 """
