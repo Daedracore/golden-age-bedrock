@@ -144,6 +144,18 @@ def main():
                 assert compiled.count(enable) == 1
                 compiled = compiled.replace(enable, "createBedrockNetherSink(d)")
             streamer.write_text(compiled)
+        balanced_variant = os.environ.get("GOLDENROCK_NETHER_BALANCED_VARIANT", "exact")
+        assert balanced_variant in {"exact", "control"}
+        if balanced_variant == "control":
+            streamer = bp / "scripts/world/beta-nether/nether-region.js"
+            compiled = streamer.read_text()
+            for original, control in (
+                ("const LIVE_STREAM_POLL_TICKS = 2;", "const LIVE_STREAM_POLL_TICKS = 5;"),
+                ("pendingPortalRegions > 0 || reserved > 1", "pendingPortalRegions > 0 || reserved > 0"),
+            ):
+                assert compiled.count(original) == 1, original
+                compiled = compiled.replace(original, control)
+            streamer.write_text(compiled)
         if os.environ.get("GOLDENROCK_NETHER_LIVE_TRACE") == "1":
             streamer = bp / "scripts/world/beta-nether/nether-region.js"
             compiled = streamer.read_text()
