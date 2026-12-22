@@ -69,14 +69,23 @@ describe("Beta Water Screen Tint - resource pack contract", () => {
         );
     });
 
-    it("hides both pack sentinels from the title frame, and clears the tint with a real, distinct string", () => {
+    it("hides private HUD titles and clears the tint with a real, distinct string", () => {
         // The armor icons share this channel, so both sentinels have to stay invisible.
-        const condition = hud["hud_title_text/title_frame"].bindings[1].source_property_name;
+        const bindings = hud.hud_title_text.bindings;
+        assert.ok(bindings.some((binding: { binding_name?: string; binding_type?: string }) =>
+            binding.binding_name === "#hud_title_text_string" && binding.binding_type === "global"
+        ), "the title factory needs access to the engine title string");
+        const visibility = bindings.find((binding: { target_property_name?: string }) =>
+            binding.target_property_name === "#visible"
+        );
+        assert.ok(visibility, "hide the full title instance, including the background");
+        const condition = visibility.source_property_name;
         assert.ok(
             condition.includes(`'${UNDERWATER_SENTINEL}'`),
             "the tint sentinel must not be rendered as a title"
         );
         assert.ok(condition.includes("'_a'"), "the armor sentinel must stay hidden too");
+        assert.ok(condition.includes("'_n'"), "the Nether film sentinel must stay hidden too");
 
         // An empty title stops drawing but leaves #hud_title_text_string holding the old sentinel,
         // which is what kept the tint on screen until some other title overwrote the channel.

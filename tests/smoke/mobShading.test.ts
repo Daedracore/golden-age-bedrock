@@ -118,10 +118,9 @@ describe("Beta Mob Shading - resource pack contract", () => {
         }
     });
 
-    it("shades the player with UI paperdoll protection and disables on-fire overlay", () => {
+    it("uses the stock first-person player and preserves shading on the other views", () => {
         const shipped = controllers();
         const requiredControllers = [
-            "controller.render.player.first_person",
             "controller.render.player.third_person",
             "controller.render.player.first_person_spectator",
             "controller.render.player.third_person_spectator",
@@ -131,6 +130,9 @@ describe("Beta Mob Shading - resource pack contract", () => {
         for (const id of requiredControllers) {
             assert.ok(shipped[id], `missing player render controller: ${id}`);
         }
+
+        assert.equal(shipped["controller.render.player.first_person"], undefined,
+            "replacing the stock first-person controller hides the bare hand on iPhone");
 
         const thirdPerson = shipped["controller.render.player.third_person"];
         assert.ok(
