@@ -11,7 +11,11 @@ import { startSurvivalFrontier } from "./survival-frontier.js";
 import { nextStreamRequest } from "./stream-fairness.js";
 import { applyNetherPopulation, NetherPopulationPlanner } from "./nether-population-bridge.js";
 
-const POPULATION_RADIUS = 3;
+const POPULATION_RADIUS = 4;
+const ARRIVAL_DECORATION_TICKS = 45;
+const ARRIVAL_DECORATION_OWNERS = 6;
+const ARRIVAL_SPRINGS = 6;
+const POPULATION_POLL_TICKS = 3;
 const STREAM_RADIUS = 5;
 const LIVE_STREAM_POLL_TICKS = 5;
 const LIVE_STREAM_RETRY_TICKS = 60;
@@ -48,6 +52,10 @@ function streamPriority(x: number, z: number, heading: { x: number; z: number },
     if (!movement || Math.max(Math.abs(x), Math.abs(z)) <= 1) return radial;
     const forward = Math.max(0, x * movement.x + z * movement.z);
     return 100 + 6 * distance - 5.4 * forward * forward;
+}
+
+function nearChunkPriority(chunk: ChunkPoint, point: { x: number; z: number }) {
+    return (chunk.x * 16 + 8 - point.x) ** 2 + (chunk.z * 16 + 8 - point.z) ** 2;
 }
 
 function chunkSlot({ x, z }: ChunkPoint) {
@@ -185,10 +193,21 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
             const players = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER);
             if (players.length === 0) return;
             const tick = system.currentTick;
-            const entry = [...pendingPopulation].find(([, { chunk, retryAt }]) => retryAt <= tick && players.some((p) => {
-                const center = chunkAt(p.location);
-                return Math.max(Math.abs(center.x - chunk.x), Math.abs(center.z - chunk.z)) <= POPULATION_RADIUS;
-            }));
+            const observers = players.map((player) => ({ pos: player.location, direction: player.getViewDirection() }));
+            let entry: [string, PendingDecoration] | undefined;
+            let nearest = Infinity;
+            for (const candidate of pendingPopulation) {
+                const { chunk, retryAt } = candidate[1];
+                if (retryAt > tick) continue;
+                for (const { pos, direction } of observers) {
+                    const center = chunkAt(pos);
+                    if (Math.max(Math.abs(center.x - chunk.x), Math.abs(center.z - chunk.z)) > POPULATION_RADIUS) continue;
+                    const priority = nearChunkPriority(chunk, { x: pos.x + direction.x * 12, z: pos.z + direction.z * 12 });
+                    if (priority >= nearest) continue;
+                    nearest = priority;
+                    entry = candidate;
+                }
+            }
             if (!entry) return;
             const [key, task] = entry;
             const { chunk, edits } = task;
@@ -221,7 +240,7 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
                 console.warn("Goldenrock Nether population: " + String(error));
                 defer();
             }).finally(() => { populating = false; });
-        }, 10);
+        }, POPULATION_POLL_TICKS);
         let lastServed: string | undefined;
         const retryAt = new Map<string, number>();
         const backOff = (tile: ChunkPoint) => {
@@ -296,6 +315,18 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
     const progress = (point: { x: number; z: number }, radius: number) =>
         chunkRing(chunkAt(point), radius).filter(built).length;
 
+    function warmPopulation(point: { x: number; z: number }) {
+        const planner = population;
+        if (!planner) return;
+        const owners = chunkRing(chunkAt(point), 1).filter((chunk) => pendingPopulation.has(populationKey(chunk)));
+        owners.sort((a, b) => nearChunkPriority(a, point) - nearChunkPriority(b, point));
+        for (const chunk of owners.slice(0, 2)) {
+            void planner.plan(chunk).catch((error: unknown) => {
+                console.warn("Goldenrock Beta Nether ignition decoration: " + String(error));
+            });
+        }
+    }
+
     const prepareArrival: PrepareNetherArrival = async (d, stand, stillInPortal, reveal) => {
         const center = chunkAt(stand);
         const ring = chunkRing(center, 2);
@@ -308,26 +339,48 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
                 return;
             }
             const start = system.currentTick;
-            const rank = (chunk: ChunkPoint) => Math.hypot(chunk.x * 16 + 8 - stand.x, chunk.z * 16 + 8 - stand.z);
-            const owners = [...chunkRing(center, 1)].sort((a, b) => rank(a) - rank(b)).slice(0, 3);
-            for (const chunk of owners) {
-                if (!stillInPortal() || system.currentTick - start >= 30) break;
-                const key = populationKey(chunk), task = pendingPopulation.get(key);
-                if (!task) continue;
-                const plan = await population.plan(chunk);
-                if (!stillInPortal() || pendingPopulation.get(key) !== task) continue;
-                const visitors = world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER).map((p) => p.location);
-                await applyNetherPopulation(d, plan, (p) => task.edits.has(editKey(p)) ||
-                    [stand, ...visitors].some((pos) => {
-                        const distance = Math.max(Math.abs(p.x + 0.5 - pos.x), Math.abs(p.z + 0.5 - pos.z));
-                        return p.kind === "spring" ? distance <= 4 && p.y >= pos.y - 2 :
-                            distance <= 2 && Math.abs(p.y - pos.y) <= 3;
-                    }));
+            const visitors = () => world.getAllPlayers().filter((p) => p.dimension.id === BETA_NETHER).map((p) => p.location);
+            const clearances = (positions: ReturnType<typeof visitors>) => (p: { x: number; y: number; z: number; kind: string }) =>
+                [stand, ...positions].some((pos) => {
+                    const distance = Math.max(Math.abs(p.x + 0.5 - pos.x), Math.abs(p.z + 0.5 - pos.z));
+                    return p.kind === "spring" ? distance <= 4 && p.y >= pos.y - 2 :
+                        distance <= 2 && Math.abs(p.y - pos.y) <= 3;
+                });
+            const protectLanding = clearances(visitors());
+            const springs = ring.filter((chunk) => pendingPopulation.has(populationKey(chunk)))
+                .flatMap((chunk) => population?.cachedSprings(chunk) ?? [])
+                .filter((p) => Math.abs(p.y - stand.y) <= 36 && !protectLanding(p))
+                .sort((a, b) => (a.x - stand.x) ** 2 + (a.z - stand.z) ** 2 + (a.y - stand.y) ** 2 -
+                    ((b.x - stand.x) ** 2 + (b.z - stand.z) ** 2 + (b.y - stand.y) ** 2))
+                .slice(0, ARRIVAL_SPRINGS);
+            await applyNetherPopulation(d, springs,
+                (p) => Boolean(pendingPopulation.get(populationKey(chunkAt(p)))?.edits.has(editKey(p))));
+            const nearby = chunkRing(center, 1).filter((chunk) => pendingPopulation.has(populationKey(chunk)));
+            nearby.sort((a, b) => nearChunkPriority(a, stand) - nearChunkPriority(b, stand));
+            const ready = nearby.slice(0, ARRIVAL_DECORATION_OWNERS).map((chunk) => {
+                const key = populationKey(chunk);
+                const task = pendingPopulation.get(key);
+                const result = { key, task, plan: undefined as Awaited<ReturnType<NetherPopulationPlanner["plan"]>> | undefined };
+                void population?.plan(chunk).then((plan) => { result.plan = plan; }).catch((error: unknown) => {
+                    console.warn("Goldenrock Beta Nether first-view decoration: " + String(error));
+                });
+                return result;
+            });
+            while (ready.length > 0 && stillInPortal() && system.currentTick - start < ARRIVAL_DECORATION_TICKS) {
+                const i = ready.findIndex(({ plan }) => plan !== undefined);
+                if (i < 0) {
+                    await system.waitTicks(1);
+                    continue;
+                }
+                const { key, task, plan } = ready.splice(i, 1)[0];
+                if (!task || !plan || pendingPopulation.get(key) !== task) continue;
+                const needsSpace = clearances(visitors());
+                await applyNetherPopulation(d, plan, (p) => task.edits.has(editKey(p)) || needsSpace(p));
                 if (pendingPopulation.get(key) === task) pendingPopulation.delete(key);
             }
             if (stillInPortal()) await reveal();
         });
     };
 
-    return { withRegion, startBackgroundStreaming, progress, prepareArrival };
+    return { withRegion, startBackgroundStreaming, progress, prepareArrival, warmPopulation };
 }
