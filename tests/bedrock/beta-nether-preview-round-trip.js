@@ -233,6 +233,19 @@ async function previewRoundTrip(test, p, source, goal, floorMaterial, expected =
     await waitPreview(p, BETA_NETHER, 1200);
     if (expected.frontier) {
         log("NETHER FIRST ARRIVAL TICKS " + JSON.stringify({ mode: livePopulationMode, ticks: system.currentTick - portalWaitStarted }));
+        const landing = p.location;
+        const arrivalChunk = previewChunkAt(landing);
+        let terrain = 0;
+        for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+            if (streamFairnessComplete(arrivalChunk.x + dx, arrivalChunk.z + dz)) terrain++;
+        }
+        const localDecoration = globalThis.goldenrockNativePopulationEvidence.filter((feature) =>
+            Math.hypot(feature.x - landing.x, feature.z - landing.z) <= 30 && Math.abs(feature.y - landing.y) <= 30);
+        log("NETHER ARRIVAL COVERAGE " + JSON.stringify({
+            arrivalChunk, terrain, placements: localDecoration.length, springs: localDecoration.filter((p) => p.kind === "spring").length,
+            glowstone: localDecoration.filter((p) => p.kind === "glowstone").length,
+            fire: localDecoration.filter((p) => p.kind === "fire").length,
+        }));
     }
     const nether = p.dimension;
     const location = previewCell(p.location);

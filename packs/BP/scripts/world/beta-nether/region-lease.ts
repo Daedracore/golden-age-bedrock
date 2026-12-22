@@ -22,6 +22,7 @@ export function chunkRing(center: ChunkPoint, radius: number): ChunkPoint[] {
 
 const PORTAL_LEASE_TICKS = 300;
 const LIVE_LEASE_TICKS = 32;
+const FIRST_VIEW_LEASE_TICKS = 72;
 
 let leaseNumber = 0;
 
@@ -85,6 +86,6 @@ export async function withLiveNetherChunk(d: Dimension, center: ChunkPoint, use:
 }
 
 export async function withNetherFirstView(d: Dimension, center: ChunkPoint, use: () => Promise<void>) {
-    const result = await tryWithWritableRegion(d, center, 2, LIVE_LEASE_TICKS, use);
+    const result = await tryWithWritableRegion(d, center, 2, FIRST_VIEW_LEASE_TICKS, use);
     return result.ready;
 }
