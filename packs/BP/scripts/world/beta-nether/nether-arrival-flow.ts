@@ -32,7 +32,7 @@ export function arrivalFall(
             if (raw === undefined) return [];
             const floor = NATURAL_FLOORS.get(raw);
             const actual = read(p);
-            const connected = actual === floor || (raw === NETHER_BLOCK.STILL_LAVA && actual === FLOW);
+            const connected = floor !== undefined && (actual === floor || (raw === NETHER_BLOCK.STILL_LAVA && actual === FLOW));
             return connected && flow.length >= 3 ? flow : [];
         }
         if (!writable(p) || read(p) !== AIR) return [];
