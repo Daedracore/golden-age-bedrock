@@ -70,9 +70,10 @@
   "hotbar_elipses_button": {
     "prevent_touch_input": true
   },
-  "hud_title_text/title_frame": {
+  // Hide the whole vanilla title instance; icon and overlay consumers read the global title separately.
+  "hud_title_text": {
     "bindings": [
-      { "binding_name": "#hud_title_text_string"},
+      { "binding_name": "#hud_title_text_string", "binding_type": "global" },
       { "binding_type": "view",
         "source_property_name": "(not ('%.2s' * #hud_title_text_string = '_a') and (not ('%.2s' * #hud_title_text_string = '_w')) and (not ('%.2s' * #hud_title_text_string = '_n')))",
         "target_property_name": "#visible"

@@ -136,7 +136,7 @@ describe("Beta Armor Points & Titleraw HUD Display", () => {
             assert.equal(player.commandsRun[1], 'titleraw @s title {"rawtext":[{"text":"_a8"}]}');
         });
 
-        it("sends _a0 and suppresses armor display when player is in Creative mode", () => {
+        it("starts Creative without sending an empty armour title", () => {
             const player = new Player();
             player.id = "test_player_creative";
             player.gameMode = GameMode.Creative;
@@ -151,8 +151,38 @@ describe("Beta Armor Points & Titleraw HUD Display", () => {
 
             updatePlayerArmorDisplay(player as any, true);
 
-            assert.equal(player.commandsRun.length, 1);
-            assert.equal(player.commandsRun[0], 'titleraw @s title {"rawtext":[{"text":"_a0"}]}');
+            assert.equal(player.commandsRun.length, 0);
+        });
+        it("does not display a title on unarmoured spawn or dimension change", () => {
+            const player = new Player();
+            player.id = "test_player_no_armor";
+            eventBus.dispatch("playerSpawn", { player, initialSpawn: true });
+            eventBus.dispatch("playerDimensionChange", {
+                player,
+                fromDimension: { id: "minecraft:overworld" },
+                toDimension: { id: "minecraft:nether" }
+            });
+            updatePlayerArmorDisplay(player as any);
+            assert.deepEqual(player.commandsRun, []);
+        });
+
+        it("clears worn armour once, then stays silent at zero", () => {
+            const player = new Player();
+            player.id = "test_player_clear_armor";
+            const equipment = new Map<EquipmentSlot, any>([
+                [EquipmentSlot.Chest, { typeId: "minecraft:diamond_chestplate", getComponent: () => null }]
+            ]);
+            player.setComponent(EntityComponentTypes.Equippable, {
+                getEquipment: (slot: EquipmentSlot) => equipment.get(slot) || null
+            });
+            updatePlayerArmorDisplay(player as any, true);
+            equipment.clear();
+            updatePlayerArmorDisplay(player as any, false);
+            updatePlayerArmorDisplay(player as any, true);
+            assert.deepEqual(player.commandsRun, [
+                'titleraw @s title {"rawtext":[{"text":"_a8"}]}',
+                'titleraw @s title {"rawtext":[{"text":"_a0"}]}'
+            ]);
         });
     });
 

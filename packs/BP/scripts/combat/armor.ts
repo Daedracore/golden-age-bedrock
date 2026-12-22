@@ -173,7 +173,10 @@ export function updatePlayerArmorDisplay(player: Player, force = false): void {
     const current = hiddenDisplay ? 0 : Math.min(20, Math.max(0, Math.round(getEffectiveArmorPoints(player))));
     const last = lastSentArmorPoints.get(player.id);
 
-    if (force || last === undefined || last !== current) {
+    // A fresh HUD already starts empty. Send zero only to clear displayed icons.
+    if (current === 0 && (last === undefined || last === 0)) return;
+
+    if (force || last !== current) {
         runCatching({ system: "armor", operation: "updateDisplay", target: player.id }, () => {
             player.runCommand(`titleraw @s title {"rawtext":[{"text":"_a${current}"}]}`);
             lastSentArmorPoints.set(player.id, current);
@@ -238,7 +241,6 @@ eventBus.onPlayerSpawn((ev) => {
 
 eventBus.onPlayerDimensionChange((ev) => {
     if (ev.player) {
-        lastSentArmorPoints.delete(ev.player.id);
         updatePlayerArmorDisplay(ev.player, true);
     }
 });
