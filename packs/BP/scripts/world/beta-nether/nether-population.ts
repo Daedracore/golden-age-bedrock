@@ -28,6 +28,27 @@ export function springMaterial(read: ReadTerrain, x: number, y: number, z: numbe
     return rock === 4 && air === 1 ? center === BLOCK.AIR ? "air" : "netherrack" : undefined;
 }
 
+const sourceSeed = (seed: bigint, cx: number, cz: number) =>
+    seed ^ (BigInt(cx) * 341873128712n + BigInt(cz) * 132897987541n);
+
+export function planNetherSprings(seed: bigint, owner: PopulationChunk, readRaw: ReadTerrain): NetherFeature[] {
+    const springs = new Map<number, NetherFeature>();
+    const ox = owner.x * 16, oz = owner.z * 16;
+    for (let dx = -1; dx <= 0; dx++) for (let dz = -1; dz <= 0; dz++) {
+        const cx = owner.x + dx, cz = owner.z + dz;
+        const random = new JavaRandom(sourceSeed(seed, cx, cz) ^ 722911n);
+        for (let attempt = 0; attempt < 9; attempt++) {
+            const x = cx * 16 + 8 + random.nextInt(16);
+            const y = 4 + random.nextInt(120);
+            const z = cz * 16 + 8 + random.nextInt(16);
+            if (x < ox || x >= ox + 16 || z < oz || z >= oz + 16) continue;
+            const replaces = springMaterial(readRaw, x, y, z);
+            if (replaces) springs.set(netherBlockIndex(x - ox, y, z - oz), { x, y, z, kind: "spring", replaces });
+        }
+    }
+    return [...springs.values()];
+}
+
 export function populationHalo(owner: PopulationChunk): PopulationChunk[] {
     const chunks: PopulationChunk[] = [];
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
@@ -56,18 +77,11 @@ export function* planNetherPopulation(
             owned.set(key, { x, y, z, kind, replaces });
         }
     }
+    for (const p of planNetherSprings(seed, owner, readRaw)) addOwned(p.x, p.y, p.z, p.kind, p.replaces);
     for (let dx = -1; dx <= 0; dx++) for (let dz = -1; dz <= 0; dz++) {
         const cx = owner.x + dx, cz = owner.z + dz;
         const baseX = cx * 16, baseZ = cz * 16;
-        const mixed = seed ^ (BigInt(cx) * 341873128712n + BigInt(cz) * 132897987541n);
-        const springRandom = new JavaRandom(mixed ^ 722911n);
-        for (let attempt = 0; attempt < 9; attempt++) {
-            const x = baseX + 8 + springRandom.nextInt(16);
-            const y = 4 + springRandom.nextInt(120);
-            const z = baseZ + 8 + springRandom.nextInt(16);
-            const material = springMaterial(readRaw, x, y, z);
-            if (material) addOwned(x, y, z, "spring", material);
-        }
+        const mixed = sourceSeed(seed, cx, cz);
         const glowing = new Set<number>();
         const lightKey = (x: number, y: number, z: number) => ((x - baseX) * 32 + z - baseZ) * HEIGHT + y;
         const addLight = (x: number, y: number, z: number) => {

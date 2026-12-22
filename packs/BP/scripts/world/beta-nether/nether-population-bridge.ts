@@ -1,9 +1,10 @@
 import { system, type Dimension } from "@minecraft/server";
 import { BetaNetherGenerator, type NetherChunk } from "./nether-generator.js";
-import { planNetherPopulation, populationHalo, netherPopulationPriority, springMaterial, type PopulationChunk, type NetherFeature } from "./nether-population.js";
-import { NETHER_BLOCK } from "./nether-chunk.js";
+import { planNetherPopulation, planNetherSprings, populationHalo, netherPopulationPriority, springMaterial, type PopulationChunk, type NetherFeature } from "./nether-population.js";
+import { NETHER_BLOCK, NETHER_HEIGHT, netherBlockIndex } from "./nether-chunk.js";
 
-const RAW_CACHE_SIZE = 40;
+const RAW_CACHE_SIZE = 48;
+const PLAN_CACHE_SIZE = 16;
 const GAME_TICK_BUDGET_MS = 3;
 const chunkKey = ({ x, z }: PopulationChunk) => x + "," + z;
 
@@ -22,6 +23,8 @@ async function drain<T>(work: Generator<void, T>): Promise<T> {
 export class NetherPopulationPlanner {
     private readonly generator: BetaNetherGenerator;
     private readonly raw = new Map<string, NetherChunk>();
+    private readonly plans = new Map<string, Promise<readonly NetherFeature[]>>();
+    private nextPlan: Promise<unknown> = Promise.resolve();
     private readonly seed: bigint;
     constructor(seed: bigint) {
         this.seed = seed;
@@ -38,7 +41,31 @@ export class NetherPopulationPlanner {
         }
     }
 
-    async plan(owner: PopulationChunk): Promise<readonly NetherFeature[]> {
+    cachedMaterial(x: number, y: number, z: number): number | undefined {
+        if (y < 0 || y >= NETHER_HEIGHT) return undefined;
+        const cx = Math.floor(x / 16), cz = Math.floor(z / 16);
+        return this.raw.get(chunkKey({ x: cx, z: cz }))?.blocks[netherBlockIndex(x - cx * 16, y, z - cz * 16)];
+    }
+
+    cachedSprings(owner: PopulationChunk): readonly NetherFeature[] {
+        return planNetherSprings(this.seed, owner, (x, y, z) => this.cachedMaterial(x, y, z));
+    }
+
+    plan(owner: PopulationChunk): Promise<readonly NetherFeature[]> {
+        const key = chunkKey(owner);
+        const cached = this.plans.get(key);
+        if (cached) return cached;
+        const plan = this.nextPlan.then(() => this.createPlan(owner));
+        this.nextPlan = plan.catch(() => { if (this.plans.get(key) === plan) this.plans.delete(key); });
+        this.plans.set(key, plan);
+        if (this.plans.size > PLAN_CACHE_SIZE) {
+            const oldest = this.plans.keys().next().value;
+            if (oldest !== undefined) this.plans.delete(oldest);
+        }
+        return plan;
+    }
+
+    private async createPlan(owner: PopulationChunk): Promise<readonly NetherFeature[]> {
         const halo: NetherChunk[] = [];
         for (const chunk of populationHalo(owner)) {
             const raw = this.raw.get(chunkKey(chunk)) ?? await drain(this.generator.generateSteps(chunk.x, chunk.z));
@@ -56,6 +83,7 @@ export async function applyNetherPopulation(
     d: Dimension,
     plan: readonly NetherFeature[],
     wasEdited: (position: NetherFeature) => boolean,
+    didPlace?: (position: NetherFeature) => void,
 ) {
     // A glowstone neighbor can close a valid spring opening; apply springs first.
     const ordered = [...plan].sort((a, b) => netherPopulationPriority[a.kind] - netherPopulationPriority[b.kind]);
@@ -83,5 +111,6 @@ export async function applyNetherPopulation(
             if (!floor || !MUSHROOM_FLOORS.has(floor.typeId) || target.getLightLevel() >= 13) continue;
         }
         target.setType(p.kind === "spring" ? "minecraft:flowing_lava" : "minecraft:" + p.kind);
+        didPlace?.(p);
     }
 }
