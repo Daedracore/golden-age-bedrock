@@ -41,12 +41,14 @@ export class NetherPopulationPlanner {
         }
     }
 
+    cachedMaterial(x: number, y: number, z: number): number | undefined {
+        if (y < 0 || y >= NETHER_HEIGHT) return undefined;
+        const cx = Math.floor(x / 16), cz = Math.floor(z / 16);
+        return this.raw.get(chunkKey({ x: cx, z: cz }))?.blocks[netherBlockIndex(x - cx * 16, y, z - cz * 16)];
+    }
+
     cachedSprings(owner: PopulationChunk): readonly NetherFeature[] {
-        return planNetherSprings(this.seed, owner, (x, y, z) => {
-            if (y < 0 || y >= NETHER_HEIGHT) return undefined;
-            const cx = Math.floor(x / 16), cz = Math.floor(z / 16);
-            return this.raw.get(chunkKey({ x: cx, z: cz }))?.blocks[netherBlockIndex(x - cx * 16, y, z - cz * 16)];
-        });
+        return planNetherSprings(this.seed, owner, (x, y, z) => this.cachedMaterial(x, y, z));
     }
 
     plan(owner: PopulationChunk): Promise<readonly NetherFeature[]> {
@@ -81,6 +83,7 @@ export async function applyNetherPopulation(
     d: Dimension,
     plan: readonly NetherFeature[],
     wasEdited: (position: NetherFeature) => boolean,
+    didPlace?: (position: NetherFeature) => void,
 ) {
     // A glowstone neighbor can close a valid spring opening; apply springs first.
     const ordered = [...plan].sort((a, b) => netherPopulationPriority[a.kind] - netherPopulationPriority[b.kind]);
@@ -108,5 +111,6 @@ export async function applyNetherPopulation(
             if (!floor || !MUSHROOM_FLOORS.has(floor.typeId) || target.getLightLevel() >= 13) continue;
         }
         target.setType(p.kind === "spring" ? "minecraft:flowing_lava" : "minecraft:" + p.kind);
+        didPlace?.(p);
     }
 }

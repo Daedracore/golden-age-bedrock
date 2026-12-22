@@ -10,6 +10,7 @@ import { INITIAL_NETHER_PORTAL_RADIUS } from "./portal-landing.js";
 import { startSurvivalFrontier } from "./survival-frontier.js";
 import { nextStreamRequest } from "./stream-fairness.js";
 import { applyNetherPopulation, NetherPopulationPlanner } from "./nether-population-bridge.js";
+import { arrivalFall, placeArrivalFall } from "./nether-arrival-flow.js";
 
 const POPULATION_RADIUS = 4;
 const ARRIVAL_DECORATION_TICKS = 45;
@@ -354,7 +355,21 @@ export function createNetherRegionService(getSeed: () => bigint | undefined, pre
                     ((b.x - stand.x) ** 2 + (b.z - stand.z) ** 2 + (b.y - stand.y) ** 2))
                 .slice(0, ARRIVAL_SPRINGS);
             await applyNetherPopulation(d, springs,
-                (p) => Boolean(pendingPopulation.get(populationKey(chunkAt(p)))?.edits.has(editKey(p))));
+                (p) => Boolean(pendingPopulation.get(populationKey(chunkAt(p)))?.edits.has(editKey(p))),
+                (spring) => {
+                    const sourceOwner = populationKey(chunkAt(spring));
+                    const task = pendingPopulation.get(sourceOwner);
+                    if (!task || !population) return;
+                    const protectedPositions = [stand, ...visitors()];
+                    const fall = arrivalFall(spring,
+                        (x, y, z) => population?.cachedMaterial(x, y, z),
+                        (p) => { try { return d.getBlock(p)?.typeId; } catch { return undefined; } },
+                        (p) => populationKey(chunkAt(p)) === sourceOwner && !task.edits.has(editKey(p)) &&
+                            !protectedPositions.some((pos) =>
+                                Math.max(Math.abs(p.x + 0.5 - pos.x), Math.abs(p.z + 0.5 - pos.z)) <= 7 &&
+                                p.y >= pos.y - 2));
+                    if (fall.length > 0) placeArrivalFall(d, fall);
+                });
             const nearby = chunkRing(center, 1).filter((chunk) => pendingPopulation.has(populationKey(chunk)));
             nearby.sort((a, b) => nearChunkPriority(a, stand) - nearChunkPriority(b, stand));
             const ready = nearby.slice(0, ARRIVAL_DECORATION_OWNERS).map((chunk) => {
