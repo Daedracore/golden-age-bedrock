@@ -18,5 +18,7 @@ test("does not stage any lava if part of the column is protected or edited", () 
 });
 test("stages nothing without verified natural floor or a contiguous natural opening", () => {
     assert.deepEqual(arrivalFall(source, (x, y, z) => y === 44 ? undefined : raw(x,y,z), read, () => true), []);
+    assert.deepEqual(arrivalFall(source, (x, y, z) => y === 44 ? 255 : raw(x,y,z),
+        (p) => p.y === 44 ? undefined : read(p), () => true), []);
     assert.deepEqual(arrivalFall(source, raw, (p) => p.x === 3 && p.y === 50 ? "minecraft:gravel" : read(p), () => true), []);
 });
